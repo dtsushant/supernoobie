@@ -982,6 +982,21 @@ async fn chat(State(s): State<Shared>, Json(chat): Json<Chat>) -> impl IntoRespo
     let watch = watch.got_it();
     let studio = house.room(&chat.room);
     let now = studio.began.elapsed().as_secs_f64();
+    // **Asked once.**
+    //
+    // `seats()` is not the cheap lookup its name suggests: it builds the whole
+    // environment -- every row of the script evaluated -- and then reads one
+    // number out of it. This handler used to ask four times, and the post
+    // office was costing thirty milliseconds a call to deliver a handful of
+    // notes. Three people calling twice a second is a fifth of every second
+    // spent holding the one lock the whole server passes through, before a
+    // single frame of the game has been drawn.
+    //
+    // Nothing between here and the end changes what the answer would be: the
+    // seat count comes from the script, and the only thing that swaps the
+    // script is choosing a different game, which cannot happen once a game has
+    // begun. So the value is taken now and used throughout.
+    let mut how_many_seats = seats_for_bots(studio);
     for out in chat.post {
         // **Signalling, written down.** Who offered whom, and whether an answer
         // ever came back, is the whole of a one-way-audio fault, and none of it
@@ -1003,8 +1018,7 @@ async fn chat(State(s): State<Shared>, Json(chat): Json<Chat>) -> impl IntoRespo
             studio.room.stand(&chat.me);
         }
         Some(n) => {
-            let how_many =
-                studio.board.sheet.script.seats(studio.board.clock).map_or(0, |(_, n)| n);
+            let how_many = how_many_seats;
             let took = studio.room.sit(&chat.me, n as usize, how_many);
             // **Whether it was granted, not merely asked for.** A seat that
             // silently went to somebody else is how a player turns from green
@@ -1057,6 +1071,11 @@ async fn chat(State(s): State<Shared>, Json(chat): Json<Chat>) -> impl IntoRespo
                 studio.file = file.clone();
                 studio.last_scene = None;
                 studio.say = String::new();
+                // **The one thing that invalidates the count taken above.**
+                // A different game is a different script, and a three-seat
+                // game begun with four seats seats a bot in a chair that does
+                // not exist.
+                how_many_seats = seats_for_bots(studio);
             }
         }
     }
@@ -1076,7 +1095,7 @@ async fn chat(State(s): State<Shared>, Json(chat): Json<Chat>) -> impl IntoRespo
             ),
         );
         if allowed_to {
-            let how_many = seats_for_bots(studio);
+            let how_many = how_many_seats;
             studio.room.begin(how_many);
         }
     }
@@ -1091,9 +1110,9 @@ async fn chat(State(s): State<Shared>, Json(chat): Json<Chat>) -> impl IntoRespo
     let playing_file = studio.file.clone();
     let bots_on = studio.room.bots_play();
     let host = studio.room.host().is_some_and(|h| h == chat.me);
-    let bots = studio.room.empty_seats(seats_for_bots(studio));
+    let bots = studio.room.empty_seats(how_many_seats);
     let my_seat = studio.room.seat_of(&chat.me);
-    let seats = seats_for_bots(studio);
+    let seats = how_many_seats;
     let turn = studio.board.whose_turn();
 
     // Who this peer should ring. Worked out HERE, with the tested rule, rather

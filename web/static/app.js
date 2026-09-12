@@ -312,6 +312,15 @@ function show() {
     }
   }
   document.getElementById('play').classList.toggle('on', scene.playing);
+  showSetup();
+}
+
+// The lobby panel: the house rules, and whether THIS person gets the button
+// that starts the game.
+//
+// One function, called from two places, because it is wanted in two situations
+// that do not overlap — see the note at its second caller in `showState`.
+function showSetup() {
   setup();
   // `begun` is the ROOM's, not this browser's. The second person to open the
   // link used to get their own "start the game" over a game already running --
@@ -1203,6 +1212,25 @@ function showSeats(answer) {
   box.hidden = howMany === 0;
   amHost = !!answer.host;
 
+  // **The panel that decides whether YOU get the button that starts the game.**
+  //
+  // `setup()` was reachable from exactly one place, `show()`, and `show()` runs
+  // when a SCENE arrives. Before a game begins no scenes arrive at all: the
+  // frame loop asks for one only `if (scene.playing)`, and nothing is playing
+  // yet. So the panel was built once, at page load, while `amHost` still held
+  // its initial `false` — and never again.
+  //
+  // The host therefore sat watching their own screen say "waiting for the first
+  // player to start", with the button that would have started it hidden, while
+  // the server had been calling them the host for twenty minutes. The server
+  // never saw a start because none was ever sent.
+  //
+  // It is the same fault as the one described just below — news arriving
+  // somewhere that only runs once the game is already running — and this is its
+  // other half. Cheap to call every time: `setup` rebuilds only when its key
+  // changes, so the ordinary case is a string comparison.
+  showSetup();
+
   // **Before any early return.** This used to sit below `if (!howMany) return`,
   // so a drawing that momentarily reported no seats swallowed the one message
   // that has to arrive. The game beginning is not a detail of the seat strip.
@@ -1464,7 +1492,33 @@ function link(who) {
       drop(who);
     }
   };
-  pc.oniceconnectionstatechange = () => tell(`${who.slice(0, 6)} ice ${pc.iceConnectionState}`);
+  pc.oniceconnectionstatechange = () => {
+    tell(`${who.slice(0, 6)} ice ${pc.iceConnectionState}`);
+    // **`disconnected` is not `failed`.** The path has stopped answering, but
+    // the connection is still there and often comes back on its own — a phone
+    // moving between cells, a router quietly forgetting a NAT binding.
+    //
+    // When it does not come back, an ICE RESTART gathers addresses again and
+    // negotiates a new path THROUGH THE EXISTING CONNECTION: nothing is torn
+    // down, no tracks are re-added, and the audio resumes where it stopped.
+    //
+    // Which matters because the alternative is what happened tonight, and it
+    // was measured: disconnected at 1392.47, failed at 1402.54, rebuilt at
+    // 1403.65. Eleven seconds of silence, twice, in one twenty-minute game.
+    //
+    // Give it a couple of seconds first, since most disconnections mend
+    // themselves and a restart would throw away a path that was about to work.
+    // Only the impolite side restarts, by the rule that decides who offers —
+    // two simultaneous restarts is the glare condition wearing a hat.
+    if (pc.iceConnectionState === 'disconnected' && !pc.polite) {
+      setTimeout(() => {
+        if (pc.iceConnectionState === 'disconnected' && pc.restartIce) {
+          tell(`${who.slice(0, 6)} ice restart`);
+          pc.restartIce();
+        }
+      }, 2000);
+    }
+  };
 
   // ---- perfect negotiation ------------------------------------------------
   //
