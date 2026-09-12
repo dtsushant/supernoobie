@@ -122,6 +122,15 @@ async function refresh() {
   try {
     scene = await (await fetch(`/scene?${look()}`)).json();
     keep();
+    // **Everybody hears the game, not only whoever tapped.** This line was in
+    // `send` and not here, so the die landed silently for the three people who
+    // were not throwing it, the cut was silent for the person being cut, and
+    // the only player who ever heard anything was the one who already knew
+    // what had just happened.
+    //
+    // The sounds ride on the scene, so they arrive here exactly as they arrive
+    // there; there was never anything to work out, only a call to make.
+    noises();
     show();
   } catch (e) {
     /* it will be there next frame */
@@ -509,6 +518,22 @@ function listen() {
   return ear;
 }
 
+// **The other half of why only one person heard the game.**
+//
+// This used to be built in one place: the click on "start". Only the host
+// presses that. So the host had a working audio context and everybody else had
+// `null` — their first click was a seat, or the microphone, or the board
+// itself, and none of those built one. Every sound they were sent was thrown
+// away by a single `if (!c) continue`.
+//
+// Any gesture will do, which is the whole of the browser's requirement, so take
+// the first one that happens. Not `once`, deliberately: iOS suspends an audio
+// context whenever it feels like it — a call arriving, the screen locking — and
+// `listen()` resumes as well as creates. Both are cheap and both are needed.
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) {
+  addEventListener(ev, () => listen(), { capture: true, passive: true });
+}
+
 // One grain: a knock if it has no pitch, a note if it has.
 //
 // The numbers come from the server -- `sound::kit`, where they are measured and
@@ -624,6 +649,37 @@ let muted = false;
 // part nobody gives away, and without one two people behind strict routers
 // cannot reach each other at all.
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+
+// ---- saying what happened here ------------------------------------------
+//
+// **The half of a voice fault that no server can see.** Whether a microphone
+// was granted, whether a connection reached `connected`, whether audio is
+// actually arriving — all of it happens in this browser, and the server that
+// gets blamed for it never learns any of it. So the page says.
+//
+// Fire-and-forget on purpose: a diagnostic that can delay the thing it is
+// diagnosing is not a diagnostic. And repeats are dropped, because a
+// connection state that flaps would otherwise fill the log with one line.
+let toldLast = new Map();
+function tell(what) {
+  try {
+    if (!room) return;
+    if (toldLast.get(what) && performance.now() - toldLast.get(what) < 3000) return;
+    // The health lines carry byte counts, so every one of them is a new string
+    // and none of them is ever suppressed. Without this the map is a slow leak
+    // over a long game.
+    if (toldLast.size > 200) toldLast.clear();
+    toldLast.set(what, performance.now());
+    fetch('/tell', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ me, room, what }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch (e) {
+    /* never the reason anything fails */
+  }
+}
 
 function canTalk() {
   return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
@@ -1403,31 +1459,76 @@ function link(who) {
     // not something the person it is happening to should have to describe. The
     // page knows; it should say.
     state.set(who, pc.connectionState);
+    tell(`${who.slice(0, 6)} connection ${pc.connectionState}`);
     if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
       drop(who);
     }
   };
+  pc.oniceconnectionstatechange = () => tell(`${who.slice(0, 6)} ice ${pc.iceConnectionState}`);
 
-  // **The bug that made it work once and then never again.** A connection
-  // opened before this browser had a microphone carried no audio, and adding
-  // the track later changes nothing on its own -- the far side has already
-  // agreed what this connection contains. Somebody has to offer again.
+  // ---- perfect negotiation ------------------------------------------------
   //
-  // `negotiationneeded` fires exactly when that is true. Only the caller
-  // re-offers, by the same rule that decides who calls: two sides re-offering
-  // at once is the glare condition again, and the answer to it has not changed.
+  // **The bug that let one friend be heard and not the other.**
+  //
+  // A connection opened before this browser had a microphone carries no audio,
+  // and adding the track later changes nothing on its own: the far side has
+  // already agreed what this connection contains. Somebody has to offer again,
+  // and `negotiationneeded` fires exactly when that is true.
+  //
+  // This used to re-offer only if `ringers.has(who)` -- only if this browser
+  // was the one that placed the call. Which meant: turn your microphone on
+  // AFTER a connection formed, and if you happened to be the side that was
+  // CALLED, the event fired, returned immediately, and your voice was never
+  // added to the connection at all. You heard them perfectly. They never heard
+  // you, and nothing anywhere said so.
+  //
+  // The reason it was written that way is real, and is the glare condition:
+  // two sides offering at once each answer the other, and the connection ends
+  // up in a state neither asked for. Refusing to let one side offer does avoid
+  // that, at the cost of the fault above.
+  //
+  // The actual answer is **perfect negotiation** (Jan-Ivar Bruaroey and Peter
+  // Thatcher, in the WebRTC working group, around 2018; it is what the spec's
+  // own example does now). Rather than forbidding a collision, make it
+  // survivable: one side is named POLITE in advance, and on a collision the
+  // polite one withdraws its own offer and takes the other's. Nobody has to
+  // detect anything; the asymmetry is decided before either speaks.
+  //
+  // Politeness goes to the side that was called, since the caller is already
+  // the one the server chose to lead -- the same rule as `talk::Room::calls`,
+  // read the other way round, so it can never disagree with it.
+  const polite = !ringers.has(who);
+  let makingOffer = false;
+  let ignoring = false;
+  pc.polite = polite;
+  pc.isMaking = () => makingOffer;
+  pc.isIgnoring = () => ignoring;
+  pc.setIgnoring = (v) => {
+    ignoring = v;
+  };
+
   pc.onnegotiationneeded = async () => {
-    if (!ringers.has(who) || pc.signalingState !== 'stable') return;
     try {
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      outbox.push({ to: who, kind: 'offer', body: JSON.stringify(offer) });
+      makingOffer = true;
+      // No argument and no explicit state check: `setLocalDescription()` with
+      // nothing to set is defined to do the right thing from whatever state
+      // the connection is in, which is the whole point of the pattern.
+      await pc.setLocalDescription();
+      outbox.push({ to: who, kind: 'offer', body: JSON.stringify(pc.localDescription) });
+      tell(`${who.slice(0, 6)} offering (${polite ? 'polite' : 'impolite'})`);
     } catch (e) {
-      /* the next poll will try again */
+      tell(`${who.slice(0, 6)} offer failed: ${e}`);
+    } finally {
+      makingOffer = false;
     }
   };
 
-  if (mine) for (const t of mine.getTracks()) pc.addTrack(t, mine);
+  if (mine) {
+    for (const t of mine.getTracks()) pc.addTrack(t, mine);
+    tell(`${who.slice(0, 6)} opened with a microphone`);
+  } else {
+    tell(`${who.slice(0, 6)} opened with no microphone`);
+  }
   return pc;
 }
 
@@ -1449,10 +1550,24 @@ function shareMicrophone() {
   if (!mine) return;
   for (const [who, pc] of links) {
     const already = pc.getSenders().some((sn) => sn.track && sn.track.kind === 'audio');
-    if (!already) {
+    if (already) continue;
+    // Reuse the `recvonly` transceiver this connection was opened with, if it
+    // has one. Adding a track to an existing transceiver turns it into
+    // `sendrecv`; calling `addTrack` instead would make a SECOND one, so the
+    // connection would carry two audio streams where one was wanted and the far
+    // side would have to work out which of them to play.
+    const spare = pc
+      .getTransceivers()
+      .find((tr) => !tr.sender.track && (tr.receiver.track || {}).kind !== 'video');
+    const track = mine.getAudioTracks()[0];
+    if (spare && track) {
+      spare.sender.replaceTrack(track);
+      spare.direction = 'sendrecv';
+      tell(`${who.slice(0, 6)} microphone added to the open connection`);
+    } else {
       for (const t of mine.getTracks()) pc.addTrack(t, mine);
+      tell(`${who.slice(0, 6)} microphone added as a new track`);
     }
-    void who;
   }
 }
 
@@ -1489,30 +1604,68 @@ let outbox = [];
 async function gotNote(note) {
   const pc = link(note.from);
   const body = JSON.parse(note.body);
-  if (note.kind === 'offer') {
-    await pc.setRemoteDescription(body);
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    outbox.push({ to: note.from, kind: 'answer', body: JSON.stringify(answer) });
-  } else if (note.kind === 'answer') {
-    await pc.setRemoteDescription(body);
-  } else if (note.kind === 'ice') {
-    // A candidate can arrive before the description it belongs to. Swallowing
-    // that is normal and not an error worth showing anybody.
-    try {
-      await pc.addIceCandidate(body);
-    } catch (e) {
-      /* it will be offered again */
+  const tag = note.from.slice(0, 6);
+  try {
+    if (note.kind === 'offer' || note.kind === 'answer') {
+      // **The collision, and what to do about it.** Both sides may now offer,
+      // so both may offer at the same instant. That is not an error to be
+      // avoided; it is a case to be handled, and the handling is asymmetric on
+      // purpose -- see the note in `link`.
+      const clash =
+        note.kind === 'offer' && (pc.isMaking() || pc.signalingState !== 'stable');
+      if (!pc.polite && clash) {
+        // The impolite side simply refuses. Its own offer stands, the other
+        // side will withdraw, and one negotiation survives instead of two.
+        pc.setIgnoring(true);
+        tell(`${tag} ignored a colliding offer (impolite)`);
+        return;
+      }
+      pc.setIgnoring(false);
+      // The polite side accepts even mid-offer. Setting a remote offer while
+      // holding a local one implicitly rolls the local one back -- which is
+      // why this is one line and not a state machine.
+      await pc.setRemoteDescription(body);
+      if (note.kind === 'offer') {
+        await pc.setLocalDescription();
+        outbox.push({ to: note.from, kind: 'answer', body: JSON.stringify(pc.localDescription) });
+        tell(`${tag} answered${clash ? ' after rolling back' : ''}`);
+      } else {
+        tell(`${tag} answer accepted`);
+      }
+    } else if (note.kind === 'ice') {
+      // A candidate can arrive before the description it belongs to, and one
+      // belonging to an offer this side deliberately ignored is meaningless.
+      // Both are ordinary and neither is worth showing anybody.
+      try {
+        await pc.addIceCandidate(body);
+      } catch (e) {
+        if (!pc.isIgnoring()) throw e;
+      }
     }
+  } catch (e) {
+    tell(`${tag} ${note.kind} failed: ${e}`);
   }
 }
 
+// Place the call — but **never by offering here**.
+//
+// Under perfect negotiation exactly one thing offers, `negotiationneeded`, and
+// a second place that also offers is a collision this browser caused itself.
+// So this only makes sure there is something to negotiate ABOUT.
+//
+// Which matters for the commonest case in this room: somebody who has not
+// pressed the microphone button. A connection with no tracks and no
+// transceivers has nothing to describe, `negotiationneeded` never fires, and
+// they sit there connected to nobody — unable to hear a thing, having asked for
+// nothing. An `recvonly` transceiver is exactly "I would like to listen".
 async function ring(who) {
   const pc = link(who);
-  if (pc.signalingState !== 'stable') return;
-  const offer = await pc.createOffer();
-  await pc.setLocalDescription(offer);
-  outbox.push({ to: who, kind: 'offer', body: JSON.stringify(offer) });
+  if (!pc.getTransceivers().length) {
+    pc.addTransceiver('audio', { direction: 'recvonly' });
+    tell(`${who.slice(0, 6)} ringing (listening only)`);
+  } else {
+    tell(`${who.slice(0, 6)} ringing`);
+  }
 }
 
 // One call: say I am here, hand over the post, collect mine.
@@ -1554,6 +1707,63 @@ async function callIn() {
   showGames(answer);
   showState(answer);
   say(here.length ? `talking to ${here.length}` : 'nobody else is here yet');
+
+  if (++calls % 20 === 0) await health();
+}
+
+let calls = 0;
+
+// **Whether any audio is actually moving, which is the only question that
+// matters and the only one nobody could answer.**
+//
+// Every other signal is indirect. A connection says `connected`; that means a
+// path was found, not that anything is travelling it. A track exists; that
+// means it was offered, not accepted. The meter shows nothing; that might be a
+// broken connection or a person not speaking, and those are the same picture.
+//
+// `getStats` is the ground truth. `outbound-rtp` counts bytes this browser has
+// SENT on this connection and `inbound-rtp` counts what it has RECEIVED, so one
+// line per peer settles "he can hear me but I cannot hear him" in the direction
+// it actually broke — which, read from both ends, names the guilty side
+// outright.
+//
+// Also worth having: which candidate pair won. `host` means the two machines
+// are on the same network, `srflx` means a router was traversed, and `relay`
+// means it gave up and went through a TURN server — of which there is none
+// here, so a connection that needs one simply never forms.
+async function health() {
+  for (const [who, pc] of links) {
+    try {
+      const stats = await pc.getStats();
+      let sent = 0;
+      let got = 0;
+      let pair = '';
+      const kind = new Map();
+      stats.forEach((r) => {
+        if (r.type === 'local-candidate' || r.type === 'remote-candidate') {
+          kind.set(r.id, r.candidateType);
+        }
+      });
+      stats.forEach((r) => {
+        if (r.type === 'outbound-rtp' && r.kind === 'audio') sent = r.bytesSent || 0;
+        if (r.type === 'inbound-rtp' && r.kind === 'audio') got = r.bytesReceived || 0;
+        if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated) {
+          pair = `${kind.get(r.localCandidateId) || '?'}/${kind.get(r.remoteCandidateId) || '?'}`;
+        }
+      });
+      const senders = pc.getSenders().filter((s) => s.track).length;
+      tell(
+        `${who.slice(0, 6)} ${pc.connectionState} via ${pair || 'no pair'} ` +
+          `sent ${kb(sent)} got ${kb(got)} (${senders} of mine on it)`
+      );
+    } catch (e) {
+      /* a connection that closed mid-question */
+    }
+  }
+}
+
+function kb(n) {
+  return n > 1024 ? `${Math.round(n / 1024)}kB` : `${n}B`;
 }
 
 // The microphone button. **Mute, once you are in** -- not "leave", which is
@@ -1612,10 +1822,12 @@ async function talk(on) {
     });
   } catch (e) {
     say(`no microphone: ${e.name}`);
+    tell(`microphone REFUSED: ${e.name}`);
     return;
   }
   joined = true;
   muted = false;
+  tell(`microphone granted (${mine.getAudioTracks().length} track)`);
   document.getElementById('vol').hidden = false;
   document.getElementById('speaker').hidden = false;
   showMic();

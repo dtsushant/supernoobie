@@ -102,7 +102,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::extract::{Query, State};
 use axum::http::header;
-use axum::response::{Html, IntoResponse};
+use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use easel::wire::Look;
@@ -114,6 +114,7 @@ use std::fmt::Write as _;
 
 mod rooms;
 mod talk;
+mod trace;
 
 /// Every room on this server, and what it takes to make another.
 ///
@@ -234,6 +235,9 @@ async fn main() {
         .route("/do", post(act))
         .route("/talk", post(chat))
         .route("/room", post(new_room))
+        // Both absent unless `STUDIO_TRACE` is set -- see [`trace`].
+        .route("/tell", post(tell))
+        .route("/trace", get(read_trace))
         .with_state(shared);
 
     let at = SocketAddr::from((if open { [0, 0, 0, 0] } else { [127, 0, 0, 1] }, 8088));
@@ -424,13 +428,46 @@ impl From<&Where> for Look {
 }
 
 async fn scene(State(s): State<Shared>, Query(w): Query<Where>) -> impl IntoResponse {
+    // Started before the lock, deliberately. Time spent queueing and time spent
+    // working have the same symptom and opposite cures -- see [`trace`].
+    let watch = trace::Watch::new();
     let mut house = s.lock().expect("the drawing");
+    let watch = watch.got_it();
     let studio = house.room(&w.room);
     advance(studio);
-    (
-        [(header::CONTENT_TYPE, "application/json")],
-        scene_for(studio, (&w).into(), "", w.have),
-    )
+    let turn_was = studio.board.whose_turn();
+    let body = scene_for(studio, (&w).into(), "", w.have);
+    let now = studio.began.elapsed().as_secs_f64();
+    turned(studio, &w.room, turn_was);
+    watch.done(now, &w.room, &w.me, "/scene");
+    ([(header::CONTENT_TYPE, "application/json")], body)
+}
+
+/// Write down a change of turn, once, wherever it happened.
+///
+/// The clock moves inside `advance`, and a turn can pass because a token
+/// finished walking rather than because anybody tapped -- so this cannot live
+/// only where taps are handled.
+fn turned(studio: &Studio, room: &str, was: Option<usize>) {
+    if !trace::on() {
+        return;
+    }
+    let now = studio.board.whose_turn();
+    if now != was {
+        let at = studio.began.elapsed().as_secs_f64();
+        let seat = |t: Option<usize>| t.map_or("-".into(), |n| format!("seat {}", n + 1));
+        let who = now
+            .and_then(|t| {
+                studio.room.seated().into_iter().find(|(s, _)| *s == t).map(|(_, w)| w)
+            })
+            .map_or_else(|| "EMPTY CHAIR".into(), |w| studio.room.name_of(&w));
+        trace::note(
+            at,
+            room,
+            "",
+            format!("TURN {} -> {} ({who})", seat(was), seat(now)),
+        );
+    }
 }
 
 /// Everything the browser can ask the drawing to do.
@@ -474,15 +511,77 @@ enum Ask {
 }
 
 async fn act(State(s): State<Shared>, Query(w): Query<Where>, Json(ask): Json<Ask>) -> impl IntoResponse {
+    let watch = trace::Watch::new();
     let mut house = s.lock().expect("the drawing");
+    let watch = watch.got_it();
     let studio = house.room(&w.room);
     advance(studio);
+    let turn_was = studio.board.whose_turn();
+    // Only lifts are worth a line. A drag is a hundred moves and none of them
+    // is a decision -- writing those down would bury the one that is.
+    let worth_saying = matches!(ask, Ask::Pointer { down: false, .. })
+        || !matches!(ask, Ask::Pointer { .. });
+    let named = name_of_ask(&ask);
     match refuse(studio, &w.me, &ask) {
-        Some(why) => studio.say = why,
-        None => apply(studio, ask),
+        Some(why) => {
+            let at = studio.began.elapsed().as_secs_f64();
+            // **The line that answers "why could my friend not roll".** A
+            // refusal is the server disagreeing with the player about whose
+            // turn it is, and until now it was written only to that one
+            // player's screen, in passing, in a box they were not looking at.
+            trace::note(at, &w.room, &w.me, format!("REFUSED {named}: {why}"));
+            studio.say = why;
+        }
+        None => {
+            if worth_saying {
+                let at = studio.began.elapsed().as_secs_f64();
+                trace::note(at, &w.room, &w.me, format!("did {named}"));
+            }
+            apply(studio, ask);
+        }
     }
     let word = std::mem::take(&mut studio.say);
-    ([(header::CONTENT_TYPE, "application/json")], scene_for(studio, (&w).into(), &word, w.have))
+    let body = scene_for(studio, (&w).into(), &word, w.have);
+    let now = studio.began.elapsed().as_secs_f64();
+    turned(studio, &w.room, turn_was);
+    watch.done(now, &w.room, &w.me, "/do");
+    ([(header::CONTENT_TYPE, "application/json")], body)
+}
+
+/// A short name for what was asked, for the trace.
+fn name_of_ask(ask: &Ask) -> String {
+    match ask {
+        Ask::Pointer { x, y, down } => {
+            format!("{} at {x:.0},{y:.0}", if *down { "press" } else { "tap" })
+        }
+        Ask::Play { on } => format!("Play({on})"),
+        Ask::Verb { name } => format!("Verb({name})"),
+        Ask::RowOn { id, on } => format!("RowOn({id},{on})"),
+        Ask::Dial { id, value } => format!("Dial({id},{value})"),
+        Ask::OpenFile { name } => format!("OpenFile({name})"),
+        Ask::Watch { on } => format!("Watch({on})"),
+        Ask::Tick { seconds } => format!("Tick({seconds:.3})"),
+        Ask::Tool { name } => format!("Tool({name})"),
+        Ask::Row { id, .. } => format!("Row({id})"),
+        Ask::Choose { .. } => "Choose".into(),
+        Ask::Fold { .. } => "Fold".into(),
+        Ask::Nib { .. } => "Nib".into(),
+        Ask::Paint { .. } => "Paint".into(),
+        Ask::AddRow => "AddRow".into(),
+        Ask::AddShape => "AddShape".into(),
+        Ask::Group => "Group".into(),
+        Ask::Ungroup => "Ungroup".into(),
+        Ask::Rewind => "Rewind".into(),
+        Ask::Key => "Key".into(),
+        Ask::Unkey => "Unkey".into(),
+        Ask::Step { forwards } => format!("Step({forwards})"),
+        Ask::Undo => "Undo".into(),
+        Ask::Redo => "Redo".into(),
+        Ask::Smooth => "Smooth".into(),
+        Ask::Clear => "Clear".into(),
+        Ask::Save => "Save".into(),
+        Ask::Open => "Open".into(),
+    }
 }
 
 /// Make a room nobody is using, and say what it is called.
@@ -878,21 +977,44 @@ struct Outbound {
 
 /// **Signalling only.** No voice passes through this server -- see [`talk`].
 async fn chat(State(s): State<Shared>, Json(chat): Json<Chat>) -> impl IntoResponse {
+    let watch = trace::Watch::new();
     let mut house = s.lock().expect("the drawing");
+    let watch = watch.got_it();
     let studio = house.room(&chat.room);
     let now = studio.began.elapsed().as_secs_f64();
     for out in chat.post {
+        // **Signalling, written down.** Who offered whom, and whether an answer
+        // ever came back, is the whole of a one-way-audio fault, and none of it
+        // is visible from either end -- each side can only see its own half.
+        trace::note(
+            now,
+            &chat.room,
+            &chat.me,
+            format!("post {} -> {}", out.kind, short_who(&out.to)),
+        );
         let note = talk::Note { from: chat.me.clone(), kind: out.kind, body: out.body };
         studio.room.send(&out.to, note);
     }
     // Sitting down rides on the same call as everything else, because a peer
     // that is claiming a seat is by that fact still here.
     match chat.sit {
-        Some(n) if n < 0 => studio.room.stand(&chat.me),
+        Some(n) if n < 0 => {
+            trace::note(now, &chat.room, &chat.me, "stood up");
+            studio.room.stand(&chat.me);
+        }
         Some(n) => {
             let how_many =
                 studio.board.sheet.script.seats(studio.board.clock).map_or(0, |(_, n)| n);
-            studio.room.sit(&chat.me, n as usize, how_many);
+            let took = studio.room.sit(&chat.me, n as usize, how_many);
+            // **Whether it was granted, not merely asked for.** A seat that
+            // silently went to somebody else is how a player turns from green
+            // to blue, and from the page it looks like nothing happened at all.
+            trace::note(
+                now,
+                &chat.room,
+                &chat.me,
+                format!("sit seat {} of {how_many}: {}", n + 1, if took { "TOOK" } else { "REFUSED" }),
+            );
         }
         None => {}
     }
@@ -900,12 +1022,19 @@ async fn chat(State(s): State<Shared>, Json(chat): Json<Chat>) -> impl IntoRespo
         studio.room.call_them(&chat.me, name);
     }
     if chat.gone {
+        trace::note(now, &chat.room, &chat.me, "GONE (beacon)");
         studio.room.depart(&chat.me, now);
     }
     if let Some(to) = &chat.give {
         // Refused rather than ignored if it is not theirs to give -- see
         // `auth::Table::hand_over`.
-        studio.room.hand_over(&chat.me, to);
+        let gave = studio.room.hand_over(&chat.me, to);
+        trace::note(
+            now,
+            &chat.room,
+            &chat.me,
+            format!("hand over to {}: {}", short_who(to), if gave { "DONE" } else { "REFUSED" }),
+        );
     }
     // Both belong to whoever holds the controls, for the same reason the house
     // rules do: four people choosing a game is three people having theirs
@@ -931,9 +1060,25 @@ async fn chat(State(s): State<Shared>, Json(chat): Json<Chat>) -> impl IntoRespo
             }
         }
     }
-    if chat.start && studio.room.may(&chat.me, auth::Deed::Start, None) {
-        let how_many = seats_for_bots(studio);
-        studio.room.begin(how_many);
+    if chat.start {
+        let allowed_to = studio.room.may(&chat.me, auth::Deed::Start, None);
+        // **"I started the game and my friend was still waiting."** Either the
+        // start never happened or it never arrived; from the host's screen
+        // those look identical, and this is the line that separates them.
+        trace::note(
+            now,
+            &chat.room,
+            &chat.me,
+            format!(
+                "START asked: {} (host is {})",
+                if allowed_to { "ALLOWED" } else { "REFUSED -- not the host" },
+                studio.room.host().map_or("nobody".into(), |h| short_who(&h))
+            ),
+        );
+        if allowed_to {
+            let how_many = seats_for_bots(studio);
+            studio.room.begin(how_many);
+        }
     }
     let mine = studio.room.call(&chat.me, now);
     let here = studio.room.here();
@@ -1023,7 +1168,86 @@ async fn chat(State(s): State<Shared>, Json(chat): Json<Chat>) -> impl IntoRespo
         ));
     }
     body.push_str("]}");
+    // Note what was DELIVERED, not merely what was posted. A note that was
+    // posted and never collected is a peer that stopped calling in, which is a
+    // different fault from one that never offered.
+    if trace::on() && !mine.is_empty() {
+        let kinds: Vec<String> =
+            mine.iter().map(|n| format!("{} from {}", n.kind, short_who(&n.from))).collect();
+        trace::note(now, &chat.room, &chat.me, format!("collected {}", kinds.join(", ")));
+    }
+    watch.done(now, &chat.room, &chat.me, "/talk");
     ([(header::CONTENT_TYPE, "application/json")], body)
+}
+
+/// Enough of an id to follow one person through a log, and not the whole of it.
+///
+/// A peer id is a long random string. Printed in full, four of them per line,
+/// nothing else on the line is readable.
+fn short_who(who: &str) -> String {
+    who.chars().take(6).collect()
+}
+
+/// What a page has noticed about itself.
+///
+/// **The half of a voice fault that no server can see.** Whether a microphone
+/// was granted, whether a connection reached `connected`, whether any audio is
+/// actually arriving on it — all of that happens in the browser and none of it
+/// reaches here. So the page says, and it is written down beside everything
+/// else, in the same order it happened.
+#[derive(Deserialize)]
+struct Tell {
+    me: String,
+    #[serde(default)]
+    room: String,
+    what: String,
+}
+
+async fn tell(State(s): State<Shared>, Json(t): Json<Tell>) -> impl IntoResponse {
+    if !trace::on() {
+        return axum::http::StatusCode::NOT_FOUND;
+    }
+    let now = {
+        let mut house = s.lock().expect("the drawing");
+        let studio = house.room(&t.room);
+        studio.began.elapsed().as_secs_f64()
+    };
+    // Cut, because this is a public server and a field from a browser is not a
+    // thing to keep at whatever length it arrives in.
+    let what: String = t.what.chars().take(200).collect();
+    trace::note(now, &t.room, &t.me, format!("page: {what}"));
+    axum::http::StatusCode::NO_CONTENT
+}
+
+/// Read the trace.
+///
+/// Guarded by a key from the environment, and absent entirely without one — see
+/// [`trace`]. Room codes and the names people chose are not public.
+async fn read_trace(State(s): State<Shared>, Query(q): Query<TraceAsk>) -> impl IntoResponse {
+    if !trace::on() || q.key != trace::key() {
+        return (axum::http::StatusCode::NOT_FOUND, String::new());
+    }
+    if q.clear {
+        trace::clear();
+        return (axum::http::StatusCode::OK, "cleared\n".to_string());
+    }
+    let now = {
+        let mut house = s.lock().expect("the drawing");
+        house.room(&q.room).began.elapsed().as_secs_f64()
+    };
+    (axum::http::StatusCode::OK, trace::dump(now, &q.room, q.since))
+}
+
+#[derive(Deserialize)]
+struct TraceAsk {
+    key: String,
+    #[serde(default)]
+    room: String,
+    /// Only lines at or after this room-clock reading. Zero means all of them.
+    #[serde(default)]
+    since: f64,
+    #[serde(default)]
+    clear: bool,
 }
 
 /// Do one thing to the drawing.

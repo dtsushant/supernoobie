@@ -35,9 +35,23 @@ echo "building and restarting (a few minutes)"
   mkdir -p ~/$DIR && cd ~/$DIR
   tar -xzf /tmp/ludo_src.tgz && rm -f /tmp/ludo_src.tgz
   docker build -q -t ludo:latest . >/dev/null
-  LUDO_NET='$NET' docker compose -p ludo -f '$COMPOSE' up -d --force-recreate >/dev/null
+  # **The env file lives beside the compose file, not beside us.**
+  #
+  # Compose looks for \`.env\` in the working directory, which is \`~/$DIR\` --
+  # while the secrets for this stack sit in \`deploy/own/.env\`, because that is
+  # where the stack is. Without saying so, every variable resolves empty and
+  # \`--force-recreate\` rebuilds the proxy with no password in it: the bidnwin
+  # subdomain would start refusing the correct password, and nothing about a
+  # deploy of the GAME would suggest why.
+  #
+  # It is not an error for it to be missing -- a machine that has never needed
+  # one is the ordinary case.
+  ENVF=\"\$(dirname '$COMPOSE')/.env\"
+  ARGS=''
+  [ -f \"\$ENVF\" ] && ARGS=\"--env-file \$ENVF\"
+  LUDO_NET='$NET' docker compose -p ludo \$ARGS -f '$COMPOSE' up -d --force-recreate >/dev/null
   sleep 3
-  docker ps --filter name=ludo-app --format '  {{.Names}}  {{.Status}}'"
+  docker compose -p ludo \$ARGS -f '$COMPOSE' ps --format '  {{.Name}}  {{.Status}}'"
 
 # **The exit code is the answer, and so is the served page.** Not the log.
 #

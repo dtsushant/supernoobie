@@ -16,6 +16,14 @@ services:
     # that can see this.
     expose:
       - "8088"
+    environment:
+      # Turns `/trace` and `/tell` on, and is the key they demand. Unset — which
+      # is the default, and what an ordinary deploy gets — both routes answer as
+      # though they were not there at all.
+      #
+      # Room codes and the names people chose are in that log, so this is set
+      # for a debugging session and taken out again afterwards.
+      STUDIO_TRACE: ${STUDIO_TRACE:-}
     # The app reads files by name — `.easel` and `.rec` only, relative, no
     # `..`. A read-only root filesystem and a user who owns nothing else make
     # that a property rather than a hope.
