@@ -1,0 +1,754 @@
+//! # lessons — a day's mathematics, for a kid and for a grown-up
+//!
+//! Open the page and there are two lessons: one aimed at a child and one aimed
+//! at somebody who already knows the arithmetic and wants the idea underneath
+//! it. Both change every day. Neither is stored anywhere.
+//!
+//! ```text
+//!     a date  ->  two lessons  ->  JSON  ->  a page you can tap
+//! ```
+//!
+//! ## What a lesson is, and what it is not
+//!
+//! It is **not** a quiz with a mark at the end. The shape is:
+//!
+//! ```text
+//!     hook       one sentence saying why this is worth a minute
+//!     idea       the teaching. short, and before any question is asked
+//!     rounds     the game. each round has a WHY, shown however you answered
+//!     takeaway   the one sentence to leave with
+//! ```
+//!
+//! The `why` is the part that matters and the part a quiz leaves out. Being
+//! told "wrong, 3 of 5" teaches nothing; being told *why seven and three are a
+//! pair* teaches the thing the question was about. So every round carries its
+//! own explanation and the page always shows it — on a right answer too,
+//! because a lucky guess is exactly the moment somebody needs the reason.
+//!
+//! ## Why the drawing is a description and not a picture
+//!
+//! A [`Visual`] says `Dots { rows: 3, cols: 4 }`, not a PNG and not an SVG.
+//! The same split as everywhere else in this workspace: **Rust says what the
+//! figure is, the browser says what it looks like.** Which means the figure
+//! scales, reflows on a phone, animates if it wants to, and costs a few dozen
+//! bytes over the wire.
+//!
+//! ## No randomness, anywhere
+//!
+//! See [`day`]. Everything comes from the date, so the whole site is a pure
+//! function and two people comparing notes are comparing the same lesson.
+
+pub mod day;
+pub mod grown;
+pub mod kid;
+
+pub use day::{civil, day_index, iso, parse_iso, Seed};
+
+/// Who a lesson is for.
+///
+/// Two tracks, and deliberately not a difficulty slider. "Kid" and "grown-up"
+/// are not the same mathematics made easier and harder — they are different
+/// questions. A child is learning *that ten is a team*; an adult who already
+/// knows that is learning *why the determinant is an area*.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Track {
+    Kid,
+    Grown,
+}
+
+impl Track {
+    pub fn key(self) -> &'static str {
+        match self {
+            Track::Kid => "kid",
+            Track::Grown => "grown",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Track> {
+        match s {
+            "kid" => Some(Track::Kid),
+            "grown" | "adult" => Some(Track::Grown),
+            _ => None,
+        }
+    }
+}
+
+/// A figure, described rather than drawn.
+///
+/// Six kinds, and that is on purpose: every lesson in both tracks is served by
+/// one of these, so the browser has six renderers to keep correct rather than
+/// one per lesson. Adding a seventh is a real decision, not a reflex.
+#[derive(Clone, Debug)]
+pub enum Visual {
+    /// A grid of dots. The array model for multiplication, a ten-frame, a
+    /// pairing-up for odd and even — all the same figure with different
+    /// numbers.
+    ///
+    /// `lit` dots are coloured in and the rest are outlines, so "three of ten"
+    /// and "a full three by four" are the same shape said two ways.
+    Dots { rows: u32, cols: u32, lit: u32, pair: bool },
+    /// Labelled bars. Comparing two amounts, a natural-frequency breakdown, a
+    /// fraction as a length.
+    Bars { bars: Vec<Bar> },
+    /// A number line with ticks, and markers on some of them.
+    Line { from: f64, to: f64, step: f64, marks: Vec<Mark> },
+    /// A circle cut into `total` slices with `shaded` filled.
+    Pie { total: u32, shaded: u32 },
+    /// Squared paper with arrows and points on it. The complex plane, a pair
+    /// of vectors, an eigenvector, the parallelogram of a determinant.
+    Plane { span: f64, arrows: Vec<Arrow>, dots: Vec<Dot>, fill: Vec<Dot> },
+    /// A sampled curve, with straight segments laid over it.
+    Graph { pts: Vec<(f64, f64)>, segs: Vec<Seg>, dots: Vec<Dot>, xlabel: String, ylabel: String },
+}
+
+#[derive(Clone, Debug)]
+pub struct Bar {
+    pub label: String,
+    pub value: f64,
+    pub tone: Tone,
+}
+
+#[derive(Clone, Debug)]
+pub struct Mark {
+    pub at: f64,
+    pub label: String,
+    pub tone: Tone,
+}
+
+#[derive(Clone, Debug)]
+pub struct Arrow {
+    pub from: (f64, f64),
+    pub to: (f64, f64),
+    pub label: String,
+    pub tone: Tone,
+}
+
+#[derive(Clone, Debug)]
+pub struct Dot {
+    pub at: (f64, f64),
+    pub label: String,
+    pub tone: Tone,
+}
+
+#[derive(Clone, Debug)]
+pub struct Seg {
+    pub from: (f64, f64),
+    pub to: (f64, f64),
+    pub label: String,
+    pub tone: Tone,
+}
+
+/// What a thing means, not what colour it is.
+///
+/// The page picks the colours. A figure that said `0x6FCF97` would have to be
+/// rewritten to change the palette, and would be unreadable to anybody who
+/// needs a high-contrast one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tone {
+    /// The thing being talked about.
+    Subject,
+    /// Something it is being compared against.
+    Other,
+    /// The answer, or the part that makes it work.
+    Key,
+    /// Scaffolding — axes, guides, the parts you are meant to look past.
+    Quiet,
+}
+
+impl Tone {
+    pub fn key(self) -> &'static str {
+        match self {
+            Tone::Subject => "subject",
+            Tone::Other => "other",
+            Tone::Key => "key",
+            Tone::Quiet => "quiet",
+        }
+    }
+}
+
+/// One question, with the reason it has that answer.
+#[derive(Clone, Debug)]
+pub struct Round {
+    pub prompt: String,
+    pub visual: Option<Visual>,
+    pub choices: Vec<String>,
+    /// Index into `choices`.
+    pub answer: usize,
+    /// Shown after answering, right or wrong. This is the teaching.
+    pub why: String,
+}
+
+impl Round {
+    /// Build a round whose choices are numbers, shuffled, with the index of
+    /// the right one worked out afterwards.
+    ///
+    /// Doing it by hand is how a lesson ends up always having its answer third,
+    /// which a child spots in about four rounds and an adult in two.
+    pub fn numeric(
+        seed: &mut Seed,
+        prompt: impl Into<String>,
+        visual: Option<Visual>,
+        right: i64,
+        wrong: &[i64],
+        why: impl Into<String>,
+    ) -> Round {
+        // **Distractors are deduplicated here, not by the caller.**
+        //
+        // A wrong answer that happens to equal the right one -- or another
+        // wrong one -- gives a round with two identical buttons, one of which
+        // is marked wrong. It is a real bug and it was found by a test, and
+        // the lesson from it is that sixteen call sites each choosing offsets
+        // carefully is sixteen chances to get it wrong. `3*4 + 4` and
+        // `3*4 + 3 + 1` are both 16, and nobody notices while writing them.
+        //
+        // So the collision is resolved once, where the choices are built.
+        let mut all = vec![right];
+        for &w in wrong {
+            if !all.contains(&w) {
+                all.push(w);
+            }
+        }
+        // If every distractor collided there is nothing to choose between.
+        // Walk outwards from the answer rather than serve a one-button round.
+        let mut pad = right + 1;
+        while all.len() < 3 {
+            if !all.contains(&pad) {
+                all.push(pad);
+            }
+            pad += 1;
+        }
+        let order = seed.order(all.len());
+        let choices: Vec<String> = order.iter().map(|&i| all[i].to_string()).collect();
+        let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into() }
+    }
+
+    /// The same, for choices that are words rather than numbers.
+    pub fn worded(
+        seed: &mut Seed,
+        prompt: impl Into<String>,
+        visual: Option<Visual>,
+        right: impl Into<String>,
+        wrong: &[&str],
+        why: impl Into<String>,
+    ) -> Round {
+        // Deduplicated for the same reason as `numeric` -- a worded choice can
+        // collide too, e.g. "1/2" arriving twice from two different routes.
+        let mut all = vec![right.into()];
+        for w in wrong {
+            let w = w.to_string();
+            if !all.contains(&w) {
+                all.push(w);
+            }
+        }
+        let order = seed.order(all.len());
+        let choices: Vec<String> = order.iter().map(|&i| all[i].clone()).collect();
+        let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into() }
+    }
+}
+
+/// A day's teaching for one track.
+#[derive(Clone, Debug)]
+pub struct Lesson {
+    /// Stable across days — the same lesson on a later date keeps its slug, so
+    /// a link to "the one about eigenvectors" means something.
+    pub slug: String,
+    pub title: String,
+    /// The one sentence that says why this is worth a minute.
+    pub hook: String,
+    /// Short paragraphs. Read before the first question, not after the last.
+    pub idea: Vec<String>,
+    pub rounds: Vec<Round>,
+    pub takeaway: String,
+}
+
+/// What the page is given: a date, and the two lessons for it.
+#[derive(Clone, Debug)]
+pub struct Daily {
+    pub day: i64,
+    pub kid: Lesson,
+    pub grown: Lesson,
+    /// One odd true thing, so there is something to say at breakfast that is
+    /// not a question.
+    pub curio: Curio,
+}
+
+#[derive(Clone, Debug)]
+pub struct Curio {
+    pub text: String,
+    pub because: String,
+}
+
+/// Every strange fact the site knows. Picked by the day like everything else.
+///
+/// The rule for this list: it must be **true**, it must be **checkable**, and
+/// the `because` must be the actual reason rather than a restatement. A fact
+/// whose explanation is "because mathematics" does not go in.
+const CURIOS: &[(&str, &str)] = &[
+    (
+        "Fold a piece of paper 42 times and it reaches the Moon.",
+        "Each fold doubles the thickness, and doubling 42 times is 2^42 — about four \
+         thousand billion. A sheet is a tenth of a millimetre, so that is 440,000 km. \
+         Doubling beats intuition every time; this is just the clearest case.",
+    ),
+    (
+        "In any group of 23 people, it is more likely than not that two share a birthday.",
+        "You are not asking about YOUR birthday — you are asking about all 253 pairs \
+         of people. Each pair misses with probability 364/365, and 0.99726^253 is 0.49. \
+         The count of pairs grows as n², which is why the answer feels far too small.",
+    ),
+    (
+        "You cannot comb a hairy ball flat without leaving a parting.",
+        "Every continuous field of arrows on a sphere has a point where the arrow \
+         vanishes. On a doughnut you can — the difference is a single whole number \
+         belonging to the shape itself. It is also why there is always somewhere on \
+         Earth with no wind.",
+    ),
+    (
+        "Turn an object through a full circle and it is not quite back where it was.",
+        "A quaternion q and −q describe the same rotation, so a 360° turn leaves the \
+         quaternion at −1 and it takes 720° to come home. Hold a glass, rotate your \
+         arm twice the same way, and the twist comes out. Try it — it genuinely works.",
+    ),
+    (
+        "Add up 1 + 2 + 3 + ... + 100 in one second, aged nine.",
+        "Gauss wrote the sum forwards and backwards under itself: every column is 101, \
+         and there are 100 of them, so twice the answer is 10,100. Pairing from the \
+         outside in is the whole trick, and it still works for any n: n(n+1)/2.",
+    ),
+    (
+        "A 1% test error on a 1-in-1000 disease means a positive result is probably wrong.",
+        "Out of 100,000 people, 100 have it and test positive; 99,900 do not, and 1% \
+         of those — 999 people — test positive anyway. So 999 of the 1,099 positives \
+         are false. Doctors get this wrong too, until the question is asked in counts \
+         rather than percentages.",
+    ),
+    (
+        "There are exactly as many even numbers as there are numbers.",
+        "Pair each number n with 2n: nothing is left over on either side, so the two \
+         sets are the same size. 'Half as many' is intuition from finite bags, and \
+         infinity is where that intuition stops being a guide and starts being wrong.",
+    ),
+    (
+        "A shuffled deck of cards has almost certainly never existed before.",
+        "52! is about 8 × 10^67 — more orderings than there are atoms in the galaxy. \
+         Every properly shuffled deck in history is, with overwhelming probability, \
+         brand new. Factorials outrun everything.",
+    ),
+    (
+        "Pi turns up in a problem with no circle in it at all.",
+        "Drop a needle of length L on floorboards L apart; the chance it crosses a \
+         line is 2/π. Buffon, 1777. The circle is hiding in the needle's angle — \
+         every question about 'all directions equally' has a circle inside it.",
+    ),
+    (
+        "Three gear wheels, and the middle one does not matter.",
+        "A bigger chainring goes faster and pushes less hard, in exact proportion, so \
+         speed × force does not depend on the chainring at all. A gear chooses how to \
+         spend power; it cannot make any. That is conservation of energy, visible in \
+         a bicycle.",
+    ),
+    (
+        "A 70% chance of rain, every day, means a dry fortnight is nearly impossible.",
+        "0.3 to the power of 14 is about two in ten million. Independent small chances \
+         multiply, and multiplying numbers below one collapses them fast — the same \
+         arithmetic that makes a 99% reliable part useless in a chain of 500.",
+    ),
+    (
+        "Measure Britain's coast with a shorter ruler and it gets longer.",
+        "Each smaller ruler fits into bays the last one stepped over, and the total \
+         keeps climbing instead of settling. The coast has no length — it has a \
+         dimension, about 1.25. Mandelbrot asked the question in 1967 and got a new \
+         kind of geometry out of it.",
+    ),
+];
+
+/// The day's lessons. The whole public interface, and it takes one number.
+pub fn daily(day: i64) -> Daily {
+    Daily {
+        day,
+        kid: kid::lesson(day),
+        grown: grown::lesson(day),
+        curio: {
+            // A salt per pool so the curio does not change on exactly the days
+            // the lessons do -- three things turning over together reads as
+            // one thing turning over.
+            let (text, because) = CURIOS[day::slot(day, CURIOS.len(), 0xC0_FFEE)];
+            Curio { text: text.into(), because: because.into() }
+        },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// JSON, by hand
+//
+// Forty lines against a dependency that would sit under a crate whose whole
+// claim is that it rests on arithmetic. `easel::wire` made the same call for
+// the same reason, and the escaping is the only part with any risk in it, so
+// that is the part with a test.
+// ---------------------------------------------------------------------------
+
+/// Quote and escape a string for JSON.
+///
+/// Control characters are the ones people forget: a raw newline inside a JSON
+/// string is a parse error, not a long line, and an explanation written across
+/// two lines is exactly where one appears.
+pub fn quote(s: &str, out: &mut String) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+/// A number, with no `NaN` and no `1e300` reaching the page.
+///
+/// `JSON.parse` rejects `NaN` and `Infinity` outright, so one bad division in
+/// a figure would take the whole day's lesson down rather than one drawing.
+fn num(v: f64, out: &mut String) {
+    if !v.is_finite() {
+        out.push('0');
+        return;
+    }
+    let r = (v * 10_000.0).round() / 10_000.0;
+    if r == r.trunc() && r.abs() < 1e15 {
+        out.push_str(&format!("{}", r as i64));
+    } else {
+        out.push_str(&format!("{r}"));
+    }
+}
+
+fn pair(p: (f64, f64), out: &mut String) {
+    out.push('[');
+    num(p.0, out);
+    out.push(',');
+    num(p.1, out);
+    out.push(']');
+}
+
+fn field_str(name: &str, v: &str, out: &mut String) {
+    quote(name, out);
+    out.push(':');
+    quote(v, out);
+}
+
+impl Visual {
+    fn json(&self, out: &mut String) {
+        out.push('{');
+        match self {
+            Visual::Dots { rows, cols, lit, pair } => {
+                field_str("kind", "dots", out);
+                out.push_str(&format!(
+                    ",\"rows\":{rows},\"cols\":{cols},\"lit\":{lit},\"pair\":{pair}"
+                ));
+            }
+            Visual::Bars { bars } => {
+                field_str("kind", "bars", out);
+                out.push_str(",\"bars\":[");
+                for (i, b) in bars.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    out.push('{');
+                    field_str("label", &b.label, out);
+                    out.push_str(",\"value\":");
+                    num(b.value, out);
+                    out.push(',');
+                    field_str("tone", b.tone.key(), out);
+                    out.push('}');
+                }
+                out.push(']');
+            }
+            Visual::Line { from, to, step, marks } => {
+                field_str("kind", "line", out);
+                out.push_str(",\"from\":");
+                num(*from, out);
+                out.push_str(",\"to\":");
+                num(*to, out);
+                out.push_str(",\"step\":");
+                num(*step, out);
+                out.push_str(",\"marks\":[");
+                for (i, m) in marks.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    out.push_str("{\"at\":");
+                    num(m.at, out);
+                    out.push(',');
+                    field_str("label", &m.label, out);
+                    out.push(',');
+                    field_str("tone", m.tone.key(), out);
+                    out.push('}');
+                }
+                out.push(']');
+            }
+            Visual::Pie { total, shaded } => {
+                field_str("kind", "pie", out);
+                out.push_str(&format!(",\"total\":{total},\"shaded\":{shaded}"));
+            }
+            Visual::Plane { span, arrows, dots, fill } => {
+                field_str("kind", "plane", out);
+                out.push_str(",\"span\":");
+                num(*span, out);
+                out.push_str(",\"arrows\":[");
+                for (i, a) in arrows.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    out.push_str("{\"from\":");
+                    pair(a.from, out);
+                    out.push_str(",\"to\":");
+                    pair(a.to, out);
+                    out.push(',');
+                    field_str("label", &a.label, out);
+                    out.push(',');
+                    field_str("tone", a.tone.key(), out);
+                    out.push('}');
+                }
+                out.push_str("],\"dots\":[");
+                for (i, d) in dots.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    dot_json(d, out);
+                }
+                out.push_str("],\"fill\":[");
+                for (i, d) in fill.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    dot_json(d, out);
+                }
+                out.push(']');
+            }
+            Visual::Graph { pts, segs, dots, xlabel, ylabel } => {
+                field_str("kind", "graph", out);
+                out.push_str(",\"pts\":[");
+                for (i, p) in pts.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    pair(*p, out);
+                }
+                out.push_str("],\"segs\":[");
+                for (i, s) in segs.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    out.push_str("{\"from\":");
+                    pair(s.from, out);
+                    out.push_str(",\"to\":");
+                    pair(s.to, out);
+                    out.push(',');
+                    field_str("label", &s.label, out);
+                    out.push(',');
+                    field_str("tone", s.tone.key(), out);
+                    out.push('}');
+                }
+                out.push_str("],\"dots\":[");
+                for (i, d) in dots.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    dot_json(d, out);
+                }
+                out.push_str("],");
+                field_str("xlabel", xlabel, out);
+                out.push(',');
+                field_str("ylabel", ylabel, out);
+            }
+        }
+        out.push('}');
+    }
+}
+
+fn dot_json(d: &Dot, out: &mut String) {
+    out.push_str("{\"at\":");
+    pair(d.at, out);
+    out.push(',');
+    field_str("label", &d.label, out);
+    out.push(',');
+    field_str("tone", d.tone.key(), out);
+    out.push('}');
+}
+
+impl Lesson {
+    fn json(&self, track: Track, out: &mut String) {
+        out.push('{');
+        field_str("track", track.key(), out);
+        out.push(',');
+        field_str("slug", &self.slug, out);
+        out.push(',');
+        field_str("title", &self.title, out);
+        out.push(',');
+        field_str("hook", &self.hook, out);
+        out.push_str(",\"idea\":[");
+        for (i, p) in self.idea.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            quote(p, out);
+        }
+        out.push_str("],\"rounds\":[");
+        for (i, r) in self.rounds.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push('{');
+            field_str("prompt", &r.prompt, out);
+            out.push_str(",\"visual\":");
+            match &r.visual {
+                Some(v) => v.json(out),
+                None => out.push_str("null"),
+            }
+            out.push_str(",\"choices\":[");
+            for (j, c) in r.choices.iter().enumerate() {
+                if j > 0 {
+                    out.push(',');
+                }
+                quote(c, out);
+            }
+            out.push_str(&format!("],\"answer\":{}", r.answer));
+            out.push(',');
+            field_str("why", &r.why, out);
+            out.push('}');
+        }
+        out.push_str("],");
+        field_str("takeaway", &self.takeaway, out);
+        out.push('}');
+    }
+}
+
+impl Daily {
+    /// The whole day as one JSON object.
+    pub fn json(&self) -> String {
+        let mut out = String::with_capacity(8192);
+        out.push('{');
+        field_str("day", &iso(self.day), &mut out);
+        out.push_str(&format!(",\"index\":{}", self.day));
+        out.push_str(",\"kid\":");
+        self.kid.json(Track::Kid, &mut out);
+        out.push_str(",\"grown\":");
+        self.grown.json(Track::Grown, &mut out);
+        out.push_str(",\"curio\":{");
+        field_str("text", &self.curio.text, &mut out);
+        out.push(',');
+        field_str("because", &self.curio.because, &mut out);
+        out.push_str("}}");
+        out
+    }
+}
+
+/// The bar every lesson, in either track, has to clear before it is served.
+///
+/// Kept here rather than duplicated in both tracks, because the day a third
+/// track appears the standard must not quietly fork.
+#[cfg(test)]
+pub(crate) mod tests_support {
+    use super::Lesson;
+
+    pub fn well_formed(l: &Lesson, day: i64) {
+        assert!(!l.title.is_empty(), "no title on {}", l.slug);
+        assert!(!l.hook.is_empty(), "no hook on {}", l.slug);
+        assert!(l.idea.len() >= 2, "{} teaches too little", l.slug);
+        assert!(!l.takeaway.is_empty(), "no takeaway on {}", l.slug);
+        assert!(l.rounds.len() >= 4, "{} has too few rounds", l.slug);
+        for (i, r) in l.rounds.iter().enumerate() {
+            assert!(!r.prompt.is_empty(), "{} round {i}: no prompt", l.slug);
+            assert!(r.choices.len() >= 2, "{} round {i}: nothing to choose", l.slug);
+            assert!(r.answer < r.choices.len(), "{} round {i}: answer out of range", l.slug);
+            // A thin `why` is the failure mode this whole crate exists to
+            // avoid: it turns the lesson back into a quiz.
+            assert!(
+                r.why.len() > 60,
+                "{} round {i} on day {day}: the explanation is too thin ({} chars)",
+                l.slug,
+                r.why.len()
+            );
+            // Two identical choices means two right answers, and the page would
+            // mark one of them wrong. This has caught real bugs.
+            let mut seen = r.choices.clone();
+            seen.sort();
+            seen.dedup();
+            assert_eq!(
+                seen.len(),
+                r.choices.len(),
+                "{} round {i} on day {day} has a duplicate choice: {:?}",
+                l.slug,
+                r.choices
+            );
+            // An empty choice is a button with nothing on it.
+            for c in &r.choices {
+                assert!(!c.trim().is_empty(), "{} round {i}: blank choice", l.slug);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escaping_survives_the_awkward_characters() {
+        let mut s = String::new();
+        quote("a \"quoted\" \\ thing\nand a tab\there", &mut s);
+        assert_eq!(s, "\"a \\\"quoted\\\" \\\\ thing\\nand a tab\\there\"");
+    }
+
+    #[test]
+    fn numbers_never_emit_nan() {
+        let mut s = String::new();
+        num(f64::NAN, &mut s);
+        num(f64::INFINITY, &mut s);
+        assert_eq!(s, "00");
+        let mut s = String::new();
+        num(2.0, &mut s);
+        assert_eq!(s, "2");
+    }
+
+    /// Nothing checks JSON for us, so the shape is checked by counting
+    /// brackets. Crude, and it has caught a missing one.
+    #[test]
+    fn a_year_of_days_is_balanced_json() {
+        let start = day_index(2026, 1, 1);
+        for d in start..start + 400 {
+            let j = daily(d).json();
+            let mut depth = 0i32;
+            let mut in_str = false;
+            let mut esc = false;
+            for c in j.chars() {
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if c == '\\' {
+                        esc = true;
+                    } else if c == '"' {
+                        in_str = false;
+                    }
+                    continue;
+                }
+                match c {
+                    '"' => in_str = true,
+                    '{' | '[' => depth += 1,
+                    '}' | ']' => depth -= 1,
+                    _ => {}
+                }
+                assert!(depth >= 0, "closed too much on day {d}");
+            }
+            assert_eq!(depth, 0, "unbalanced on day {}", iso(d));
+            assert!(!in_str, "unterminated string on day {}", iso(d));
+        }
+    }
+}

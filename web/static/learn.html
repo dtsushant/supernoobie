@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Without this a phone lays the page out at about 980 pixels and scales the
+     result down, which on a page meant to be read aloud over somebody's
+     shoulder is the difference between useful and unusable. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A new piece of mathematics every day — one for a child, one for a grown-up. No accounts, nothing saved, free.">
+<meta name="color-scheme" content="dark">
+<title>maths every day — supernoobie</title>
+<link rel="stylesheet" href="/learn.css">
+
+<!--
+  THE DAILY PAGE.
+
+  Everything on it arrives from `/learn/day.json`, which is a pure function of
+  the date. This file holds no content at all -- not a question, not a number,
+  not an explanation -- because content that lived here would be content no
+  test could reach.
+
+  The <noscript> is not a formality. The page is a tap-to-answer game, so it
+  genuinely needs script; saying so plainly beats a blank screen.
+-->
+
+<div class="wrap">
+  <main id="app">
+    <p class="quiet">loading today…</p>
+  </main>
+
+  <noscript>
+    <div class="sheet">
+      <h2>This page needs JavaScript</h2>
+      <p class="hk">The lessons are tapped rather than read, so there is nothing
+        to show without it. Everything is still free, and nothing is stored.</p>
+    </div>
+  </noscript>
+
+  <footer class="foot">
+    <p>No accounts. Nothing saved anywhere but your own browser. Free, and
+      always will be.<br>
+      <a href="/">the studio and the games</a> ·
+      <a href="https://github.com/dtsushant/supernoobie">the code</a></p>
+  </footer>
+</div>
+
+<script src="/learn.js"></script>

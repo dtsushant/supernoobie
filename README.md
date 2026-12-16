@@ -26,6 +26,72 @@ frame to PNG and exits — no display required.
 Nothing to install: `plotkit` and the maths core are `std`-only, and the three
 optional crates are behind feature flags.
 
+## Maths every day — `lessons/`
+
+```
+cargo test -p lessons            # the gate: two years of both tracks, checked
+cargo run -p web --release       # then open /learn
+```
+
+`supernoobie.com/learn` serves **two lessons a day** — one aimed at a child, one
+at somebody who can already do the arithmetic and wants the idea underneath it.
+Both change daily. Nothing is stored anywhere.
+
+**It is not a quiz.** The shape of a lesson is `hook → idea → rounds →
+takeaway`, and every round carries a `why` that is shown *however you answered*,
+because a lucky guess is exactly the moment somebody needs the reason. A test
+rejects an explanation shorter than sixty characters.
+
+### The date is the only source of variety
+
+No random number generator, anywhere, and three things fall out of that:
+
+- everybody gets the same lesson on the same day, so "look what I got" works;
+- `?day=2026-12-16` replays that morning exactly, for ever;
+- there is nothing to store. Tomorrow is a pure function of tomorrow's date, and
+  the server could be rebuilt from nothing between two visits.
+
+Each cycle of `POOL` days gets its own shuffle of the pool, so nothing repeats
+until everything has been seen, and the order differs every time round. A plain
+`pool[day % n]` fails that twice over: the order never changes, and two pools
+whose lengths share a factor march in lockstep. Both are tests in `day.rs`.
+
+### A figure is a description, not a picture
+
+`Dots { rows: 3, cols: 4 }`, not an SVG and not a PNG. The same split as
+everywhere else here — **Rust says what the figure is, the browser says what it
+looks like** — so a figure reflows on a phone, scales without going soft, and
+costs a few dozen bytes. Six renderers cover both tracks, and six is a ceiling
+rather than a starting point.
+
+A figure also never names a colour. It names a *meaning* — subject, other, key,
+quiet — and `learn.css` says what those look like, so the palette is four lines.
+
+### The figures are checked, because a broken one is invisible
+
+```bash
+node scripts/check-figures.mjs 2026-12-16 120
+```
+
+`cx="NaN"` in an SVG does not throw, does not warn and does not draw: the one
+failure mode that matters most is also the one that looks exactly like a working
+page. So that script runs `learn.js`'s own renderers over months of real server
+output and insists every coordinate is finite and on the canvas. It is
+deliberately not a `cargo test` — it needs node and a running server, and the
+claim that `cargo test` is the whole toolchain is worth more than one command.
+
+### Two bugs worth keeping
+
+* **`.dedup()` removes only ADJACENT duplicates.** Distractors were filtered
+  with it and it did nothing, so a round could arrive with the same number on
+  two buttons — one of which was marked wrong. Fixed where the choices are
+  built, not at the sixteen call sites: `3·4 + 4` and `3·4 + 3 + 1` are both 16,
+  and nobody notices while writing them.
+* **A test can be confidently green about the wrong thing.** `POOL` consecutive
+  days starting on an arbitrary date straddle two cycles, and each cycle has its
+  own shuffle — so the window legitimately repeats and omits. The guarantee is
+  per cycle, and the test that claimed otherwise was the thing at fault.
+
 ## Reading order
 
 | File | What it holds | Read it |

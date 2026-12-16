@@ -1,0 +1,11 @@
+[package]
+name = "lessons"
+version = "0.1.0"
+edition = "2021"
+description = "A day's mathematics, for a kid and for a grown-up. Chosen by the date, never by chance."
+
+# ZERO DEPENDENCIES, and that is the point. This crate decides what is taught
+# and what the numbers are; it draws nothing, reads nothing and talks to
+# nobody. `cargo test -p lessons` is the whole toolchain, and the JSON it
+# writes is forty lines of `write!` for the same reason `easel::wire` is.
+[dependencies]

@@ -1,0 +1,670 @@
+// learn.js — the daily mathematics page.
+//
+// ## What this file is allowed to decide
+//
+// Almost nothing. The server sends a day's two lessons with every question,
+// every answer and every explanation already settled; this file draws them and
+// counts taps. The split is the same one the studio makes, for the same
+// reason: the mathematics is tested in Rust, and a browser is where a layout
+// and a tap live.
+//
+// The one thing it decides is **which day it is**, because only the browser
+// knows what timezone its owner is standing in.
+//
+// ## The figures
+//
+// Six renderers, each taking a description — `{kind:'dots', rows, cols, lit}` —
+// and returning an SVG. A figure never names a colour: it names a meaning
+// (subject / other / key / quiet) and `learn.css` says what that looks like.
+// Which means the palette is four lines, and a dark-mode or high-contrast
+// variant does not touch this file at all.
+
+'use strict';
+
+// ---------------------------------------------------------------------------
+// what day is it
+// ---------------------------------------------------------------------------
+
+// The BROWSER's today, not the server's. A page that asked the server would
+// roll over at midnight UTC, which in Kathmandu is quarter to six in the
+// morning — so a lesson opened at 5am would be yesterday's and a lesson opened
+// at 6am would be today's, with no visible reason for the change.
+function localDay(d) {
+  d = d || new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function shiftDay(iso, by) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return localDay(new Date(y, m - 1, d + by));
+}
+
+function prettyDay(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+}
+
+// ---------------------------------------------------------------------------
+// what this browser remembers
+//
+// Everything about a visitor lives here and nowhere else. No account, no
+// server-side record, nothing to leak — and a streak somebody has built is
+// theirs, on their own device, to clear whenever they like.
+// ---------------------------------------------------------------------------
+
+const KEY = 'supernoobie.learn.v1';
+
+function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+    return {
+      streak: raw.streak | 0,
+      best: raw.best | 0,
+      last: raw.last || '',
+      xp: raw.xp | 0,
+      done: raw.done && typeof raw.done === 'object' ? raw.done : {},
+    };
+  } catch (e) {
+    // A corrupt or unavailable store (private browsing refuses it in some
+    // browsers) must not stop the lesson. Losing a streak is a pity; a blank
+    // page is a bug.
+    return { streak: 0, best: 0, last: '', xp: 0, done: {} };
+  }
+}
+
+function save(s) {
+  // Keep only the recent past. An unbounded map would grow for ever in a
+  // store with a few megabytes in it, and nothing reads further back.
+  const days = Object.keys(s.done).sort();
+  while (days.length > 60) delete s.done[days.shift()];
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch (e) {
+    /* full, or refused. Not worth telling anybody about. */
+  }
+}
+
+// A lesson was finished. Returns what changed, so the page can say so.
+function recordDone(day, track, score, total) {
+  const s = load();
+  const had = s.done[day] || [];
+  if (!had.includes(track)) had.push(track);
+  s.done[day] = had;
+
+  let grew = false;
+  if (s.last !== day) {
+    // Yesterday continues the run; anything older starts a new one. Today is
+    // compared against the day BEFORE it, so a gap of one missed day resets —
+    // which is the whole point of a streak.
+    s.streak = s.last === shiftDay(day, -1) ? s.streak + 1 : 1;
+    s.last = day;
+    grew = true;
+  }
+  if (s.streak > s.best) s.best = s.streak;
+  s.xp += score * 10 + (score === total ? 25 : 0);
+  save(s);
+  return { streak: s.streak, grew, xp: s.xp, both: (s.done[day] || []).length >= 2 };
+}
+
+// ---------------------------------------------------------------------------
+// DOM helpers
+// ---------------------------------------------------------------------------
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), attrs[k]);
+    else if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k]);
+  }
+  for (const c of kids.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    // **Always a text node, never innerHTML.** Lesson text comes from the
+    // server and is ours, but "ours today" is a poor reason to build a page by
+    // string concatenation, and `textContent` costs nothing.
+    e.append(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+  return e;
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+
+function s(tag, attrs, ...kids) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs || {}) {
+    if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k]);
+  }
+  for (const c of kids.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    e.append(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+  return e;
+}
+
+// A meaning, turned into the colour the stylesheet chose for it. One function,
+// so the mapping exists once.
+const toneOf = (t) => `var(--${t || 'quiet'})`;
+
+// ---------------------------------------------------------------------------
+// the six figures
+// ---------------------------------------------------------------------------
+
+function svgBox(w, hh) {
+  return s('svg', {
+    viewBox: `0 0 ${w} ${hh}`,
+    role: 'img',
+    preserveAspectRatio: 'xMidYMid meet',
+  });
+}
+
+// Dots. `pair` fills COLUMN by column so that pairs form and a leftover dot
+// stands on its own — which is what makes odd and even visible rather than
+// stated. Without it, filling runs along each row in reading order.
+function drawDots(v) {
+  const rows = Math.max(1, Math.min(12, v.rows | 0));
+  const cols = Math.max(1, Math.min(14, v.cols | 0));
+  const lit = Math.max(0, Math.min(rows * cols, v.lit | 0));
+  const gap = 34;
+  const r = 12;
+  const pad = 22;
+  const W = cols * gap + pad * 2;
+  const H = rows * gap + pad * 2;
+  const g = svgBox(W, H);
+  g.setAttribute('aria-label', `${lit} of ${rows * cols} dots`);
+
+  // Pairing lines go behind the dots.
+  if (v.pair && rows === 2) {
+    for (let c = 0; c < cols; c++) {
+      const bothLit = (c + 1) * 2 <= lit;
+      if (!bothLit) continue;
+      const x = pad + c * gap + gap / 2;
+      g.append(
+        s('line', {
+          x1: x, y1: pad + gap / 2, x2: x, y2: pad + gap + gap / 2,
+          stroke: toneOf('key'), 'stroke-width': 3, opacity: 0.45,
+        })
+      );
+    }
+  }
+
+  for (let c = 0; c < cols; c++) {
+    for (let row = 0; row < rows; row++) {
+      const index = v.pair && rows === 2 ? c * rows + row : row * cols + c;
+      const on = index < lit;
+      g.append(
+        s('circle', {
+          cx: pad + c * gap + gap / 2,
+          cy: pad + row * gap + gap / 2,
+          r,
+          fill: on ? toneOf('subject') : 'none',
+          stroke: on ? 'none' : toneOf('quiet'),
+          'stroke-width': 2,
+          'stroke-dasharray': on ? null : '3 3',
+        })
+      );
+    }
+  }
+  return g;
+}
+
+function drawBars(v) {
+  const bars = (v.bars || []).slice(0, 8);
+  if (!bars.length) return svgBox(10, 10);
+  const max = Math.max(...bars.map((b) => Math.abs(b.value)), 1e-9);
+  const rowH = 44;
+  const W = 520;
+  const labelW = 190;
+  const H = bars.length * rowH + 16;
+  const g = svgBox(W, H);
+  bars.forEach((b, i) => {
+    const y = 8 + i * rowH;
+    const w = Math.max(3, ((W - labelW - 24) * Math.abs(b.value)) / max);
+    g.append(s('text', { x: 0, y: y + rowH / 2 + 5 }, b.label));
+    g.append(
+      s('rect', {
+        x: labelW, y: y + 7, width: w, height: rowH - 22,
+        rx: 6, fill: toneOf(b.tone),
+      })
+    );
+  });
+  return g;
+}
+
+function drawLine(v) {
+  const from = v.from;
+  const to = v.to;
+  const span = Math.max(1e-9, to - from);
+  const W = 560;
+  const H = 110;
+  const pad = 30;
+  const X = (x) => pad + ((x - from) / span) * (W - pad * 2);
+  const axis = 72;
+  const g = svgBox(W, H);
+  g.append(s('line', { x1: pad, y1: axis, x2: W - pad, y2: axis, stroke: toneOf('quiet'), 'stroke-width': 2 }));
+
+  // Ticks, but never more than will fit. A step of 1 over a range of 300 would
+  // be a grey smear; thinning it keeps the line readable and costs nothing,
+  // since the marks carry the meaning.
+  const count = Math.round(span / (v.step || 1));
+  const every = Math.max(1, Math.ceil(count / 24));
+  for (let k = 0; k <= count; k += every) {
+    const x = X(from + k * (v.step || 1));
+    g.append(s('line', { x1: x, y1: axis - 6, x2: x, y2: axis + 6, stroke: toneOf('quiet'), 'stroke-width': 2 }));
+  }
+
+  for (const m of v.marks || []) {
+    const x = X(m.at);
+    g.append(s('circle', { cx: x, cy: axis, r: 9, fill: toneOf(m.tone) }));
+    if (m.label) {
+      g.append(
+        s('text', { x, y: axis - 20, 'text-anchor': 'middle', class: 'big', fill: toneOf(m.tone) }, m.label)
+      );
+    }
+  }
+  return g;
+}
+
+function drawPie(v) {
+  const total = Math.max(1, Math.min(24, v.total | 0));
+  const shaded = Math.max(0, Math.min(total, v.shaded | 0));
+  const R = 85;
+  const C = 100;
+  const g = svgBox(200, 200);
+  g.setAttribute('aria-label', `${shaded} of ${total} shaded`);
+  for (let k = 0; k < total; k++) {
+    // Start at twelve o'clock and go clockwise, which is how anybody cuts a
+    // cake and how everybody reads one.
+    const a0 = (k / total) * Math.PI * 2 - Math.PI / 2;
+    const a1 = ((k + 1) / total) * Math.PI * 2 - Math.PI / 2;
+    const x0 = C + R * Math.cos(a0);
+    const y0 = C + R * Math.sin(a0);
+    const x1 = C + R * Math.cos(a1);
+    const y1 = C + R * Math.sin(a1);
+    const big = a1 - a0 > Math.PI ? 1 : 0;
+    g.append(
+      s('path', {
+        d: total === 1
+          ? `M ${C - R} ${C} A ${R} ${R} 0 1 1 ${C + R} ${C} A ${R} ${R} 0 1 1 ${C - R} ${C} Z`
+          : `M ${C} ${C} L ${x0} ${y0} A ${R} ${R} 0 ${big} 1 ${x1} ${y1} Z`,
+        fill: k < shaded ? toneOf('subject') : 'none',
+        stroke: toneOf('quiet'),
+        'stroke-width': 2,
+      })
+    );
+  }
+  return g;
+}
+
+// Squared paper with arrows on it. The complex plane, a pair of vectors, an
+// eigenvector and its image, the parallelogram of a determinant.
+function drawPlane(v) {
+  const span = Math.max(2, v.span || 5);
+  const W = 420;
+  const C = W / 2;
+  const k = (W / 2 - 24) / span;
+  const X = (x) => C + x * k;
+  const Y = (y) => C - y * k; // y counts UP, as mathematics does and screens do not
+  const g = svgBox(W, W);
+
+  for (let i = -Math.floor(span); i <= Math.floor(span); i++) {
+    const on0 = i === 0;
+    g.append(s('line', { x1: X(i), y1: 0, x2: X(i), y2: W, stroke: toneOf('quiet'), 'stroke-width': on0 ? 2 : 1, opacity: on0 ? 0.9 : 0.3 }));
+    g.append(s('line', { x1: 0, y1: Y(i), x2: W, y2: Y(i), stroke: toneOf('quiet'), 'stroke-width': on0 ? 2 : 1, opacity: on0 ? 0.9 : 0.3 }));
+  }
+
+  if ((v.fill || []).length >= 3) {
+    g.append(
+      s('polygon', {
+        points: v.fill.map((d) => `${X(d.at[0])},${Y(d.at[1])}`).join(' '),
+        fill: toneOf('key'),
+        opacity: 0.18,
+        stroke: toneOf('key'),
+        'stroke-width': 2,
+      })
+    );
+  }
+
+  for (const a of v.arrows || []) {
+    const [x0, y0] = a.from;
+    const [x1, y1] = a.to;
+    const dx = X(x1) - X(x0);
+    const dy = Y(y1) - Y(y0);
+    const len = Math.hypot(dx, dy) || 1;
+    const head = Math.min(13, len * 0.35);
+    const ux = dx / len;
+    const uy = dy / len;
+    // Stop the shaft short of the point so the head is a head and not a blob.
+    g.append(
+      s('line', {
+        x1: X(x0), y1: Y(y0),
+        x2: X(x1) - ux * head * 0.8, y2: Y(y1) - uy * head * 0.8,
+        stroke: toneOf(a.tone), 'stroke-width': 3, 'stroke-linecap': 'round',
+      })
+    );
+    g.append(
+      s('polygon', {
+        points: [
+          `${X(x1)},${Y(y1)}`,
+          `${X(x1) - ux * head + uy * head * 0.5},${Y(y1) - uy * head - ux * head * 0.5}`,
+          `${X(x1) - ux * head - uy * head * 0.5},${Y(y1) - uy * head + ux * head * 0.5}`,
+        ].join(' '),
+        fill: toneOf(a.tone),
+      })
+    );
+    if (a.label) {
+      g.append(
+        s('text', {
+          x: X(x1) + ux * 16, y: Y(y1) + uy * 16 + 5,
+          'text-anchor': ux < -0.3 ? 'end' : ux > 0.3 ? 'start' : 'middle',
+          class: 'big', fill: toneOf(a.tone),
+        }, a.label)
+      );
+    }
+  }
+
+  for (const d of v.dots || []) {
+    g.append(s('circle', { cx: X(d.at[0]), cy: Y(d.at[1]), r: 6, fill: toneOf(d.tone) }));
+    if (d.label) g.append(s('text', { x: X(d.at[0]) + 10, y: Y(d.at[1]) - 10 }, d.label));
+  }
+  return g;
+}
+
+function drawGraph(v) {
+  const pts = v.pts || [];
+  if (!pts.length) return svgBox(10, 10);
+  const W = 480;
+  const H = 320;
+  const pad = 36;
+  const xs = pts.map((p) => p[0]);
+  // The curve decides the x range; the y range is clipped to something a
+  // person can read. An exponential sampled over four doubling periods goes to
+  // 16, and letting it set the scale would flatten everything else to the axis.
+  const ys = pts.map((p) => p[1]).filter((y) => Number.isFinite(y));
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs);
+  let y0 = Math.min(...ys, 0);
+  let y1 = Math.max(...ys, 1);
+  const extra = (y1 - y0) * 0.08 || 1;
+  y0 -= extra;
+  y1 += extra;
+  const X = (x) => pad + ((x - x0) / (x1 - x0 || 1)) * (W - pad * 2);
+  const Y = (y) => H - pad - ((y - y0) / (y1 - y0 || 1)) * (H - pad * 2);
+  const g = svgBox(W, H);
+
+  // Axes, drawn at zero if zero is on screen and at the edge if it is not.
+  const ax = Math.min(Math.max(X(0), pad), W - pad);
+  const ay = Math.min(Math.max(Y(0), pad), H - pad);
+  g.append(s('line', { x1: pad, y1: ay, x2: W - pad, y2: ay, stroke: toneOf('quiet'), 'stroke-width': 1.5, opacity: 0.7 }));
+  g.append(s('line', { x1: ax, y1: pad, x2: ax, y2: H - pad, stroke: toneOf('quiet'), 'stroke-width': 1.5, opacity: 0.7 }));
+  if (v.xlabel) g.append(s('text', { x: W - pad, y: ay + 18, 'text-anchor': 'end' }, v.xlabel));
+  if (v.ylabel) g.append(s('text', { x: ax + 6, y: pad - 8 }, v.ylabel));
+
+  g.append(
+    s('polyline', {
+      points: pts.filter((p) => Number.isFinite(p[1])).map((p) => `${X(p[0])},${Y(p[1])}`).join(' '),
+      fill: 'none',
+      stroke: toneOf('subject'),
+      'stroke-width': 3,
+      'stroke-linejoin': 'round',
+    })
+  );
+
+  for (const seg of v.segs || []) {
+    g.append(
+      s('line', {
+        x1: X(seg.from[0]), y1: Y(seg.from[1]),
+        x2: X(seg.to[0]), y2: Y(seg.to[1]),
+        stroke: toneOf(seg.tone), 'stroke-width': 2.5, 'stroke-dasharray': '7 5',
+      })
+    );
+  }
+
+  for (const d of v.dots || []) {
+    g.append(s('circle', { cx: X(d.at[0]), cy: Y(d.at[1]), r: 6, fill: toneOf(d.tone) }));
+    if (d.label) g.append(s('text', { x: X(d.at[0]) + 9, y: Y(d.at[1]) - 9, fill: toneOf(d.tone) }, d.label));
+  }
+  return g;
+}
+
+function drawFigure(v) {
+  if (!v) return null;
+  const by = {
+    dots: drawDots,
+    bars: drawBars,
+    line: drawLine,
+    pie: drawPie,
+    plane: drawPlane,
+    graph: drawGraph,
+  };
+  const fn = by[v.kind];
+  // An unknown kind means the server knows a figure this page does not. Draw
+  // nothing rather than break the round — the question and its explanation are
+  // still worth having, and a page that fell over would lose them too.
+  if (!fn) return null;
+  try {
+    return h('figure', { class: 'fig' }, fn(v));
+  } catch (e) {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// the page
+// ---------------------------------------------------------------------------
+
+const app = document.getElementById('app');
+let DATA = null;
+let DAY = null;
+
+function masthead() {
+  const st = load();
+  return h(
+    'header',
+    { class: 'top' },
+    h('h1', {}, h('a', { href: '/' }, 'supernoobie'), ' · maths every day'),
+    h(
+      'div',
+      { class: 'row' },
+      h('span', { class: 'when' }, prettyDay(DAY)),
+      st.streak > 0
+        ? h('span', { class: 'streak', title: `best run: ${st.best} days` }, '🔥 ', h('b', {}, st.streak), st.streak === 1 ? ' day' : ' days')
+        : null
+    )
+  );
+}
+
+function doors() {
+  const st = load();
+  const didToday = st.done[DAY] || [];
+  const card = (track, who) => {
+    const l = DATA[track];
+    return h(
+      'button',
+      { class: 'door', onclick: () => go(track) },
+      h('span', { class: 'who' }, who),
+      h('span', { class: 'ttl' }, l.title),
+      h('span', { class: 'hk' }, l.hook),
+      didToday.includes(track) ? h('span', { class: 'done' }, '✓ done today — open it again?') : null
+    );
+  };
+  return h(
+    'div',
+    {},
+    h('div', { class: 'doors' }, card('kid', 'for a kid'), card('grown', 'for a grown-up')),
+    curio(),
+    h(
+      'p',
+      { class: 'quiet', style: 'margin-top:1.5rem;text-align:center' },
+      h('button', { class: 'asLink', onclick: () => jump(-1) }, '← yesterday'),
+      '  ·  ',
+      DAY < localDay()
+        ? h('button', { class: 'asLink', onclick: () => jump(1) }, 'next day →')
+        : h('span', {}, 'today')
+    )
+  );
+}
+
+function curio() {
+  return h(
+    'div',
+    { class: 'curio' },
+    h('span', { class: 'lead' }, 'one strange true thing'),
+    h('p', { class: 'claim' }, DATA.curio.text),
+    h('p', { class: 'because' }, DATA.curio.because)
+  );
+}
+
+// A lesson in progress. Deliberately a plain object rather than anything
+// clever: a round index, what was answered, and that is the whole of it.
+let run = null;
+
+function go(track) {
+  run = { track, at: 0, marks: [], lesson: DATA[track] };
+  location.hash = `#${track}`;
+  draw();
+}
+
+function jump(by) {
+  const want = shiftDay(DAY, by);
+  if (want > localDay()) return; // tomorrow has not happened yet
+  location.search = `?day=${want}`;
+}
+
+function lessonView() {
+  const l = run.lesson;
+  const r = l.rounds[run.at];
+
+  const pips = h(
+    'div',
+    { class: 'pips' },
+    l.rounds.map((_, i) =>
+      h('div', {
+        class: 'pip' + (run.marks[i] === true ? ' good' : run.marks[i] === false ? ' bad' : i === run.at ? ' at' : ''),
+      })
+    )
+  );
+
+  if (!r) return h('div', { class: 'sheet' }, pips, finish());
+
+  const choices = h('div', { class: 'choices' });
+  const why = h('div', {});
+
+  r.choices.forEach((text, i) => {
+    const b = h('button', { class: 'choice', type: 'button' }, text);
+    b.addEventListener('click', () => {
+      if (run.marks[run.at] !== undefined) return;
+      const right = i === r.answer;
+      run.marks[run.at] = right;
+      [...choices.children].forEach((c, j) => {
+        c.disabled = true;
+        if (j === r.answer) c.classList.add('right');
+        else if (j === i) c.classList.add('wrong');
+        else c.classList.add('dim');
+      });
+      // **The explanation appears whether the answer was right or wrong.**
+      // A lucky guess is exactly the moment somebody needs the reason, and a
+      // page that only explains mistakes teaches nobody who is doing well.
+      why.append(
+        h(
+          'div',
+          { class: 'why' },
+          h('span', { class: 'lead' }, right ? 'right — and here is why' : 'not quite — here is why'),
+          h('p', {}, r.why),
+          h(
+            'div',
+            { class: 'row', style: 'margin-top:.9rem' },
+            h('button', { class: 'btn primary', onclick: next }, run.at + 1 < l.rounds.length ? 'next →' : 'finish')
+          )
+        )
+      );
+      why.querySelector('.btn').focus();
+    });
+    choices.append(b);
+  });
+
+  return h(
+    'div',
+    { class: 'sheet' },
+    pips,
+    h('h2', {}, l.title),
+    h('p', { class: 'hk' }, l.hook),
+    h(
+      'details',
+      { class: 'idea-box', open: run.at === 0 ? '' : null },
+      h('summary', {}, run.at === 0 ? 'read this first' : 'the idea, again'),
+      h('div', { class: 'idea' }, l.idea.map((p) => h('p', {}, p)))
+    ),
+    h('p', { class: 'prompt' }, r.prompt),
+    drawFigure(r.visual),
+    choices,
+    why
+  );
+}
+
+function next() {
+  run.at += 1;
+  draw();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function finish() {
+  const l = run.lesson;
+  const score = run.marks.filter(Boolean).length;
+  const total = l.rounds.length;
+  const st = recordDone(DAY, run.track, score, total);
+  const perfect = score === total;
+  return h(
+    'div',
+    { class: 'seal' },
+    h('div', { class: 'mark' }, perfect ? '🏅' : score > total / 2 ? '✨' : '🌱'),
+    h('h3', {}, perfect ? 'All of them.' : score > total / 2 ? 'Good run.' : 'Worth another go.'),
+    h('p', { class: 'tally' }, `${score} of ${total} first time` + (st.both ? ' · both lessons done today' : '')),
+    h('div', { class: 'take' }, h('strong', {}, 'Take away: '), l.takeaway),
+    st.grew
+      ? h('p', { class: 'tally' }, `🔥 ${st.streak} ${st.streak === 1 ? 'day' : 'days'} in a row`)
+      : null,
+    h(
+      'div',
+      { class: 'row', style: 'justify-content:center;margin-top:1rem' },
+      // The same day is the same questions -- that is the replay guarantee, not
+      // a shortcoming. Somebody who wants different numbers wants a different
+      // day, and yesterday is one tap away.
+      h('button', { class: 'btn', onclick: () => go(run.track) }, 'go again'),
+      h('button', { class: 'btn primary', onclick: () => { run = null; location.hash = ''; draw(); } }, 'back')
+    )
+  );
+}
+
+function draw() {
+  app.replaceChildren();
+  app.append(masthead());
+  app.append(run ? lessonView() : doors());
+}
+
+function fail(msg) {
+  app.replaceChildren(
+    h('div', { class: 'sheet' }, h('h2', {}, 'Could not load today'), h('p', { class: 'hk' }, msg))
+  );
+}
+
+(async function start() {
+  const asked = new URLSearchParams(location.search).get('day');
+  DAY = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : localDay();
+  try {
+    const r = await fetch(`/learn/day.json?day=${encodeURIComponent(DAY)}`);
+    if (!r.ok) throw new Error(`server said ${r.status}`);
+    DATA = await r.json();
+    DAY = DATA.day || DAY;
+  } catch (e) {
+    fail(String(e && e.message ? e.message : e));
+    return;
+  }
+  const want = location.hash.replace('#', '');
+  if (want === 'kid' || want === 'grown') go(want);
+  else draw();
+})();

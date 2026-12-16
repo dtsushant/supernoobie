@@ -112,6 +112,7 @@ use serde::Deserialize;
 
 use std::fmt::Write as _;
 
+mod learn;
 mod rooms;
 mod talk;
 mod trace;
@@ -235,6 +236,12 @@ async fn main() {
         .route("/do", post(act))
         .route("/talk", post(chat))
         .route("/room", post(new_room))
+        // The daily mathematics. No state, no room, nothing stored -- see
+        // [`learn`]. Two routes because a page and its data are two things.
+        .route("/learn", get(learn_page))
+        .route("/learn.js", get(learn_js))
+        .route("/learn.css", get(learn_css))
+        .route("/learn/day.json", get(learn::day_json))
         // Both absent unless `STUDIO_TRACE` is set -- see [`trace`].
         .route("/tell", post(tell))
         .route("/trace", get(read_trace))
@@ -308,7 +315,12 @@ fn assets_version() -> u64 {
     static V: OnceLock<u64> = OnceLock::new();
     *V.get_or_init(|| {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for part in [include_str!("../static/app.js"), include_str!("../static/app.css")] {
+        for part in [
+            include_str!("../static/app.js"),
+            include_str!("../static/app.css"),
+            include_str!("../static/learn.js"),
+            include_str!("../static/learn.css"),
+        ] {
             for b in part.as_bytes() {
                 h ^= *b as u64;
                 h = h.wrapping_mul(0x100_0000_01b3);
@@ -327,7 +339,9 @@ fn served(html: &'static str) -> impl IntoResponse {
             (header::CACHE_CONTROL, "no-store"),
         ],
         html.replace("/app.js", &format!("/app.js?v={v}"))
-            .replace("/app.css", &format!("/app.css?v={v}")),
+            .replace("/app.css", &format!("/app.css?v={v}"))
+            .replace("/learn.js", &format!("/learn.js?v={v}"))
+            .replace("/learn.css", &format!("/learn.css?v={v}")),
     )
 }
 
@@ -337,6 +351,37 @@ async fn home() -> impl IntoResponse {
 
 async fn page() -> impl IntoResponse {
     served(include_str!("../static/index.html"))
+}
+
+/// The daily mathematics page.
+///
+/// Its own stylesheet and script rather than lines added to the studio's. The
+/// studio is a dark drawing surface with a toolbar; this is read in the
+/// morning, often aloud, often on a phone held by a child. They share a
+/// palette and nothing else, and keeping them apart means a change to one
+/// cannot disturb the other.
+async fn learn_page() -> impl IntoResponse {
+    served(include_str!("../static/learn.html"))
+}
+
+async fn learn_js() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/learn.js"),
+    )
+}
+
+async fn learn_css() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/learn.css"),
+    )
 }
 
 /// The drawings this server will open.

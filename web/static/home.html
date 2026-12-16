@@ -26,6 +26,31 @@
     <p>Games made of arithmetic. Pick one, make a room, send the code.</p>
   </header>
 
+  <!-- Today's mathematics, before the games.
+
+       Filled in by `/learn/day.json`, with a link that works whether or not
+       the fetch does: the two cards are real links to `/learn` from the moment
+       the page arrives, and the titles only make them more inviting. A site
+       whose front door depends on a second request to be usable is a site that
+       is broken whenever that request is slow. -->
+  <section class="pick">
+    <h2>today&rsquo;s maths<span class="run" id="run"></span></h2>
+    <div class="today">
+      <a class="lesson kid" href="/learn#kid">
+        <span class="who">for a kid</span>
+        <span class="nm" id="kid-name">open today&rsquo;s lesson</span>
+        <span class="bl" id="kid-hook">A new one every day. Tap the answer; it always
+          tells you why.</span>
+      </a>
+      <a class="lesson grown" href="/learn#grown">
+        <span class="who">for a grown-up</span>
+        <span class="nm" id="grown-name">open today&rsquo;s lesson</span>
+        <span class="bl" id="grown-hook">One idea, properly, in about five
+          minutes.</span>
+      </a>
+    </div>
+  </section>
+
   <section class="pick">
     <h2>play</h2>
     <div class="games" id="games"></div>
@@ -66,6 +91,53 @@
 </div>
 
 <script>
+// ---- today's mathematics -------------------------------------------------
+//
+// The browser names the day, because only it knows the timezone. See
+// `learn.js`, which does exactly the same for the same reason.
+(function today() {
+  const p = (n) => String(n).padStart(2, '0');
+  const d = new Date();
+  const day = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+
+  // The streak, read from the same store the lesson page writes. Read-only
+  // here: the front door never awards anything.
+  try {
+    const st = JSON.parse(localStorage.getItem('supernoobie.learn.v1') || '{}');
+    if (st.streak > 0) {
+      const run = document.getElementById('run');
+      run.append('\u{1F525} ');
+      const b = document.createElement('b');
+      b.textContent = String(st.streak | 0);
+      run.append(b, ' day' + (st.streak === 1 ? '' : 's'));
+    }
+    for (const t of (st.done || {})[day] || []) {
+      const el = document.getElementById(t + '-name');
+      if (!el) continue;
+      const tick = document.createElement('span');
+      tick.className = 'tick';
+      tick.textContent = ' ✓';
+      el.append(tick);
+    }
+  } catch (e) { /* no store, no streak. Not worth a word. */ }
+
+  fetch('/learn/day.json?day=' + day)
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((data) => {
+      for (const t of ['kid', 'grown']) {
+        const name = document.getElementById(t + '-name');
+        const hook = document.getElementById(t + '-hook');
+        // `textContent`, so a title can never be markup. The server is ours,
+        // and building a page by string concatenation is still the wrong habit.
+        const tick = name.querySelector('.tick');
+        name.textContent = data[t].title;
+        if (tick) name.append(tick);
+        hook.textContent = data[t].hook;
+      }
+    })
+    .catch(() => { /* the links already work. Leave the words alone. */ });
+})();
+
 // What can be played, and what each one is. The file is the game; adding one
 // here is a line, because a game is a drawing and not a program.
 const GAMES = [
