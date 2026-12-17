@@ -46,6 +46,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, fill_the_frame),
     (1, partners),
     (1, take_away),
+    (1, pieces),
     (2, bonds_to_ten),
     (2, doubles),
     (2, arrays),
@@ -1344,8 +1345,8 @@ fn below_zero(s: &mut Seed) -> Lesson {
 // LEVEL 1 — four to six years old, and cannot read a word of this.
 // ===========================================================================
 //
-// Everything above this line assumes a reader. These five do not, and the
-// difference is not a matter of easier numbers:
+// Everything above this line assumes a reader. The level-1 lessons do not, and
+// the difference is not a matter of easier numbers:
 //
 //   * The prompt is three or four words, so the voice can say the whole thing
 //     before a four-year-old's attention has moved on. "How many?" is the
@@ -1793,6 +1794,71 @@ fn take_away(s: &mut Seed) -> Lesson {
         ],
         rounds,
         takeaway: "Cross some out, then count what is still filled in. That is taking away.".into(),
+    }
+}
+
+/// A whole thing cut into equal pieces, with some coloured. The first fraction,
+/// years before the word -- and the first time an amount is "some of one thing"
+/// rather than a heap of separate things.
+///
+/// The figure is the whole question: a circle cut into `total` fair pieces with
+/// `shaded` of them coloured in, so the answer is the count of the coloured
+/// pieces -- which a four-year-old who cannot read the prompt gets by touching
+/// each coloured slice in turn, exactly the level-1 promise. The pie is the only
+/// figure here that is one thing divided rather than many things gathered, which
+/// is the whole point: it is where "part of a whole" starts, and where sharing a
+/// cake and `three quarters` both come from later.
+fn pieces(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct coloured-counts, dealt from one shuffle, so no two rounds
+    // colour the same number of pieces -- which makes every answer distinct and,
+    // since the coloured count is what the figure shows, every figure distinct
+    // too. The whole (`total`) is grown a little past the coloured count so there
+    // is always at least one empty piece to see the colouring against, and it is
+    // varied round to round so the child sees the whole itself can change. See
+    // `Seed::spread`.
+    let shadeds = s.spread(1, 5, 5);
+    for (i, &shaded) in shadeds.iter().enumerate() {
+        // One or two empty pieces, alternating, so the circle is never all
+        // coloured (which would hide that it is cut up at all) and the number of
+        // pieces visibly changes between rounds.
+        let gap = 1 + (i % 2) as i64;
+        let total = shaded + gap;
+        rounds.push(Round::numeric(
+            s,
+            "How many are coloured?",
+            Some(Visual::Pie { total: total as u32, shaded: shaded as u32 }),
+            shaded,
+            // `total` -- counted every piece, not only the coloured ones. One
+            // more -- the off-by-one of counting round a circle. Both are the
+            // real mistakes.
+            &[total, shaded + 1],
+            format!(
+                "{shaded}. Touch each coloured piece as you count it. The circle is one whole \
+                 thing cut into {total} fair, equal pieces and {shaded} of them are coloured \u{2014} \
+                 that is what a fraction is, long before the word: some of a thing that has been \
+                 cut into equal parts. It is the same idea as sharing a cake so everyone gets a \
+                 fair slice."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "pieces".into(),
+        title: "Count the pieces".into(),
+        hook: "A cake cut into fair pieces. Count the coloured ones.".into(),
+        idea: vec![
+            "A circle cut into equal pieces, like a cake. Count only the coloured ones, \
+             touching each as you go, and say the number you land on."
+                .into(),
+            "This is the first fraction, years before the word. Every other picture here \
+             gathers separate things \u{2014} dots, bars; this one takes a single whole and cuts \
+             it into fair, equal parts. Counting the coloured pieces now is what makes \
+             'three quarters' mean something real later, and it is exactly the idea of \
+             sharing a cake so everybody gets a fair slice."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A whole thing cut into equal pieces \u{2014} count the coloured ones.".into(),
     }
 }
 
