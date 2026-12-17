@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+# The daily job: improve the maths page, prove it still works, put it live.
+#
+#     bash deploy/daily.sh            # the whole thing
+#     bash deploy/daily.sh --no-think # skip the Claude step, just test and ship
+#     bash deploy/daily.sh --dry      # test, but do not deploy
+#
+# ## Why this exists rather than a cloud scheduled task
+#
+# A cloud agent needs this repository on GitHub and a GitHub account connected
+# to the Claude account. Neither is true here. But none of the work actually
+# needs GitHub: `ship.sh` sends a TARBALL over ssh and builds on the server, so
+# the server has never pulled from a remote and does not care that there isn't
+# one. So the whole loop runs on this machine, whenever it happens to be on,
+# and GitHub is reduced to what it should have been all along -- an off-machine
+# copy, not a link in the chain.
+#
+# ## The order, and why it is that order
+#
+#   1. think   -- one Claude session on today's brief. It commits its own work.
+#   2. gate    -- `cargo test -p lessons`, then the figure checker.
+#   3. ship    -- only if the gate passed.
+#   4. confirm -- fetch the live page and look at it.
+#
+# Step 3 never runs on an unproven tree. A broken lesson that reaches the
+# server is worse than no new lesson, because the page is read in the morning
+# by somebody who is not going to debug it.
+#
+# ## What gets shipped is exactly what is committed
+#
+# `ship.sh` tars the working directory, which means an uncommitted edit rides
+# along silently. That is how a local change to `deploy/own/Caddyfile` -- one
+# that removes the proxy's `basic_auth` -- came within one command of being
+# published without anybody deciding to publish it. So this script exports
+# `HEAD` with `git archive` into a scratch directory and ships THAT. The
+# working tree is then free to hold whatever half-finished thing it likes.
+
+set -uo pipefail
+
+cd "$(dirname "$0")/.."
+ROOT="$(pwd)"
+THINK=1
+SHIP=1
+for a in "$@"; do
+  case "$a" in
+    --no-think) THINK=0 ;;
+    --dry) SHIP=0 ;;
+    *) echo "unknown option: $a" >&2; exit 2 ;;
+  esac
+done
+
+LOG="$ROOT/deploy/daily.log"
+STUCK="$ROOT/deploy/STUCK"
+say() { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*" | tee -a "$LOG"; }
+die() { say "STOPPED: $*"; exit 1; }
+
+say "=== daily run starting ==="
+
+# ---------------------------------------------------------------------------
+# Where the server is. Not in the repository, and not in this file.
+# ---------------------------------------------------------------------------
+# `deploy/own/.env.local` is gitignored and holds two lines:
+#
+#     DEPLOY_HOST=studio@<ip>
+#     DEPLOY_KEY=/c/Users/<you>/.ssh/<key>
+#
+# A missing one is not a crash: the thinking and the testing are worth doing
+# on their own, and a laptop that cannot reach the server can still write
+# tomorrow's lesson.
+ENVF="$ROOT/deploy/own/.env.local"
+if [ -f "$ENVF" ]; then
+  # shellcheck disable=SC1090
+  . "$ENVF"
+fi
+
+# ---------------------------------------------------------------------------
+# 1. Think.
+# ---------------------------------------------------------------------------
+# One non-interactive Claude session. The brief itself lives in the repository
+# at `.claude/skills/daily-maths/SKILL.md` -- this prompt only points at it, so
+# that changing what the daily job does is a commit and not an edit to a
+# scheduled task nobody can see.
+if [ "$THINK" = 1 ]; then
+  if ! command -v claude >/dev/null 2>&1; then
+    say "no claude CLI on PATH -- skipping the thinking step"
+  else
+    STUCK_NOTE=""
+    [ -f "$STUCK" ] && STUCK_NOTE="
+A previous run left deploy/STUCK, which means its tests failed and nothing was
+deployed. Read that file and fix what it names BEFORE adding anything new, then
+delete it."
+    say "thinking (this is the slow part)"
+    claude --permission-mode acceptEdits -p "Read .claude/skills/daily-maths/SKILL.md and do today's work on the
+maths page. Pick the top item from its 'what to work on, in order' list that is
+not yet done. Make the change, keep \`cargo test -p lessons\` green, and commit
+it with a message saying what somebody can now learn that they could not
+yesterday. Do not push -- there is no push credential on this machine. Do not
+deploy -- the script that called you does that, and only if the tests pass.$STUCK_NOTE" \
+      >>"$LOG" 2>&1 || say "the thinking step exited non-zero -- carrying on to the gate anyway"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# 2. The gate.
+# ---------------------------------------------------------------------------
+# `cargo test -p lessons` and not `--workspace`: one suite in this workspace
+# takes three quarters of an hour, and a daily job that takes an hour is a
+# daily job that gets turned off. The workspace test is a before-you-merge
+# gate, not a before-you-ship one, and nothing outside `lessons/` moves here.
+say "testing"
+if ! cargo test -p lessons --offline >>"$LOG" 2>&1; then
+  {
+    echo "cargo test -p lessons failed on $(date '+%Y-%m-%d')."
+    echo "Nothing was deployed. Fix this before adding anything new;"
+    echo "the tail of deploy/daily.log says what broke."
+  } >"$STUCK"
+  die "tests failed -- see deploy/STUCK"
+fi
+
+# The figure check needs a server to ask and node to run. A NaN coordinate in
+# an SVG does not throw, does not warn and does not draw, so this is the only
+# thing standing between a broken figure and a page that looks completely
+# normal while teaching nothing.
+if command -v node >/dev/null 2>&1; then
+  say "building the server for the figure check"
+  taskkill //F //IM web.exe >/dev/null 2>&1 || true
+  if cargo build -p web --offline >>"$LOG" 2>&1; then
+    ./target/debug/web.exe >/dev/null 2>&1 &
+    WEB=$!
+    sleep 4
+    if node scripts/check-figures.mjs "$(date +%F)" 90 >>"$LOG" 2>&1; then
+      say "figures are finite and on the canvas"
+    else
+      kill "$WEB" >/dev/null 2>&1 || true
+      taskkill //F //IM web.exe >/dev/null 2>&1 || true
+      echo "scripts/check-figures.mjs failed on $(date '+%Y-%m-%d'). Nothing was deployed." >"$STUCK"
+      die "a figure is broken -- see deploy/STUCK"
+    fi
+    kill "$WEB" >/dev/null 2>&1 || true
+    taskkill //F //IM web.exe >/dev/null 2>&1 || true
+  else
+    say "the web crate did not build -- skipping the figure check"
+  fi
+else
+  say "no node on PATH -- skipping the figure check"
+fi
+
+rm -f "$STUCK"
+
+# ---------------------------------------------------------------------------
+# 3. Ship, from a clean export of HEAD.
+# ---------------------------------------------------------------------------
+if [ "$SHIP" = 0 ]; then
+  say "--dry: not deploying"
+  say "=== done ==="
+  exit 0
+fi
+if [ -z "${DEPLOY_HOST:-}" ]; then
+  say "no DEPLOY_HOST (expected in deploy/own/.env.local) -- tested but not deployed"
+  say "=== done ==="
+  exit 0
+fi
+
+HEAD_SHA="$(git rev-parse --short HEAD)"
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+say "exporting $HEAD_SHA for deployment"
+git archive HEAD | tar -x -C "$STAGE" || die "could not export HEAD"
+
+say "shipping $HEAD_SHA to $DEPLOY_HOST"
+if (cd "$STAGE" && DEPLOY_HOST="$DEPLOY_HOST" DEPLOY_KEY="${DEPLOY_KEY:-$HOME/.ssh/id_ed25519}" \
+      LUDO_NET="${LUDO_NET:-proxy_net}" COMPOSE="${COMPOSE:-deploy/own/docker-compose.yml}" \
+      bash deploy/ship.sh) >>"$LOG" 2>&1; then
+  say "shipped"
+else
+  die "ship.sh failed -- the previous version is still serving"
+fi
+
+# ---------------------------------------------------------------------------
+# 4. Confirm, by asking the actual internet.
+# ---------------------------------------------------------------------------
+# A deploy script's exit code says the commands ran. It does not say the page
+# is there -- that has been believed twice in this repository and been wrong
+# both times. So fetch the thing a reader would fetch.
+SITE="${SITE:-https://supernoobie.com}"
+CODE="$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$SITE/learn" || echo 000)"
+TODAY="$(curl -s -m 20 "$SITE/learn/day.json" | head -c 400)"
+if [ "$CODE" = "200" ]; then
+  say "live: $SITE/learn -> 200"
+  say "today: $(printf '%s' "$TODAY" | grep -o '"title":"[^"]*"' | head -2 | tr '\n' ' ')"
+else
+  die "deployed, but $SITE/learn answers $CODE"
+fi
+say "=== done ==="

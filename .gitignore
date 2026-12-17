@@ -26,3 +26,11 @@ Thumbs.db
 
 # the web crate builds its own lock of dependencies
 /web/target/
+
+# The daily job's own leavings. `.env.local` names a machine and holds a path
+# to a private key, `daily.log` is a transcript of runs, and `STUCK` is a note
+# from a failed run to the next one. None of them belong to anybody but this
+# computer.
+/deploy/own/.env.local
+/deploy/daily.log
+/deploy/STUCK
