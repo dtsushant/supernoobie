@@ -2737,6 +2737,13 @@ fn gradient_descent(s: &mut Seed) -> Lesson {
              a short one where it is gentle. Then do it again. That is gradient descent, and it \
              is almost embarrassingly simple."
                 .into(),
+            "The slope you feel is the neighbour you already know: the derivative. Where the \
+             derivative is zero the ground is flat, which is where valleys sit -- so hunting \
+             the bottom is hunting a zero of the slope. Augustin-Louis Cauchy wrote the method \
+             down in 1847, to solve astronomy equations too tangled to attack head-on, and it \
+             sat as a minor trick for a century until a machine that had to tune millions of \
+             knobs at once gave it the only job big enough to need it."
+                .into(),
             "The cleverness is that the step is tied to the slope. Far from the bottom the \
              ground is steep, so the strides are long and progress is quick; near the bottom it \
              flattens, the strides shorten on their own, and the ball eases to a stop instead of \
