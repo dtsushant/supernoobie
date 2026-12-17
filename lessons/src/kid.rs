@@ -46,6 +46,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, fill_the_frame),
     (1, partners),
     (1, take_away),
+    (1, altogether),
     (1, pieces),
     (2, bonds_to_ten),
     (2, doubles),
@@ -1722,6 +1723,77 @@ fn partners(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Pair them up. Nobody left over is even; one left over is odd. It is \
                    never two."
+            .into(),
+    }
+}
+
+/// Adding, as joining two groups and counting them all. The first real
+/// addition, and the natural big brother to `one_more_one_less` -- that lesson
+/// adds the next single number, this one joins a whole second group.
+///
+/// The figure is the whole question and needs no reading: a row of circles,
+/// some SOLID (the ones already here) and some DASHED (the ones arriving). The
+/// dashed circle already means "one on its way" in `one_more_one_less`, so a
+/// child who has met that lesson reads this one without a word of English --
+/// several dashed circles are simply several on their way. The answer is every
+/// circle counted, solid and dashed alike, which a non-reader gets by touching
+/// each one. The tempting wrong answer is the count of the solid ones only,
+/// stopping before the arriving group -- which is the exact mistake the lesson
+/// exists to catch, so it is always offered as a choice.
+fn altogether(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct totals, so no two rounds answer the same number -- and
+    // because the total is just how many circles there are, two rounds can only
+    // draw the same figure if they share a total, which they never do.
+    let totals = s.spread(3, 9, 5);
+    for &n in totals.iter() {
+        // How many are arriving (the dashed ones). Kept to the smaller half so
+        // the group already here is the bigger one, which reads as "some, and a
+        // few more" rather than the other way about. At least one must arrive,
+        // or there is nothing being added.
+        let coming = s.between(1, (n / 2).max(1));
+        let here = n - coming;
+        rounds.push(Round::numeric(
+            s,
+            "How many altogether?",
+            Some(Visual::Dots {
+                rows: 1,
+                cols: n as u32,
+                lit: here as u32,
+                pair: false,
+                struck: 0,
+            }),
+            n,
+            // `here` is the "I forgot the ones arriving" error; `n + 1` is a
+            // plain miscount. Both are always distinct from the answer.
+            &[here, n + 1],
+            format!(
+                "{n}. {here} are already here \u{2014} the solid ones \u{2014} and {coming} \
+                 more are on the way, the dashed ones. Count every circle, solid and dashed \
+                 together, and you have {n}. That is all adding is: put two groups side by \
+                 side and count them all. The slip to watch for is stopping at {here} and \
+                 forgetting the ones still coming."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "altogether".into(),
+        title: "How many altogether?".into(),
+        hook: "Some are here, some are coming. Count them all.".into(),
+        idea: vec![
+            "Some circles are solid and some are dashed. The solid ones are here already; \
+             the dashed ones are on their way. Count every circle \u{2014} both kinds \u{2014} \
+             and that is how many there will be altogether."
+                .into(),
+            "This is the first real adding. Not the next number after one, which is \"one \
+             more\", but two whole groups joined into a single pile and counted. A child who \
+             can count all the circles is adding, long before they meet the plus sign \u{2014} \
+             and the one mistake to head off is stopping at the group that is already there."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Adding is putting two groups together and counting them all \u{2014} the \
+                   ones here and the ones arriving."
             .into(),
     }
 }
