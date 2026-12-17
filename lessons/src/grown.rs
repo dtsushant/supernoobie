@@ -2346,7 +2346,14 @@ fn matrix_composition(s: &mut Seed) -> Lesson {
             "A matrix is a way of moving the plane — the eigenvector and determinant lessons \
              both leaned on that. Multiply two of them and you get the single move that does \
              one and then the other. That is all matrix multiplication is: composition, the \
-             same word as f(g(x))."
+             same word as f(g(x)) — the neighbour you already met in school as 'a function of \
+             a function'."
+                .into(),
+            "That is also where the strange rule comes from. Arthur Cayley, in his 1858 \
+             Memoir on the Theory of Matrices, DEFINED the product this way on purpose: he \
+             wanted 'do B, then A' to come out as a single matrix, and the row-times-column \
+             drill is simply what you must do to make the two agree. The rule was \
+             reverse-engineered from composition, not the other way round."
                 .into(),
             "And it reads the same backwards way. A B applied to a vector means A(B v): the \
              matrix on the RIGHT, nearest the vector, acts first. Writing it the other way is \
