@@ -178,12 +178,18 @@ rm -f "$STUCK"
 # not a link in the chain -- the server is built from a tarball and has never
 # pulled from a remote. A day whose work deployed but did not push is a day
 # with a backup gap, not a lost day.
-# And it is bounded, because on this machine it is SLOW. Git Credential
-# Manager takes minutes over a push with nothing to push -- measured at about
-# fourteen on 2026-12-17 -- and the cause is somewhere inside the Windows
-# credential store rather than anything here. Fine inside a three-hour window,
-# but a stall that grew would eat the whole run and take the deploy with it,
-# so it gets ten minutes and then it is a warning like any other failure.
+# And it is bounded, because on this machine it is SLOW. Git Credential Manager
+# takes about three minutes over a push with nothing at all to push, somewhere
+# inside the Windows credential store rather than anything here.
+#
+# It also SERIALISES. Two pushes at once block on each other: one measured at
+# fourteen minutes on 2026-12-17 turned out to be a three-minute push waiting
+# behind another three-minute push, not a push that had got slower. Worth
+# writing down, because the obvious reading of that log line was wrong and the
+# obvious fix -- a longer timeout -- would have been fixing nothing.
+#
+# Ten minutes, then: three times the real cost, and short enough that a genuine
+# hang cannot eat the window and take the deploy down with it.
 if git remote get-url origin >/dev/null 2>&1; then
   if timeout 600 env GIT_TERMINAL_PROMPT=0 git push origin HEAD:main >>"$LOG" 2>&1; then
     say "pushed to $(git remote get-url origin)"
