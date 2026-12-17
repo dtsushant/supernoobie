@@ -1,0 +1,59 @@
+{
+  "_comment": [
+    "What the unattended daily session (deploy/daily.sh) is allowed to run.",
+    "",
+    "The session commits its own work, so it must be able to PROVE that work",
+    "before it does: `cargo test -p lessons` was already permitted at user",
+    "level, but `cargo build` and the figure checker were not -- so the run on",
+    "2026-12-17 tested green and then said in its own commit message that it",
+    "could not check its figures. That matters more than it sounds: a NaN",
+    "coordinate in an SVG throws nothing, warns nothing and draws nothing, so a",
+    "broken figure looks exactly like a working page.",
+    "",
+    "The deny list is the more important half. The session must never push or",
+    "deploy -- deploy/daily.sh does both itself, after the gate, and only if the",
+    "gate passes. daily.sh is denied to itself as well, because a session that",
+    "ran it would recurse. And the proxy on that server is shared with Corporate",
+    "Mapper, which is reason enough for ssh and docker to be off the table for",
+    "anything running unattended.",
+    "",
+    "Deny beats allow, and this file beats the user-level settings, so these",
+    "hold even though ~/.claude/settings.json permits `git push *`."
+  ],
+  "permissions": {
+    "allow": [
+      "Bash(cargo test:*)",
+      "Bash(cargo build:*)",
+      "Bash(cargo check:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(node scripts/check-figures.mjs:*)",
+      "Bash(./target/debug/web:*)",
+      "Bash(target/debug/web:*)",
+      "Bash(./target/debug/web.exe:*)",
+      "Bash(target/debug/web.exe:*)",
+      "Bash(curl -s http://127.0.0.1:*)",
+      "Bash(curl -s http://localhost:*)",
+      "Bash(git log:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git show:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git checkout --:*)",
+      "Bash(kill:*)",
+      "Bash(sleep:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(bash deploy/ship.sh:*)",
+      "Bash(bash deploy/daily.sh:*)",
+      "Bash(bash deploy/own/setup.sh:*)",
+      "Bash(ssh:*)",
+      "Bash(scp:*)",
+      "Bash(rsync:*)",
+      "Bash(docker:*)"
+    ]
+  }
+}
