@@ -439,27 +439,52 @@ fn dot_product(s: &mut Seed) -> Lesson {
                usually the whole answer."
             .into(),
         idea: vec![
-            "a · b = aₓbₓ + a_y b_y. Multiply matching components, add them up, get one \
-             number. The arithmetic takes a second; the meaning takes a minute and is \
-             worth it."
+            // What it is, in plain language.
+            "a · b = aₓbₓ + a_y b_y. Multiply matching components, add them up, and you get \
+             one number out of two arrows. The arithmetic takes a second; what the number \
+             MEANS takes a minute and is the whole point. It is a measure of how much the two \
+             directions agree."
                 .into(),
-            "It measures how much of a lies along b. Point b straight up and a · b picks \
-             out a's height. Make b a unit vector and a · b is exactly the length of a's \
-             shadow cast onto b's direction."
+            "More precisely it measures how much of a lies along b — a's shadow on b. Point b \
+             straight up and a · b picks out a's height. Make b a unit arrow (length 1) and \
+             a · b is exactly the length of the shadow a casts onto b's direction. That is \
+             why a · b = |a| |b| cos θ: the cosine is the shadow, the two lengths are the \
+             scale."
                 .into(),
-            "Which is why a · b = |a||b|cos θ. The cosine is the shadow, the lengths are \
-             the scale. And so the SIGN of the dot product tells you which side of a \
-             dividing line something is on, with no angle computed at all."
+            // Where it came from, and the sibling the reader half-knows.
+            "Where it came from: from physics wanting to say 'work = force times the distance \
+             moved IN THE FORCE'S DIRECTION', which is a dot product and nothing else. In the \
+             1880s Gibbs and Heaviside took the old quaternion product apart into two clean \
+             halves — the dot product, which measures how much two arrows ALIGN (a cosine), \
+             and its sibling the cross product, which measures how much they are PERPENDICULAR \
+             (a sine, and the parallelogram area from the determinant lesson). Dot for \
+             agreement, cross for turning: if you know one you are halfway to the other."
                 .into(),
-            "That sign test does an enormous amount of work: lighting a surface (is the \
-             light in front of it?), culling a triangle (is it facing away?), deciding \
-             which side of a plane a point is on. Three different problems, one \
-             multiplication and an add."
+            // Why it is worth learning — the honest answer.
+            "Why it is worth learning: it is the cheapest possible answer to 'do these two \
+             directions agree?' — one multiply-add, no trigonometry — and most of the time you \
+             do not even need the number, only its SIGN. Positive means the arrows lean the \
+             same way, negative means opposite, zero means perpendicular. A single sign test, \
+             computed without ever finding the angle, decides which side of a line a point \
+             falls on. It is the atom of 'how similar', and once you see it you start seeing \
+             it everywhere."
+                .into(),
+            // Where it is actually used — concretely.
+            "And it is everywhere. A renderer lights a surface by dotting the light direction \
+             with the surface normal (is the light in front?), and culls a triangle by \
+             dotting with the view direction (is it facing away?) — half the mesh thrown out \
+             by the sign of one dot product. A search engine or a recommender scores how well \
+             two things match by the 'cosine similarity' of their feature vectors, which is a \
+             dot product. And every single entry of a matrix product A B is the dot product of \
+             a row with a column — so the matrix-composition lesson is really this one, done \
+             many times at once."
                 .into(),
         ],
         rounds,
-        takeaway: "Multiply matching parts and add. Positive means agree, negative means \
-                   oppose, zero means perpendicular."
+        takeaway: "Multiply matching parts and add: positive means the directions agree, \
+                   negative means they oppose, zero means perpendicular. It is a's shadow on \
+                   b, it is the cheapest 'how aligned are these', and its sign alone settles \
+                   most questions without ever finding the angle."
             .into(),
     }
 }
