@@ -1265,7 +1265,15 @@ fn clock_arithmetic(s: &mut Seed) -> Lesson {
              the same remainder. The remainder is the only thing that survives, so you can \
              throw the rest away as early as you like."
                 .into(),
-            "Which is what makes it powerful. The last digit of 7^100 does not need 7^100 \
+            "That ≡ notation is Gauss's, from his Disquisitiones Arithmeticae of 1801, \
+             written in his twenties; he gave the subject its sign and its name and most of \
+             number theory has used them since. But the idea is already familiar: the \
+             neighbour you know is the humble remainder. 'Seven divided by three is two, \
+             remainder one' is a sentence every child learns, and modular arithmetic is just \
+             the decision to keep that remainder and throw the quotient away. Everything else \
+             is consequences."
+                .into(),
+            "That is what makes it powerful. The last digit of 7^100 does not need 7^100 \
              computing — last digits only depend on last digits, so work mod 10 and the \
              answer falls out of a cycle four long."
                 .into(),
