@@ -37,6 +37,15 @@ cargo run -p web --release       # then open /learn
 at somebody who can already do the arithmetic and wants the idea underneath it.
 Both change daily. Nothing is stored anywhere.
 
+Twelve lessons in each pool. For the child: bonds to ten, doubles, times tables
+as rectangles, odd and even by pairing, fractions, patterns, comparing, place
+value, sharing out, money and change, rounding, and numbers below zero. For the
+grown-up: complex multiplication as rotation, the derivative as a visible slope,
+the dot product as a shadow, eigenvectors, Bayes in counts of people, the
+determinant as an area, logarithms as doublings, modular arithmetic, the chain
+rule as a rate of a rate, expected value, big-O as what dominates, and the
+pigeonhole principle.
+
 **It is not a quiz.** The shape of a lesson is `hook → idea → rounds →
 takeaway`, and every round carries a `why` that is shown *however you answered*,
 because a lucky guess is exactly the moment somebody needs the reason. A test
@@ -80,7 +89,7 @@ output and insists every coordinate is finite and on the canvas. It is
 deliberately not a `cargo test` — it needs node and a running server, and the
 claim that `cargo test` is the whole toolchain is worth more than one command.
 
-### Two bugs worth keeping
+### Three bugs worth keeping
 
 * **`.dedup()` removes only ADJACENT duplicates.** Distractors were filtered
   with it and it did nothing, so a round could arrive with the same number on
@@ -91,6 +100,14 @@ claim that `cargo test` is the whole toolchain is worth more than one command.
   days starting on an arbitrary date straddle two cycles, and each cycle has its
   own shuffle — so the window legitimately repeats and omits. The guarantee is
   per cycle, and the test that claimed otherwise was the thing at fault.
+* **Independent draws agree with themselves.** Each round drew its numbers with
+  its own `between`, and so the sharing lesson asked "12 stickers between 2" and
+  then "12 grapes between 2", and the pattern lesson asked for "4, 7, 10, 13"
+  three times in six rounds. Nothing crashed, every figure was correct, and the
+  only symptom was a lesson that quietly wasted a third of itself — which is
+  why it survived in **eight** lessons until an assertion went looking. The fix
+  is `Seed::spread`: deal the round's numbers from one shuffle and they cannot
+  collide. Worth keeping because the bug had no failure, only a cost.
 
 ## Reading order
 

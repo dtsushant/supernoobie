@@ -693,6 +693,43 @@ pub(crate) mod tests_support {
                 assert!(!c.trim().is_empty(), "{} round {i}: blank choice", l.slug);
             }
         }
+        // The same question twice in one lesson.
+        //
+        // It is not a crash and no test caught it for a week: on 2026-12-17 the
+        // kid's sharing lesson asked "12 stickers between 2" and then "12
+        // grapes between 2", because each round drew its numbers independently
+        // and the dice agreed with themselves. A repeated round costs a sixth
+        // of the lesson and reads as a fault. The fix in each lesson is to
+        // shuffle a pool of cases once and deal from it, the way `bonds_to_ten`
+        // already did -- and this assertion is what makes that a rule rather
+        // than a habit.
+        //
+        // The key is the prompt's DIGITS plus the sorted choices, and both
+        // halves earn their place. Digits alone would call "Which is more?"
+        // asked four times a duplicate, when `compare` keeps its numbers in the
+        // figure and the choices and is perfectly correct. Choices alone would
+        // merge two different questions that happen to share an answer set.
+        // Together: the numbers asked, and the numbers offered.
+        let mut asked: Vec<String> = l
+            .rounds
+            .iter()
+            .map(|r| {
+                let digits: String = r.prompt.chars().filter(|c| c.is_ascii_digit()).collect();
+                let mut cs = r.choices.clone();
+                cs.sort();
+                format!("{digits}|{}", cs.join(","))
+            })
+            .collect();
+        let before = asked.len();
+        asked.sort();
+        asked.dedup();
+        assert_eq!(
+            before,
+            asked.len(),
+            "{} on day {day} asks the same question twice: {:?}",
+            l.slug,
+            l.rounds.iter().map(|r| &r.prompt).collect::<Vec<_>>()
+        );
     }
 }
 

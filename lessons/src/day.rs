@@ -107,6 +107,28 @@ impl Seed {
         }
         v
     }
+
+    /// `k` values from `lo..=hi`, all different, in a shuffled order.
+    ///
+    /// This exists because of a bug that shipped. A lesson's six rounds each
+    /// drew their numbers with `between`, independently -- and independent
+    /// draws are free to agree with each other, so the kid's sharing lesson
+    /// asked "12 stickers between 2" and then "12 grapes between 2", and the
+    /// pattern lesson asked for "4, 7, 10, 13" three times in six rounds. Over
+    /// two years of dates it was not a rare accident; it was most days.
+    ///
+    /// Nothing crashed, no figure was wrong, and the only symptom was a lesson
+    /// that wasted a third of itself and looked broken. So the fix is a
+    /// primitive rather than care at each call site: deal the round's numbers
+    /// from one shuffle, and they cannot collide.
+    pub fn spread(&mut self, lo: i64, hi: i64, k: usize) -> Vec<i64> {
+        let span = (hi - lo + 1).max(1) as usize;
+        let order = self.order(span);
+        // Asking for more distinct values than the range holds is a caller's
+        // mistake, but a panic inside a lesson is worse than a repeat: the page
+        // would show nothing at all rather than one duplicated round.
+        (0..k).map(|i| lo + order[i % span] as i64).collect()
+    }
 }
 
 /// Which day this is, counted from 1970-01-01.
@@ -261,6 +283,24 @@ mod tests {
             let b = s.apart(1, 5, &[a]);
             assert_ne!(a, b);
         }
+    }
+
+    #[test]
+    fn a_spread_never_repeats_itself() {
+        let mut s = Seed::new(7);
+        for k in 1..=9usize {
+            let v = s.spread(3, 17, k);
+            assert_eq!(v.len(), k);
+            let mut u = v.clone();
+            u.sort();
+            u.dedup();
+            assert_eq!(u.len(), k, "spread repeated a value: {v:?}");
+            assert!(v.iter().all(|&n| (3..=17).contains(&n)), "out of range: {v:?}");
+        }
+        // Asked for more than exist: it wraps rather than panicking, because a
+        // lesson that renders with a repeat beats a lesson that does not
+        // render.
+        assert_eq!(s.spread(1, 3, 5).len(), 5);
     }
 
     #[test]

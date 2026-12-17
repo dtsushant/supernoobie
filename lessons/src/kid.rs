@@ -29,7 +29,7 @@ use crate::{Bar, Lesson, Mark, Round, Tone, Visual};
 
 /// How many lessons the kid track knows. Keep this honest — it is what makes
 /// the cycle cover everything.
-pub const POOL: usize = 8;
+pub const POOL: usize = 12;
 
 /// The kid lesson for a day.
 pub fn lesson(day: i64) -> Lesson {
@@ -46,7 +46,11 @@ pub fn lesson(day: i64) -> Lesson {
         4 => halves(&mut s),
         5 => patterns(&mut s),
         6 => compare(&mut s),
-        _ => tens_and_ones(&mut s),
+        7 => tens_and_ones(&mut s),
+        8 => sharing(&mut s),
+        9 => money(&mut s),
+        10 => nearest_ten(&mut s),
+        _ => below_zero(&mut s),
     }
 }
 
@@ -173,9 +177,12 @@ fn doubles(s: &mut Seed) -> Lesson {
 /// Multiplication as a rectangle, which is what it actually is.
 fn arrays(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Every rectangle worth drawing, shuffled once and dealt from. Drawing the
+    // sides independently each round gave "3 rows of 2" twice in one lesson.
+    let cases: Vec<(i64, i64)> = (2..=6).flat_map(|r| (2..=7).map(move |c| (r, c))).collect();
+    let deal = s.order(cases.len());
     for i in 0..6 {
-        let r = s.between(2, 6);
-        let c = s.between(2, 7);
+        let (r, c) = cases[deal[i]];
         let right = r * c;
         if i == 4 {
             // The commutative round. The point of drawing it as a rectangle is
@@ -243,8 +250,12 @@ fn arrays(s: &mut Seed) -> Lesson {
 /// Odd and even, defined by pairing rather than by a list of endings.
 fn odd_and_even(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Dealt from one shuffle, not drawn afresh each round: independent draws
+    // agree with themselves often enough to repeat a question. See
+    // `Seed::spread`.
+    let ns = s.spread(3, 17, 6);
     for i in 0..6 {
-        let n = s.between(3, 17);
+        let n = ns[i];
         let even = n % 2 == 0;
         if i == 5 {
             // The one that is worth more than the rest: odd + odd.
@@ -324,9 +335,13 @@ fn odd_and_even(s: &mut Seed) -> Lesson {
 fn halves(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
     let sizes = [2i64, 3, 4, 5, 6, 8];
+    // Every (slices, shaded) worth drawing, dealt from a shuffled pool. Two
+    // rounds with the same pie are one round.
+    let cases: Vec<(i64, i64)> =
+        sizes.iter().flat_map(|&t| (1..t).map(move |sh| (t, sh))).collect();
+    let deal = s.order(cases.len());
     for i in 0..6 {
-        let total = s.pick(&sizes);
-        let shaded = s.between(1, total - 1);
+        let (total, shaded) = cases[deal[i]];
         if i == 3 {
             // The trap: a bigger bottom number means smaller pieces.
             let a = s.pick(&[2i64, 3, 4]);
@@ -357,7 +372,10 @@ fn halves(s: &mut Seed) -> Lesson {
             // The complement.
             rounds.push(Round::numeric(
                 s,
-                format!("{shaded} slices out of {total} are shaded. How many are NOT shaded?"),
+                format!(
+                    "{shaded} {} out of {total} shaded. How many are NOT shaded?",
+                    if shaded == 1 { "slice is" } else { "slices are" }
+                ),
                 Some(Visual::Pie { total: total as u32, shaded: shaded as u32 }),
                 total - shaded,
                 &[total, total + 1, total + 2],
@@ -417,9 +435,15 @@ fn halves(s: &mut Seed) -> Lesson {
 /// Patterns on a number line — the first step towards algebra.
 fn patterns(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Every (start, step) worth asking, shuffled once and dealt from -- not
+    // drawn fresh each round. Independent draws agreed with themselves and gave
+    // "4, 7, 10, 13" three times in one lesson, which costs half the lesson and
+    // reads as a fault. `well_formed` now refuses it.
+    let cases: Vec<(i64, i64)> =
+        [2i64, 3, 4, 5, 10].iter().flat_map(|&st| (0..=5).map(move |b| (b, st))).collect();
+    let deal = s.order(cases.len());
     for i in 0..6 {
-        let step = s.pick(&[2i64, 3, 4, 5, 10]);
-        let start = s.between(0, 5);
+        let (start, step) = cases[deal[i]];
         let terms: Vec<i64> = (0..4).map(|k| start + k * step).collect();
         if i == 5 {
             // Backwards, because a pattern that only ever goes up is half a
@@ -509,9 +533,15 @@ fn patterns(s: &mut Seed) -> Lesson {
 /// Comparing amounts, where the figure is the argument.
 fn compare(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Twelve distinct numbers, paired off. BOTH sides have to be dealt from the
+    // one shuffle, not just the left: this lesson keeps its numbers in the
+    // figure and the choices, so "7 against 12" and "12 against 7" are the same
+    // round with the bars swapped, and distinct left-hand sides alone did not
+    // stop it. See `Seed::spread`.
+    let picked = s.spread(4, 40, 12);
     for i in 0..6 {
-        let a = s.between(4, 40);
-        let b = s.apart(4, 40, &[a]);
+        let a = picked[2 * i];
+        let b = picked[2 * i + 1];
         let bars = vec![
             Bar { label: a.to_string(), value: a as f64, tone: Tone::Subject },
             Bar { label: b.to_string(), value: b as f64, tone: Tone::Other },
@@ -576,8 +606,12 @@ fn compare(s: &mut Seed) -> Lesson {
 /// Place value, which is the actual reason big numbers are manageable.
 fn tens_and_ones(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Dealt from one shuffle, not drawn afresh each round: independent draws
+    // agree with themselves often enough to repeat a question. See
+    // `Seed::spread`.
+    let ns = s.spread(11, 99, 6);
     for i in 0..6 {
-        let n = s.between(11, 99);
+        let n = ns[i];
         let tens = n / 10;
         let ones = n % 10;
         if i == 2 {
@@ -672,6 +706,590 @@ fn tens_and_ones(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A digit's value comes from where it stands. Ten loose ones become one \
                    bundle."
+            .into(),
+    }
+}
+
+
+/// Sharing a pile out fairly, which is what division is before it is an
+/// operation with a symbol.
+///
+/// Drawn as rows: one row per person. The answer is the length of a row, so a
+/// child who cannot divide can count along one row and be right.
+fn sharing(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    let things = ["sweets", "stickers", "grapes", "marbles", "cards", "biscuits"];
+    // Dealt from a shuffled pool rather than drawn per round, so no two rounds
+    // share it out the same way. The pairs are unequal on purpose: the last
+    // round shares the SAME pile a second way, by swapping the two, and that
+    // swap is only a different question when they differ.
+    let cases: Vec<(i64, i64)> = (2..=5)
+        .flat_map(|p| (2..=6).map(move |e| (p, e)))
+        .filter(|(p, e)| p != e)
+        .collect();
+    let deal = s.order(cases.len());
+    for i in 0..6 {
+        let (people, each) = cases[deal[i]];
+        let total = people * each;
+        let thing = things[i % things.len()];
+        if i == 4 {
+            // Backwards. Division and multiplication are one picture read two
+            // ways, and the way to show that is to ask the same picture twice.
+            rounds.push(Round::numeric(
+                s,
+                format!("{people} children each got {each} {thing}. How many were there to share?"),
+                Some(Visual::Dots {
+                    rows: people as u32,
+                    cols: each as u32,
+                    lit: total as u32,
+                    pair: false,
+                }),
+                total,
+                &[people + each, total - each, each],
+                format!(
+                    "{total}. Sharing and timesing are the same picture read two ways: \
+                     {total} shared between {people} is {each} each, and {people} lots of \
+                     {each} is {total}. If you know one you already know the other."
+                ),
+            ));
+        } else if i == 5 {
+            // The same total, split a different way -- so "shared out" is seen
+            // to depend on how many are sharing, not just on the pile.
+            //
+            // Swapping the two is what keeps the second share exact, and it
+            // is why the pool excludes equal pairs: with p == e there is no
+            // second whole-number way to split the pile, and the figure would
+            // be a grid asked to hold more dots than it has cells.
+            let other = each;
+            let answer = people;
+            rounds.push(Round::numeric(
+                s,
+                format!(
+                    "{total} {thing} between {people} children is {each} each. \
+                     Now share the same {total} between {other} children."
+                ),
+                Some(Visual::Dots {
+                    rows: other as u32,
+                    cols: answer as u32,
+                    lit: total as u32,
+                    pair: false,
+                }),
+                answer,
+                &[each, total - other, answer + 1],
+                format!(
+                    "{answer} each. Same pile, more hands, smaller share — and the rows in \
+                     the picture got shorter to prove it. The pile did not change; the \
+                     number of rows did."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("{total} {thing} shared fairly between {people} children. How many each?"),
+                Some(Visual::Dots {
+                    rows: people as u32,
+                    cols: each as u32,
+                    lit: total as u32,
+                    pair: false,
+                }),
+                each,
+                &[people, total - people, each + 1],
+                format!(
+                    "{each} each. There is one row for each child, so count along a single \
+                     row: {each}. Fair means every row is the same length — that is the \
+                     whole of it."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "sharing".into(),
+        title: "Share it out".into(),
+        hook: "One row each. The answer is how long a row is.".into(),
+        idea: vec![
+            "Sharing fairly means everybody ends up with the same. Give out one at a \
+             time, round and round, until the pile is gone — then look at what one \
+             person has."
+                .into(),
+            "Draw it as rows: one row per person. Now you do not have to remember \
+             anything. The answer is sitting there as the length of a row."
+                .into(),
+            "And here is the useful bit: sharing is timesing backwards. If 12 between 3 \
+             is 4, then 3 lots of 4 is 12. Every sharing fact you learn comes with a \
+             times fact free, and the other way round."
+                .into(),
+        ],
+        rounds,
+        takeaway: "One row per person. How long is a row? That is the answer — and it is \
+                   a times table fact wearing a different hat."
+            .into(),
+    }
+}
+
+/// Money: counting a handful of coins, and working out change.
+///
+/// Money is the first place a child meets numbers that are not all worth the
+/// same. Three dots are three. Three coins could be 3p or 150p. So the figure
+/// here draws each coin as a LENGTH, which is the honest picture: a 20p is
+/// twice as long as a 10p because it is worth twice as much.
+///
+/// The change rounds deliberately teach counting UP rather than taking away.
+/// That is what a shopkeeper does, it is easier, and it is the same idea as the
+/// number bonds lesson: get to the next ten first.
+fn money(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    const COINS: [i64; 6] = [1, 2, 5, 10, 20, 50];
+    let order = s.order(COINS.len());
+    for i in 0..6 {
+        if i < 3 {
+            // A handful of coins. Three of them, so adding is real work but
+            // not a chore.
+            // One shuffle for the lesson, then a sliding window of three. The
+            // position-triples {0,1,2}, {1,2,3} and {2,3,4} differ and the
+            // shuffle is a permutation, so the three handfuls cannot coincide
+            // -- which reshuffling per round did not guarantee and so did not
+            // deliver.
+            let mut picked: Vec<i64> =
+                (0..3).map(|k| COINS[order[(i + k) % COINS.len()]]).collect();
+            picked.sort_unstable_by(|a, b| b.cmp(a));
+            let total: i64 = picked.iter().sum();
+            let bars: Vec<Bar> = picked
+                .iter()
+                .map(|&c| Bar { label: format!("{c}p"), value: c as f64, tone: Tone::Subject })
+                .collect();
+            let said = picked.iter().map(|c| format!("{c}p")).collect::<Vec<_>>().join(", a ");
+            rounds.push(Round::numeric(
+                s,
+                format!("You have a {said}. How much is that altogether?"),
+                Some(Visual::Bars { bars }),
+                total,
+                &[total - picked[2], total + picked[2], 3],
+                format!(
+                    "{total}p. Start with the biggest and add the rest on: \
+                     {} and {} is {}, and {} more is {total}. Three coins, but {total}p — \
+                     the number of coins in your hand is not the answer to anything.",
+                    picked[0],
+                    picked[1],
+                    picked[0] + picked[1],
+                    picked[2]
+                ),
+            ));
+        } else if i == 3 {
+            // Which pile is worth more. The bars answer it by length, so this
+            // round is winnable by looking even if the arithmetic is not there
+            // yet -- and that is the point of drawing worth as length.
+            let few = s.pick(&[20i64, 50]);
+            let many = if few == 20 { 5 } else { 10 };
+            let count = few / many + 1;
+            let bars = vec![
+                Bar { label: format!("one {few}p"), value: few as f64, tone: Tone::Subject },
+                Bar {
+                    label: format!("{count} x {many}p"),
+                    value: (count * many) as f64,
+                    tone: Tone::Other,
+                },
+            ];
+            rounds.push(Round::worded(
+                s,
+                format!("Which is worth more: one {few}p coin, or {count} coins of {many}p?"),
+                Some(Visual::Bars { bars }),
+                format!("the {count} coins of {many}p"),
+                &["the one coin", "they are the same", "you cannot tell"],
+                format!(
+                    "{count} lots of {many}p is {}p, which beats {few}p. Notice the trap: \
+                     the bigger PILE won here, but it does not always — one {few}p coin \
+                     beats {} coins of 1p, and that is {} coins. How much a coin is worth \
+                     has nothing to do with how big the heap is.",
+                    count * many,
+                    few - 1,
+                    few - 1
+                ),
+            ));
+        } else {
+            // Change. The awkward one last, because the method is the lesson.
+            let have = if i == 4 { 50 } else { 100 };
+            let cost = if i == 4 { s.between(1, 4) * 10 } else { s.between(3, 8) * 10 + 5 };
+            let change = have - cost;
+            // Ticks every 10 either way. A cost of 65 then lands BETWEEN two
+            // ticks, which is the useful picture: you can see it is not on a
+            // ten, which is exactly why the two-hop method is needed.
+            let step = 10;
+            let to_next_ten = (10 - cost % 10) % 10;
+            let marks = vec![
+                Mark { at: cost as f64, label: format!("{cost}p spent"), tone: Tone::Subject },
+                Mark { at: have as f64, label: format!("{have}p"), tone: Tone::Other },
+            ];
+            rounds.push(Round::numeric(
+                s,
+                format!("You pay with {have}p for something costing {cost}p. What change?"),
+                Some(Visual::Line { from: 0.0, to: have as f64, step: step as f64, marks }),
+                change,
+                &[cost, change + 10, have],
+                if to_next_ten == 0 {
+                    format!(
+                        "{change}p. Do not take away — count UP from {cost} to {have}, the \
+                         way the shop does. That is {} hops of ten, so {change}p — count \
+                         the ticks between the two marks in the picture.",
+                        change / 10
+                    )
+                } else {
+                    format!(
+                        "{change}p, and here is the trick. Hop to the next ten first: \
+                         {cost} and {to_next_ten} is {}. Then {} more gets you to {have}. \
+                         So the change is {to_next_ten} + {} = {change}. Two easy hops \
+                         instead of one hard take-away.",
+                        cost + to_next_ten,
+                        have - cost - to_next_ten,
+                        have - cost - to_next_ten
+                    )
+                },
+            ));
+        }
+    }
+    Lesson {
+        slug: "money".into(),
+        title: "Coins and change".into(),
+        hook: "Three coins, three different worths. And change without taking away.".into(),
+        idea: vec![
+            "Money is the first time numbers stop being fair. Three dots are three. \
+             Three coins might be 3p or might be 150p, because each coin carries its own \
+             worth written on it."
+                .into(),
+            "So in the pictures here each coin is drawn as a LENGTH. A 20p is twice as \
+             long as a 10p, because it is worth twice as much. The heap tells you \
+             nothing; the lengths tell you everything."
+                .into(),
+            "Change is the other half. Nobody in a shop does 100 take away 65. They count \
+             UP: 65, then 5 gets you to 70, then 30 more gets you to 100 — so 35. Get to \
+             the next ten, then go in tens. That is the ten bonds doing work again."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Each coin carries its own worth, so count worth and not coins. And for \
+                   change, count up — never take away."
+            .into(),
+    }
+}
+
+/// Which ten is it nearest? The first piece of estimating, and the reason
+/// anybody can check their own arithmetic.
+///
+/// A child who can say "38 + 41 is about 80" catches the answer 790 without
+/// doing a single sum. That is the whole value of this, and it is worth more
+/// than another ten minutes of exact practice.
+fn nearest_ten(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Dealt from one shuffle, not drawn afresh each round: independent draws
+    // agree with themselves often enough to repeat a question. See
+    // `Seed::spread`.
+    let los = s.spread(1, 8, 6);
+    for i in 0..6 {
+        if i == 4 {
+            // Exactly halfway. There is no nearer ten, so the answer is a rule
+            // somebody agreed rather than a fact anybody found -- and saying so
+            // is more honest than pretending 35 is closer to 40.
+            let lo = los[i].max(2) * 10;
+            let n = lo + 5;
+            let marks = vec![
+                Mark { at: lo as f64, label: lo.to_string(), tone: Tone::Other },
+                Mark { at: n as f64, label: format!("{n}?"), tone: Tone::Subject },
+                Mark { at: (lo + 10) as f64, label: (lo + 10).to_string(), tone: Tone::Other },
+            ];
+            rounds.push(Round::numeric(
+                s,
+                format!("{n} is exactly halfway. Which ten do we round it to?"),
+                Some(Visual::Line {
+                    from: (lo - 2) as f64,
+                    to: (lo + 12) as f64,
+                    step: 1.0,
+                    marks,
+                }),
+                lo + 10,
+                &[lo, n, lo + 20],
+                format!(
+                    "{}. And this one is not a fact \u{2014} it is a rule. {n} really is the \
+                     same distance from {lo} as from {}, so nobody could find the answer by \
+                     looking. Everyone agreed to go UP so that two people rounding the same \
+                     number always get the same thing.",
+                    lo + 10,
+                    lo + 10
+                ),
+            ));
+        } else if i == 5 {
+            // Estimating a sum, which is what rounding was FOR.
+            let a = s.between(2, 4) * 10 + s.between(6, 9);
+            let b = s.between(3, 5) * 10 + s.between(1, 3);
+            let est = ((a + 5) / 10) * 10 + ((b + 5) / 10) * 10;
+            let bars = vec![
+                Bar { label: a.to_string(), value: a as f64, tone: Tone::Subject },
+                Bar { label: b.to_string(), value: b as f64, tone: Tone::Other },
+            ];
+            rounds.push(Round::numeric(
+                s,
+                format!("Roughly how much is {a} + {b}? Round each one first."),
+                Some(Visual::Bars { bars }),
+                est,
+                &[est + 10, est - 10, est * 10],
+                format!(
+                    "About {est}. {a} is nearly {}, {b} is nearly {} \u{2014} so the answer is \
+                     near {est}. The real answer is {}, which is close. This is how you \
+                     catch a silly mistake: if your sum says {}, you know something went \
+                     wrong without having to find out what.",
+                    ((a + 5) / 10) * 10,
+                    ((b + 5) / 10) * 10,
+                    a + b,
+                    est * 10
+                ),
+            ));
+        } else {
+            let lo = los[i] * 10;
+            let off = s.pick(&[1i64, 2, 3, 4, 6, 7, 8, 9]);
+            let n = lo + off;
+            let near = if off < 5 { lo } else { lo + 10 };
+            let far = if off < 5 { lo + 10 } else { lo };
+            let marks = vec![
+                Mark { at: lo as f64, label: lo.to_string(), tone: Tone::Other },
+                Mark { at: n as f64, label: format!("{n}"), tone: Tone::Subject },
+                Mark { at: (lo + 10) as f64, label: (lo + 10).to_string(), tone: Tone::Other },
+            ];
+            rounds.push(Round::numeric(
+                s,
+                format!("Is {n} nearer to {lo} or to {}?", lo + 10),
+                Some(Visual::Line {
+                    from: (lo - 2) as f64,
+                    to: (lo + 12) as f64,
+                    step: 1.0,
+                    marks,
+                }),
+                near,
+                &[far, n, near + 10],
+                format!(
+                    "{near}. Count the hops in the picture: {n} is {} away from {lo} and {} \
+                     away from {}. You never have to remember a rule for this \u{2014} the \
+                     line shows you, and the last digit tells you: under 5 go down, 5 or \
+                     more go up.",
+                    off,
+                    10 - off,
+                    lo + 10
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "nearest-ten".into(),
+        title: "Near enough".into(),
+        hook: "Guess well on purpose, and you can check every sum you ever do.".into(),
+        idea: vec![
+            "Every number sits between two tens. 47 is between 40 and 50. Rounding just \
+             means saying which of the two it is closer to."
+                .into(),
+            "The last digit decides it, every time. Under 5 and it is nearer the ten \
+             below; 5 or more and it is nearer the ten above. You can also just look at \
+             the line and count the hops, which is where the rule came from."
+                .into(),
+            "Now the reason this matters. If you can say \"38 + 41 is about 80\" before \
+             you start, then an answer of 790 is obviously wrong and you have caught \
+             yourself without checking anything. Estimating is not sloppy maths. It is \
+             how careful people stay careful."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Round first, and you know roughly what the answer should be. Then a \
+                   wrong answer cannot hide."
+            .into(),
+    }
+}
+
+/// Numbers below zero, met the only way they make sense to a child: as places
+/// on a line you can walk along.
+///
+/// Note that the prompts say "degrees" and "floors" in words and never use a
+/// degree sign. The page reads these aloud, and a symbol a voice cannot say is
+/// a symbol a five-year-old cannot hear.
+fn below_zero(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Dealt from one shuffle, not drawn afresh each round: independent draws
+    // agree with themselves often enough to repeat a question. See
+    // `Seed::spread`.
+    let starts = s.spread(1, 4, 6);
+    for i in 0..6 {
+        match i {
+            // Falling past zero. The classic.
+            0 | 1 => {
+                let start = starts[i];
+                let fall = start + s.between(1, 5);
+                let end = start - fall;
+                let marks = vec![
+                    Mark { at: start as f64, label: format!("{start} now"), tone: Tone::Other },
+                    Mark { at: end as f64, label: "?".into(), tone: Tone::Key },
+                ];
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "It is {start} degrees. Overnight it falls {fall} degrees. \
+                         What is it in the morning?"
+                    ),
+                    Some(Visual::Line {
+                        from: (end - 2) as f64,
+                        to: (start + 2) as f64,
+                        step: 1.0,
+                        marks,
+                    }),
+                    end,
+                    &[fall - start, start + fall, -start],
+                    format!(
+                        "{end} degrees. Walk LEFT along the line {fall} steps from {start}. \
+                         You pass zero after {start} of them, and keep going for {} more \u{2014} \
+                         so you end up {} below zero. Zero is not the end of the line; it is \
+                         just a place on it.",
+                        fall - start,
+                        fall - start
+                    ),
+                ));
+            }
+            // Which is colder. The trap that -5 "looks bigger".
+            2 => {
+                let a = -s.between(2, 8);
+                let b = s.apart(-9, -1, &[a]);
+                let colder = a.min(b);
+                let marks = vec![
+                    Mark { at: a as f64, label: a.to_string(), tone: Tone::Subject },
+                    Mark { at: b as f64, label: b.to_string(), tone: Tone::Other },
+                ];
+                rounds.push(Round::numeric(
+                    s,
+                    format!("Which is colder: {a} degrees or {b} degrees?"),
+                    Some(Visual::Line { from: -11.0, to: 2.0, step: 1.0, marks }),
+                    colder,
+                    &[a.max(b), 0, -colder],
+                    format!(
+                        "{colder} degrees is colder, because it is further LEFT on the line. \
+                         This is the one that catches everybody: {colder} has the BIGGER \
+                         digit, so it sounds like the bigger number — but below zero the \
+                         digit grows as the number shrinks, because it is counting how far \
+                         left you have gone."
+                    ),
+                ));
+            }
+            // Climbing back up through zero.
+            3 => {
+                let start = -s.between(2, 6);
+                let rise = -start + s.between(1, 4);
+                let end = start + rise;
+                let marks = vec![
+                    Mark { at: start as f64, label: format!("{start} now"), tone: Tone::Other },
+                    Mark { at: end as f64, label: "?".into(), tone: Tone::Key },
+                ];
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "It is {start} degrees. By lunchtime it has risen {rise} degrees. \
+                         How warm is it?"
+                    ),
+                    Some(Visual::Line {
+                        from: (start - 2) as f64,
+                        to: (end + 2) as f64,
+                        step: 1.0,
+                        marks,
+                    }),
+                    end,
+                    &[start + rise + 1, rise, -start - rise],
+                    format!(
+                        "{end} degrees. Going up means walking RIGHT. From {start} it takes \
+                         {} steps just to reach zero, and there are {end} left over after \
+                         that. Rising is the same walk as falling, turned around.",
+                        -start
+                    ),
+                ));
+            }
+            // A lift, because a building makes the line vertical and obvious.
+            4 => {
+                let start = s.between(1, 3);
+                let down = start + s.between(1, 3);
+                let end = start - down;
+                let marks = vec![
+                    Mark { at: start as f64, label: format!("floor {start}"), tone: Tone::Other },
+                    Mark { at: 0.0, label: "ground".into(), tone: Tone::Quiet },
+                    Mark { at: end as f64, label: "?".into(), tone: Tone::Key },
+                ];
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "A lift is on floor {start} and goes down {down} floors. \
+                         Where is it?"
+                    ),
+                    Some(Visual::Line {
+                        from: (end - 1) as f64,
+                        to: (start + 1) as f64,
+                        step: 1.0,
+                        marks,
+                    }),
+                    end,
+                    &[down - start, start + down, 0],
+                    format!(
+                        "Floor {end} \u{2014} {} floors down in the car park. A lift is the \
+                         clearest negative number there is, because the button is really \
+                         there and you can really press it. Ground is zero, and it is in the \
+                         middle, not at the bottom.",
+                        -end
+                    ),
+                ));
+            }
+            // How far apart. The one that needs counting THROUGH zero, which is
+            // where the whole idea either lands or does not.
+            _ => {
+                let lo = -s.between(1, 5);
+                let hi = s.between(1, 5);
+                let gap = hi - lo;
+                let marks = vec![
+                    Mark { at: lo as f64, label: lo.to_string(), tone: Tone::Subject },
+                    Mark { at: 0.0, label: "0".into(), tone: Tone::Quiet },
+                    Mark { at: hi as f64, label: hi.to_string(), tone: Tone::Other },
+                ];
+                rounds.push(Round::numeric(
+                    s,
+                    format!("How many steps from {lo} up to {hi}?"),
+                    Some(Visual::Line {
+                        from: (lo - 2) as f64,
+                        to: (hi + 2) as f64,
+                        step: 1.0,
+                        marks,
+                    }),
+                    gap,
+                    &[hi + lo, gap - 1, -lo],
+                    format!(
+                        "{gap} steps. Do it in two halves and it is easy: {} steps to get up \
+                         to zero, then {hi} more. {} + {hi} = {gap}. Counting across zero in \
+                         one go is hard; counting TO zero and then on from it is not.",
+                        -lo,
+                        -lo
+                    ),
+                ));
+            }
+        }
+    }
+    Lesson {
+        slug: "below-zero".into(),
+        title: "Below zero".into(),
+        hook: "Zero is not the end of the line. There is more line on the other side.".into(),
+        idea: vec![
+            "Counting usually starts at zero and goes up. But a thermometer keeps going \
+             down past zero on a cold night, and a lift keeps going down past the ground \
+             into the car park. Those places need numbers too."
+                .into(),
+            "So the number line carries on to the left: 3, 2, 1, 0, and then minus 1, \
+             minus 2, minus 3. Left is colder, lower, less. Right is warmer, higher, \
+             more. That never changes, and it is the only thing you have to hold on to."
+                .into(),
+            "The one that catches people: minus 5 is SMALLER than minus 2, even though 5 \
+             is bigger than 2. Look at the line — minus 5 is further left, so it is \
+             colder. The digit gets bigger as the number gets smaller, and that feels \
+             wrong until you stop reading the digit and start looking at the place."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Left is less, right is more, zero is just a place in the middle. To \
+                   cross it, count to zero first and then carry on."
             .into(),
     }
 }

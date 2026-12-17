@@ -20,9 +20,13 @@
 //!     Bayes                  counting people, not multiplying percentages
 //!     a logarithm            how many doublings
 //!     a modulus              a clock that comes back round
+//!     the chain rule         metres per turn times turns per second
+//!     expected value         an average of outcomes, not a forecast
+//!     big-O                  which term survives when n grows
+//!     pigeonhole             more things than places, so somewhere holds two
 //! ```
 //!
-//! ## Why these eight and not eight others
+//! ## Why these and not others
 //!
 //! They are the ones that keep turning up in the rest of this workspace.
 //! `plotkit::complex` is the first, `dynamics.rs` the second, `render3.rs` the
@@ -42,7 +46,7 @@ use crate::day::{slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 8;
+pub const POOL: usize = 12;
 
 /// The grown-up lesson for a day.
 pub fn lesson(day: i64) -> Lesson {
@@ -56,7 +60,11 @@ pub fn lesson(day: i64) -> Lesson {
         4 => natural_frequencies(&mut s),
         5 => determinant(&mut s),
         6 => doublings(&mut s),
-        _ => clock_arithmetic(&mut s),
+        7 => clock_arithmetic(&mut s),
+        8 => chain_rule(&mut s),
+        9 => expected_value(&mut s),
+        10 => big_o(&mut s),
+        _ => pigeonhole(&mut s),
     }
 }
 
@@ -237,9 +245,16 @@ fn the_derivative(s: &mut Seed) -> Lesson {
         ("x³/3", |x| x * x * x / 3.0, |x| x * x, "x²"),
     ];
     let mut rounds = Vec::new();
+    let pairs: Vec<(usize, i64)> =
+        (0..fs.len()).flat_map(|c| (1..=3).map(move |a| (c, a))).collect();
+    let deal = s.order(pairs.len());
     for i in 0..5 {
-        let (name, f, df, dname) = fs[s.between(0, 3) as usize];
-        let a = s.between(1, 3) as f64;
+        // Dealt from a shuffled pool of (curve, point), not drawn afresh each
+        // round: drawing independently asked x³ at x = 2 twice in the same
+        // lesson, and `well_formed` now refuses that.
+        let (ci, ai) = pairs[deal[i]];
+        let (name, f, df, dname) = fs[ci];
+        let a = ai as f64;
         let slope = df(a);
         let span = 3.5;
         let pts: Vec<(f64, f64)> =
@@ -337,8 +352,12 @@ fn the_derivative(s: &mut Seed) -> Lesson {
 /// The dot product, as the amount of one arrow lying along another.
 fn dot_product(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Dealt from one shuffle, not drawn afresh each round: independent draws
+    // agree with themselves often enough to repeat a question. See
+    // `Seed::spread`.
+    let axs = s.spread(-4, 4, 5);
     for i in 0..5 {
-        let ax = s.between(-4, 4) as f64;
+        let ax = axs[i] as f64;
         let ay = s.between(-4, 4) as f64;
         let bx = s.between(-4, 4) as f64;
         let by = s.between(-4, 4) as f64;
@@ -435,13 +454,16 @@ fn dot_product(s: &mut Seed) -> Lesson {
 /// Eigenvectors: the directions a matrix leaves alone.
 fn eigenvectors(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Dealt from a shuffled pool, so two rounds cannot land on the same matrix
+    // and ask the same thing about it. Independent draws did exactly that.
+    let cases: Vec<(i64, i64)> = (2..=5).flat_map(|a| (1..=3).map(move |b| (a, b))).collect();
+    let deal = s.order(cases.len());
     for i in 0..5 {
         // Symmetric [[a,b],[b,a]] has eigenvectors (1,1) and (1,-1) with
         // eigenvalues a+b and a-b. Whole numbers, perpendicular, and it is a
         // real example rather than a contrived one: every covariance matrix and
         // every inertia tensor is symmetric.
-        let a = s.between(2, 5);
-        let b = s.between(1, 3);
+        let (a, b) = cases[deal[i]];
         let vplus = (1.0, 1.0);
         // The other eigenvector, (1, -1), is named in the text of one round
         // rather than drawn: four arrows on one set of squared paper is already
@@ -583,11 +605,15 @@ fn eigenvectors(s: &mut Seed) -> Lesson {
 /// Bayes, done the way it should always be taught: in counts.
 fn natural_frequencies(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Dealt from one shuffle, not drawn afresh each round: independent draws
+    // agree with themselves often enough to repeat a question. See
+    // `Seed::spread`.
+    let prevs = s.spread(1, 5, 5);
     for i in 0..5 {
         // Chosen so every count is a whole number: a base of 100,000, a
         // prevalence in per-thousand, and a false-positive rate in whole
         // percent.
-        let per_1000 = s.between(1, 5); // prevalence, per thousand
+        let per_1000 = prevs[i]; // prevalence, per thousand
         let fp_pct = s.between(1, 5); // false positives, percent
         let base = 100_000i64;
         let ill = base * per_1000 / 1000;
@@ -676,9 +702,13 @@ fn natural_frequencies(s: &mut Seed) -> Lesson {
 /// The determinant as the factor an area is multiplied by.
 fn determinant(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Dealt from one shuffle, not drawn afresh each round: independent draws
+    // agree with themselves often enough to repeat a question. See
+    // `Seed::spread`.
+    let bs = s.spread(-2, 3, 5);
     for i in 0..5 {
         let a = s.between(1, 4);
-        let b = s.between(-2, 3);
+        let b = bs[i];
         let c = s.between(-2, 3);
         let d = s.between(1, 4);
         let det = a * d - b * c;
@@ -785,8 +815,12 @@ fn determinant(s: &mut Seed) -> Lesson {
 /// Logarithms, met as the number of doublings.
 fn doublings(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Five rates, five rounds, one shuffle: every round gets a different one.
+    // Picking per round repeated a rate and with it the whole question.
+    let rates = [2i64, 5, 7, 10, 14];
+    let deal = s.order(rates.len());
     for i in 0..5 {
-        let rate = s.pick(&[2i64, 5, 7, 10, 14]); // percent per period
+        let rate = rates[deal[i]]; // percent per period
         let years = 70 / rate;
         let pts: Vec<(f64, f64)> = (0..=60)
             .map(|k| {
@@ -908,9 +942,13 @@ fn doublings(s: &mut Seed) -> Lesson {
 /// Modular arithmetic, met as a clock.
 fn clock_arithmetic(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
+    // Dealt from one shuffle, not drawn afresh each round: independent draws
+    // agree with themselves often enough to repeat a question. See
+    // `Seed::spread`.
+    let aheads = s.spread(20, 300, 5);
     for i in 0..5 {
         let now = s.between(1, 12);
-        let ahead = s.between(20, 300);
+        let ahead = aheads[i];
         let then = ((now + ahead - 1) % 12) + 1;
         let line = Visual::Line {
             from: 0.0,
@@ -1012,6 +1050,757 @@ fn clock_arithmetic(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Keep the remainder and discard the rest. Anything that wraps is \
                    arithmetic mod something."
+            .into(),
+    }
+}
+
+
+/// The chain rule, as the conversion of units it actually is.
+///
+/// Almost everybody is taught `(f(g(x)))' = f'(g(x)) g'(x)` as a thing to do to
+/// a bracket, and so the rule arrives with no reason attached and the inner
+/// derivative gets forgotten about once a week forever. But it is just
+/// cancelling units: metres per turn times turns per second is metres per
+/// second, and `dy/du · du/dx = dy/dx` is the same sentence with the `du`
+/// cancelling the way the `turn` does.
+fn chain_rule(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // (a, b, x0) for the symbolic rounds, dealt from a shuffled pool so no two
+    // of them differentiate the same bracket at the same point.
+    //
+    // `a` starts at 2 and `b` at 1 on purpose. With a = 1 the inner rate is
+    // invisible and the round stops being about the chain rule at all; with
+    // a*x0 + b = 0 the slope is zero and every distractor collapses onto it.
+    let cases: Vec<(i64, i64, i64)> = (2..=3)
+        .flat_map(|a| (1..=3).flat_map(move |b| (0..=1).map(move |x| (a, b, x))))
+        .collect();
+    let deal = s.order(cases.len());
+    for i in 0..6 {
+        match i {
+            // Units first, before a single derivative. If the rule is obvious
+            // in metres it has a chance of staying obvious in symbols.
+            0 => {
+                let per_turn = s.between(2, 7);
+                let turns = s.between(2, 9);
+                let bars = vec![
+                    Bar {
+                        label: format!("metres per wheel turn: {per_turn}"),
+                        value: per_turn as f64,
+                        tone: Tone::Subject,
+                    },
+                    Bar {
+                        label: format!("wheel turns per pedal turn: {turns}"),
+                        value: turns as f64,
+                        tone: Tone::Other,
+                    },
+                ];
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "A bike goes {per_turn} m for each wheel turn, and the wheel turns \
+                         {turns} times for each turn of the pedals. Metres per pedal turn?"
+                    ),
+                    Some(Visual::Bars { bars }),
+                    per_turn * turns,
+                    &[per_turn + turns, turns, per_turn],
+                    format!(
+                        "{}. Multiply the rates: {per_turn} m/turn \u{00D7} {turns} turn/pedal \
+                         = {} m/pedal. The word 'turn' cancels, top and bottom, which is the \
+                         only thing the chain rule has ever done. Write it dy/du \u{00B7} du/dx \
+                         = dy/dx and the cancelling du is the cancelling 'turn'.",
+                        per_turn * turns,
+                        per_turn * turns
+                    ),
+                ));
+            }
+            // A three-link chain, so nobody thinks the rule is about two things.
+            1 => {
+                let a = s.between(2, 6);
+                let b = s.between(2, 5);
+                let c = s.between(2, 4);
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "You earn {a} per hour, work {b} hours a day and {c} days a week. \
+                         How much a week?"
+                    ),
+                    None,
+                    a * b * c,
+                    &[a + b + c, a * b, b * c],
+                    format!(
+                        "{}. Three rates multiplied, and the units queue up: per hour \
+                         \u{00D7} hours per day \u{00D7} days per week = per week. The chain \
+                         rule is not a rule for two functions. It is a rule for as many as \
+                         you like, and you can read off how many links there are by \
+                         counting the units that have to cancel.",
+                        a * b * c
+                    ),
+                ));
+            }
+            // The mistake round, stated as a mistake. Naming the error out loud
+            // is worth more than another correct example.
+            4 => {
+                let p = s.between(2, 4);
+                rounds.push(Round::worded(
+                    s,
+                    format!(
+                        "f(x) = (x\u{00B2} + 1)^{p}. Somebody writes f'(x) = {p}(x\u{00B2} + 1)^{}. \
+                         What did they leave out?",
+                        p - 1
+                    ),
+                    None,
+                    "the 2x from inside the bracket",
+                    &[
+                        "nothing, that is right",
+                        "a minus sign",
+                        "they should have expanded first",
+                    ],
+                    format!(
+                        "The inner derivative. f'(x) = {p}(x\u{00B2} + 1)^{} \u{00B7} 2x. Here is \
+                         the check that catches it every time: if the bracket held plain x \
+                         instead of x\u{00B2}, the inner rate would be 1 and the factor would be \
+                         invisible \u{2014} which is exactly why it gets forgotten. Ask 'how \
+                         fast is the inside changing?' and the answer is never allowed to be \
+                         nothing.",
+                        p - 1
+                    ),
+                ));
+            }
+            // The symbolic rounds, with the curve and its tangent drawn so the
+            // number has something to be the slope OF.
+            _ => {
+                let (a, b, x0) = cases[deal[i]];
+                let inner = a * x0 + b;
+                let slope = 2 * inner * a;
+                let f = |x: f64| (a as f64 * x + b as f64).powi(2);
+                let pts: Vec<(f64, f64)> =
+                    (0..=60).map(|k| { let x = -1.0 + 3.0 * k as f64 / 60.0; (x, f(x)) }).collect();
+                let x0f = x0 as f64;
+                // A short tangent. Long enough to read its direction against the
+                // curve, short enough not to set the scale of the picture.
+                let w = 0.4;
+                let tangent = Seg {
+                    from: (x0f - w, f(x0f) - slope as f64 * w),
+                    to: (x0f + w, f(x0f) + slope as f64 * w),
+                    label: "tangent".into(),
+                    tone: Tone::Key,
+                };
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "f(x) = ({a}x + {b})\u{00B2}. What is f'({x0})?"
+                    ),
+                    Some(Visual::Graph {
+                        pts,
+                        segs: vec![tangent],
+                        dots: vec![Dot {
+                            at: (x0f, f(x0f)),
+                            label: format!("x = {x0}"),
+                            tone: Tone::Subject,
+                        }],
+                        xlabel: "x".into(),
+                        ylabel: format!("({a}x + {b})\u{00B2}"),
+                    }),
+                    slope,
+                    &[2 * inner, slope + a, inner * inner],
+                    format!(
+                        "{slope}. Two links: the squaring gives 2 \u{00D7} (inside) = {}, and \
+                         the inside changes at {a} per unit of x. Multiply: {} \u{00D7} {a} = \
+                         {slope}. Leaving off the {a} is the standard slip, and it is the \
+                         difference between a slope of {} and a slope of {slope} \u{2014} look \
+                         at how steep the dashed line is and judge which is believable.",
+                        2 * inner,
+                        2 * inner,
+                        2 * inner
+                    ),
+                ));
+            }
+        }
+    }
+    Lesson {
+        slug: "chain-rule".into(),
+        title: "A rate of a rate".into(),
+        hook: "Metres per turn times turns per second. That is the whole chain rule."
+            .into(),
+        idea: vec![
+            "A bike goes 3 metres for every turn of the wheel. The wheel turns 5 times \
+             for every turn of the pedals. So each pedal turn moves you 15 metres. \
+             Nobody needs calculus for that, and it is already the chain rule."
+                .into(),
+            "Written out: dy/du \u{00B7} du/dx = dy/dx. The du cancels, exactly the way \
+             'turn' cancelled. That is all the notation is for — it is a bookkeeping \
+             device that makes the cancelling visible, and Leibniz chose it on purpose."
+                .into(),
+            "Which tells you what the famous mistake is. Differentiating (x\u{00B2} + 1)\u{00B3} \
+             as 3(x\u{00B2} + 1)\u{00B2} forgets to ask how fast the inside is moving. If the \
+             inside were plain x it would move at 1 and the factor would be invisible — so \
+             the only reason the slip survives is that the easy case hides it."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Ask how fast the outside changes per unit of inside, then how fast the \
+                   inside changes. Multiply. The middle unit cancels."
+            .into(),
+    }
+}
+
+/// Expected value, and the two things everybody gets wrong about it.
+///
+/// The first is that a bet "worth" its price is a good bet. The second is that
+/// the expected value is what you expect to happen, when very often it is a
+/// number that cannot happen at all.
+///
+/// Counts again rather than probabilities, for the same reason as the Bayes
+/// lesson: "37 spins, 36 back" is arithmetic anybody can audit, and
+/// "E = 36/37" is a formula to be trusted.
+fn expected_value(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    for i in 0..6 {
+        match i {
+            // The house edge, in money, over a run that makes the numbers whole.
+            0 | 3 => {
+                let slots = if i == 0 { 37 } else { 38 };
+                let pays = 35;
+                let plays = slots;
+                let staked = plays;
+                let back = pays + 1;
+                let bars = vec![
+                    Bar {
+                        label: format!("staked over {plays} spins: {staked}"),
+                        value: staked as f64,
+                        tone: Tone::Subject,
+                    },
+                    Bar {
+                        label: format!("paid back: {back}"),
+                        value: back as f64,
+                        tone: Tone::Other,
+                    },
+                ];
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "A roulette wheel has {slots} pockets. A single-number bet pays \
+                         {pays} to 1. You stake 1 on the same number for {plays} spins and \
+                         it comes up exactly once. How much are you down?"
+                    ),
+                    Some(Visual::Bars { bars }),
+                    staked - back,
+                    &[0, pays, staked],
+                    format!(
+                        "{}. You staked {staked} and got {back} back \u{2014} the {pays} \
+                         winnings plus your stake. The wheel has {slots} pockets but pays as \
+                         though it had {back}, and that gap IS the house edge: {}% of \
+                         everything staked, forever, with no need to cheat and no bad luck \
+                         required.",
+                        staked - back,
+                        (100.0 * (staked - back) as f64 / staked as f64 * 10.0).round() / 10.0
+                    ),
+                ));
+            }
+            // The expected value of a die, in pence so it stays whole.
+            1 => {
+                let per = s.pick(&[10i64, 20, 100]);
+                let ev = per * 21 / 6;
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "You roll one die and win {per} pence times the number shown. \
+                         What is one roll worth, on average, in pence?"
+                    ),
+                    Some(Visual::Bars {
+                        bars: (1..=6)
+                            .map(|n| Bar {
+                                label: format!("roll {n}: {}p", per * n),
+                                value: (per * n) as f64,
+                                tone: if n == 3 || n == 4 { Tone::Key } else { Tone::Subject },
+                            })
+                            .collect(),
+                    }),
+                    ev,
+                    &[per * 3, per * 6, per],
+                    format!(
+                        "{ev}p. Add the six payouts and share them out: \
+                         (1+2+3+4+5+6) \u{00D7} {per} \u{00F7} 6 = 21 \u{00D7} {per} \u{00F7} 6 = \
+                         {ev}. Expected value is just the average of what happens, weighted \
+                         by how often it happens \u{2014} and with a fair die every outcome \
+                         weighs the same, so it is an ordinary average."
+                    ),
+                ));
+            }
+            // The value that cannot occur. This is the round that matters.
+            2 => {
+                rounds.push(Round::worded(
+                    s,
+                    "A die pays 1 pound per spot. Its expected value is 3.50. \
+                     How often do you win exactly 3.50?",
+                    None,
+                    "never",
+                    &["about a third of the time", "one roll in six", "most rolls"],
+                    "Never \u{2014} there is no half-spot on a die. This is the thing the \
+                     name gets wrong: an expected value is not a value you should expect. \
+                     It is the long-run average, and the long run is made of outcomes none \
+                     of which need resemble it. The average British household has 1.7 \
+                     children and not one of them is a real household.",
+                ));
+            }
+            // Insurance: the same arithmetic, deliberately accepted.
+            4 => {
+                rounds.push(Round::worded(
+                    s,
+                    "Insurance always has a negative expected value for you \u{2014} the \
+                     insurer has costs and wants a profit. So why buy it?",
+                    None,
+                    "because losing everything is worse than losing a little, many times over",
+                    &[
+                        "because the expected value is actually positive",
+                        "because insurers calculate it wrong",
+                        "there is no good reason",
+                    ],
+                    "Because pounds are not worth the same to you in every state of the \
+                     world. The thousandth pound of your savings is spending money; the one \
+                     that stops your house being unrebuilt is not. Expected value adds \
+                     pounds as if they were interchangeable, and when they are not, the bet \
+                     with the better expected value can be the worse decision. That is why \
+                     'maximise expected value' is advice and not a law.",
+                ));
+            }
+            // The lottery, where the edge is not subtle.
+            _ => {
+                let prize = s.pick(&[2i64, 4, 10]);
+                let chance = 14_000_000i64;
+                let tickets = chance / 1_000_000;
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "A lottery pays {prize} million and your chance is 1 in 14 million. \
+                         Buying 14 million tickets at 1 each costs 14 million. \
+                         How many million do you expect back?"
+                    ),
+                    None,
+                    prize,
+                    &[tickets, chance, prize * 2],
+                    format!(
+                        "{prize} million \u{2014} one winning ticket, once. You spent 14 \
+                         million to collect {prize}, so every pound staked returns about \
+                         {}p. The arithmetic is not close and it is not hidden; the ticket \
+                         is bought for the three days of imagining, which is a real thing to \
+                         buy but is not an investment.",
+                        prize * 100 / 14
+                    ),
+                ));
+            }
+        }
+    }
+    Lesson {
+        slug: "expected-value".into(),
+        title: "A fair bet is usually a bad one".into(),
+        hook: "What a gamble is worth, and why the number often cannot happen.".into(),
+        idea: vec![
+            "Expected value is the average of every outcome, weighted by how often it \
+             happens. For a die paying a pound a spot: (1+2+3+4+5+6) \u{00F7} 6 = 3.50. \
+             That is all the formula says."
+                .into(),
+            "Now the first trap. 3.50 is not an amount you can win — there is no half \
+             spot. The expected value is a long-run average and need not be a possible \
+             outcome at all. Treating it as what will happen is how people are surprised \
+             by things that were always going to happen."
+                .into(),
+            "And the second. Roulette pays 35 to 1 on a wheel with 37 pockets. Stake a \
+             pound 37 times and you win once: 36 back out of 37 in. No cheating, no bad \
+             run — the edge is in the paytable, in plain sight, and it is the entire \
+             business. Any game that stays open has one."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Work out what a bet is worth before taking it \u{2014} and remember the \
+                   answer is an average, not a forecast."
+            .into(),
+    }
+}
+
+/// Big-O, which is a statement about what survives as n grows and not a
+/// statement about speed.
+///
+/// The usual presentation hands over a table of growth rates to memorise and
+/// so produces people who can say "quicksort is O(n log n)" and cannot say why
+/// an O(n^2) sort might be the right choice for twenty items. The point here is
+/// the crossover: constants decide small inputs, exponents decide large ones,
+/// and knowing which regime you are in is the only reason to care.
+fn big_o(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // A linear-with-big-constant algorithm against a quadratic one. They cross
+    // at n = k, and the crossover is the whole lesson.
+    let k = s.pick(&[50i64, 100, 200]);
+    let graph = || {
+        let kf = k as f64;
+        let pts: Vec<(f64, f64)> =
+            (0..=60).map(|i| { let n = 2.0 * kf * i as f64 / 60.0; (n, n * n) }).collect();
+        Visual::Graph {
+            pts,
+            segs: vec![Seg {
+                from: (0.0, 0.0),
+                to: (2.0 * kf, kf * 2.0 * kf),
+                label: format!("{k}n"),
+                tone: Tone::Other,
+            }],
+            dots: vec![Dot { at: (kf, kf * kf), label: format!("n = {k}"), tone: Tone::Key }],
+            xlabel: "n".into(),
+            ylabel: "steps".into(),
+        }
+    };
+    for i in 0..6 {
+        match i {
+            // Small n, where the constant wins. Deliberately FIRST, because
+            // the received wisdom is the other way round.
+            0 => {
+                let n = k / 10;
+                // Bound, not inlined: a `format!` inside the `&[&str]` would be
+                // a borrow of a temporary that dies before the call.
+                let linear = format!("the {k}n one");
+                rounds.push(Round::worded(
+                    s,
+                    format!(
+                        "One algorithm takes n\u{00B2} steps, another takes {k}n. \
+                         Which is quicker on {n} items?"
+                    ),
+                    Some(graph()),
+                    "the n\u{00B2} one",
+                    &[linear.as_str(), "they are the same", "it depends on the machine"],
+                    format!(
+                        "n\u{00B2} wins: {} steps against {}. For small inputs the constant is \
+                         everything and the exponent is irrelevant, which is why real sort \
+                         routines switch to insertion sort below about sixteen elements. \
+                         Big-O says nothing whatever about this case \u{2014} it is a claim \
+                         about the limit, and {n} is not near the limit.",
+                        n * n,
+                        k * n
+                    ),
+                ));
+            }
+            // The crossover itself.
+            1 => {
+                rounds.push(Round::numeric(
+                    s,
+                    format!("n\u{00B2} steps against {k}n steps. At what n do they tie?"),
+                    Some(graph()),
+                    k,
+                    &[k * k, k / 2, 2 * k],
+                    format!(
+                        "n = {k}. Set n\u{00B2} = {k}n and divide by n: n = {k}. Below that the \
+                         quadratic is faster, above it the linear one is, and the gap then \
+                         grows without limit. Every big-O claim comes with a crossover like \
+                         this one, usually unstated, and it is the number you actually need \
+                         when choosing."
+                    ),
+                ));
+            }
+            // Large n, where the exponent wins and nothing else matters.
+            2 => {
+                let n = k * 100;
+                rounds.push(Round::worded(
+                    s,
+                    format!(
+                        "Same two algorithms: n\u{00B2} steps and {k}n steps. \
+                         Now n is {n}. Which is quicker?"
+                    ),
+                    Some(graph()),
+                    format!("the {k}n one"),
+                    &["the n\u{00B2} one", "they are the same", "neither will finish"],
+                    format!(
+                        "{k}n, by a factor of 100. {} steps against {}. The constant {k} has \
+                         not changed and no longer matters: past the crossover the exponent \
+                         eats everything. That asymmetry \u{2014} constants matter below, \
+                         exponents matter above \u{2014} is exactly what big-O was invented to \
+                         record.",
+                        k * n,
+                        n * n
+                    ),
+                ));
+            }
+            // Doubling, which is how you feel a growth rate rather than read it.
+            3 => {
+                rounds.push(Round::numeric(
+                    s,
+                    "An O(n\u{00B2}) job takes 10 seconds on 1000 records. \
+                     Roughly how long on 2000?",
+                    None,
+                    40,
+                    &[20, 10, 80],
+                    "About 40 seconds. Doubling n multiplies n\u{00B2} by four, because \
+                     (2n)\u{00B2} = 4n\u{00B2}. This is the practical form of the whole subject: \
+                     never mind the formula, just ask what happens when the input doubles. \
+                     Linear doubles, quadratic quadruples, and O(2^n) squares \u{2014} which \
+                     is why the last one is a wall and not a slope.",
+                ));
+            }
+            // n log n versus n^2 at a realistic size.
+            4 => {
+                rounds.push(Round::numeric(
+                    s,
+                    "Sorting a million records: n\u{00B2} is 10\u{00B9}\u{00B2} steps. \
+                     n log\u{2082} n is about 20 million. How many times faster is the second?",
+                    None,
+                    50_000,
+                    &[20, 1_000_000, 500],
+                    "Fifty thousand times. 10\u{00B9}\u{00B2} \u{00F7} (2 \u{00D7} 10\u{2077}) = \
+                     5 \u{00D7} 10\u{2074}. At a billion steps a second that is a quarter of an \
+                     hour against two milliseconds. This single gap is why sorting was worth \
+                     decades of research, and why 'it is only a factor of log n' is a phrase \
+                     to be suspicious of \u{2014} log n is small, but it is multiplying n, and \
+                     n is a million.",
+                ));
+            }
+            // What the notation actually asserts.
+            _ => {
+                rounds.push(Round::worded(
+                    s,
+                    "An algorithm is O(n\u{00B2}). What has actually been claimed?",
+                    None,
+                    "that past some size it grows no faster than a multiple of n\u{00B2}",
+                    &[
+                        "that it takes exactly n\u{00B2} steps",
+                        "that it is slow",
+                        "that it is faster than an O(n\u{00B3}) one",
+                    ],
+                    "An upper bound on growth, past some unstated size, up to an unstated \
+                     constant. Three things are therefore NOT claimed: not the actual step \
+                     count, not that it is slow, and not that it beats an O(n\u{00B3}) \
+                     algorithm on your data \u{2014} that one needs the crossover, and the \
+                     notation threw the crossover away on purpose. It is a coarse tool, and \
+                     the coarseness is the feature: it survives a change of machine.",
+                ));
+            }
+        }
+    }
+    Lesson {
+        slug: "big-o".into(),
+        title: "What dominates".into(),
+        hook: "Not how fast it is. What survives when n gets big.".into(),
+        idea: vec![
+            "Big-O throws away constants and keeps the fastest-growing term, so 3n\u{00B2} + \
+             500n + 90000 is O(n\u{00B2}). That looks like vandalism until you notice what \
+             it buys: the answer no longer depends on the machine, the language or the \
+             compiler, so it is still true in ten years."
+                .into(),
+            "What it throws away matters too. An O(n\u{00B2}) routine can beat an O(n log n) \
+             one for every input you will ever have, if its constant is small enough. \
+             Quicksort implementations switch to insertion sort for short runs for exactly \
+             this reason, and that is not a hack — it is the crossover being respected."
+                .into(),
+            "So the useful question is never 'what is the big-O'. It is 'where is the \
+             crossover, and which side of it am I on'. Below it, measure. Above it, the \
+             exponent has already decided and no amount of optimising the constant will \
+             save you."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Constants decide small inputs, exponents decide large ones. Find the \
+                   crossover and you know which fact you need."
+            .into(),
+    }
+}
+
+/// The pigeonhole principle: if there are more things than places to put them,
+/// some place holds two.
+///
+/// Worth a lesson because of what it is an example OF. It proves that something
+/// exists without constructing it, without measuring anything and without any
+/// chance of being wrong — and most people meet nothing like that between
+/// school geometry and never. It is also the cheapest tool in combinatorics and
+/// the one that keeps solving problems that look like they need statistics.
+fn pigeonhole(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // The tightest possible packing: every box holding one, and the first
+    // forced to hold two. That picture IS the proof, so it is worth drawing.
+    //
+    // `Dots` cannot draw it. `Dots` lights a PREFIX of the grid, so `n + 1` in
+    // an n-by-2 grid comes out as full rows followed by empty ones -- which is
+    // the one arrangement the principle says you cannot be stuck with. Bars can
+    // say it, one bar per box.
+    let packed = |labels: &[String]| Visual::Bars {
+        bars: labels
+            .iter()
+            .enumerate()
+            .map(|(k, l)| Bar {
+                label: l.clone(),
+                value: if k == 0 { 2.0 } else { 1.0 },
+                tone: if k == 0 { Tone::Key } else { Tone::Subject },
+            })
+            .collect(),
+    };
+    for i in 0..6 {
+        match i {
+            // The bare statement, with the picture, so there is nothing to take
+            // on trust later.
+            0 => {
+                let holes = s.between(3, 6);
+                let birds = holes + 1;
+                rounds.push(Round::worded(
+                    s,
+                    format!(
+                        "{birds} birds settle into {holes} boxes. What is certainly true?"
+                    ),
+                    Some(packed(
+                        &(1..=holes).map(|k| format!("box {k}")).collect::<Vec<_>>(),
+                    )),
+                    "some box holds at least two",
+                    &[
+                        "every box holds at least one",
+                        "some box is empty",
+                        "nothing is certain without knowing how they chose",
+                    ],
+                    format!(
+                        "Some box holds at least two. Try to avoid it: give every box one \
+                         bird and you have placed {holes}, with one bird still in your hand \
+                         and nowhere new to put it. Note what is NOT claimed \u{2014} not \
+                         which box, not that any box is empty, not that two boxes are \
+                         crowded. Only that one of them is, and that much cannot fail."
+                    ),
+                ));
+            }
+            // Months, the standard first application.
+            1 => {
+                // Never 13: a distractor equal to the answer is silently
+                // dropped, and the round would lose a choice for nothing.
+                let people = s.between(14, 20);
+                let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
+                              "Oct", "Nov", "Dec"];
+                rounds.push(Round::numeric(
+                    s,
+                    "How many people must be in a room before two of them certainly \
+                     share a birth MONTH?",
+                    Some(packed(
+                        &months.iter().map(|m| m.to_string()).collect::<Vec<_>>(),
+                    )),
+                    13,
+                    &[12, 24, people],
+                    "13. Twelve months are twelve boxes; the thirteenth person has to join \
+                     somebody. With twelve people it can just be avoided \u{2014} one per \
+                     month \u{2014} so twelve is not enough and thirteen cannot fail. Notice \
+                     the answer does not depend on which months are popular; an uneven \
+                     spread only makes a collision happen sooner.",
+                ));
+            }
+            // Socks: the same principle, asked backwards, which is where it
+            // becomes a tool rather than a curiosity.
+            2 => {
+                let colours = s.between(2, 5);
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "A dark drawer holds plenty of socks in {colours} colours. \
+                         How many must you take to be SURE of a matching pair?"
+                    ),
+                    Some(packed(
+                        &(1..=colours).map(|k| format!("colour {k}")).collect::<Vec<_>>(),
+                    )),
+                    colours + 1,
+                    &[colours, 2, colours * 2],
+                    format!(
+                        "{}. Colours are the boxes, socks are the birds. {colours} socks \
+                         might be one of each \u{2014} unlucky but possible \u{2014} and the \
+                         next one must repeat a colour. The reason this is worth knowing is \
+                         that 'how many to be sure' questions look like probability and are \
+                         not: there is no chance in the answer at all.",
+                        colours + 1
+                    ),
+                ));
+            }
+            // The one that convinces people, because the conclusion sounds false.
+            3 => {
+                rounds.push(Round::worded(
+                    s,
+                    "A head has at most about 200,000 hairs. London has about 9 million \
+                     people. What follows?",
+                    None,
+                    "at least 45 Londoners have exactly the same number of hairs",
+                    &[
+                        "probably two do, but it cannot be proved",
+                        "nothing, hair counts are not evenly spread",
+                        "only that two are close",
+                    ],
+                    "At least 45, and it is a proof rather than a likelihood. There are \
+                     200,001 possible hair counts (zero included) and 9 million people; \
+                     9,000,000 \u{00F7} 200,001 is more than 44, so some count is shared by \
+                     45 people at least. Nobody has counted a single hair and the conclusion \
+                     is not in doubt. That is the pigeonhole principle earning its keep: \
+                     existence without construction.",
+                ));
+            }
+            // The generalised form, as a number.
+            4 => {
+                let things = s.pick(&[100i64, 500, 1000]);
+                let boxes = s.pick(&[7i64, 9, 11]);
+                let least = (things + boxes - 1) / boxes;
+                rounds.push(Round::numeric(
+                    s,
+                    format!(
+                        "{things} letters are sorted into {boxes} pigeonholes. \
+                         What is the largest number you can GUARANTEE is in some one hole?"
+                    ),
+                    None,
+                    least,
+                    &[things / boxes, boxes, things - boxes],
+                    format!(
+                        "{least}. If every hole held {} or fewer, the total could be at most \
+                         {} \u{2014} short of {things}. So some hole has {least}. That is the \
+                         general rule: divide and round UP, which is why the plain division \
+                         {things} \u{00F7} {boxes} = {} is the classic wrong answer here \
+                         whenever it does not come out exactly.",
+                        least - 1,
+                        (least - 1) * boxes,
+                        things / boxes
+                    ),
+                ));
+            }
+            // What makes it a proof, which is the part worth taking away.
+            _ => {
+                rounds.push(Round::worded(
+                    s,
+                    "Why is the pigeonhole principle a proof and not a strong hunch?",
+                    None,
+                    "because the only way to avoid a collision is to fill every box once, \
+                     and there are not enough boxes",
+                    &[
+                        "because the odds against are overwhelming",
+                        "because things spread out evenly in practice",
+                        "it is not a proof, strictly",
+                    ],
+                    "Because the alternative is enumerated and found impossible. Avoiding a \
+                     repeat means at most one per box; at most one per box means at most as \
+                     many things as boxes; there are more things than boxes. No step is \
+                     probabilistic and none can be made to fail by an awkward example. This \
+                     is worth more than the principle itself: a proof is a demonstration \
+                     that the alternatives have run out, which is a different kind of \
+                     confidence from a very good bet.",
+                ));
+            }
+        }
+    }
+    Lesson {
+        slug: "pigeonhole".into(),
+        title: "More things than places".into(),
+        hook: "Prove something exists without finding it, or measuring anything.".into(),
+        idea: vec![
+            "Thirteen birds, twelve boxes. Some box has two in it. There is no cleverness \
+             here and no chance involved: give each box one bird and you run out of boxes \
+             with a bird still in hand."
+                .into(),
+            "The general form divides and rounds up. 100 letters into 7 pigeonholes: if \
+             every hole held 14 or fewer there could be at most 98 letters, so some hole \
+             holds 15. Note that the plain division, 100 \u{00F7} 7, is the wrong answer — \
+             this is about a guarantee, so it always rounds the other way."
+                .into(),
+            "What makes it worth a lesson is the kind of statement it produces. At least 45 \
+             Londoners have exactly the same number of hairs on their head. Nobody has \
+             counted anybody's hair, nobody will, and the claim is not a likelihood — it \
+             is certain, because 9 million into 200,001 possible counts leaves no room for \
+             it to be otherwise. Existence, with no construction and no measurement."
+                .into(),
+        ],
+        rounds,
+        takeaway: "More things than places means somewhere holds two. Divide and round up \
+                   for the general case \u{2014} and notice you proved it without looking."
             .into(),
     }
 }
