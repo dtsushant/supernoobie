@@ -26,6 +26,7 @@
 //!     pigeonhole             more things than places, so somewhere holds two
 //!     a matrix product       one motion after another, read right to left
 //!     the bell curve         a counting shape — most ways to land in the middle
+//!     gradient descent       feel the slope, step downhill, repeat — no formula
 //! ```
 //!
 //! ## Why these and not others
@@ -48,7 +49,7 @@ use crate::day::{slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 14;
+pub const POOL: usize = 15;
 
 /// The grown-up lesson for a day.
 pub fn lesson(day: i64) -> Lesson {
@@ -68,7 +69,8 @@ pub fn lesson(day: i64) -> Lesson {
         10 => big_o(&mut s),
         11 => pigeonhole(&mut s),
         12 => matrix_composition(&mut s),
-        _ => bell_curve(&mut s),
+        13 => bell_curve(&mut s),
+        _ => gradient_descent(&mut s),
     }
 }
 
@@ -2292,6 +2294,191 @@ fn bell_curve(s: &mut Seed) -> Lesson {
         takeaway: "A bell is where the combinations crowd: sums of many small independent \
                    things cluster in the middle because that is where the most arrangements \
                    are."
+            .into(),
+    }
+}
+
+/// Gradient descent -- finding the bottom of a valley by feeling the slope and
+/// stepping downhill, with no formula for where the bottom is.
+///
+/// The object is the one move a learning machine makes billions of times: read
+/// the slope under your feet, take a step proportional to it, repeat. The
+/// whole-number trick is a quarter-of-the-slope step on the bowl `x^2`, which
+/// sends every position to half of itself -- so the ball visits 16, 8, 4, 2, 1,
+/// the gaps halving as the ground flattens. The shrinking step is not a tweak
+/// anybody added: it falls out of the slope going to zero at the bottom, and it
+/// is why the method settles instead of rattling.
+fn gradient_descent(s: &mut Seed) -> Lesson {
+    // Fixed per day so a named date replays exactly. Both starts halve cleanly.
+    let start = s.pick(&[16i64, 32]);
+    let p = |k: u32| start >> k; // the ball's position after k steps: start / 2^k
+
+    // The descent as a number line: the bottom at zero, and the ball's landings
+    // bunching up towards it as the steps shrink. `last` labels the final mark,
+    // so one round can hide it behind a "?" while the others name it.
+    let descent = |last: String| -> Visual {
+        let mut marks = vec![Mark { at: 0.0, label: "bottom".into(), tone: Tone::Quiet }];
+        for k in 0..4u32 {
+            marks.push(Mark { at: p(k) as f64, label: p(k).to_string(), tone: Tone::Subject });
+        }
+        marks.push(Mark { at: p(4) as f64, label: last, tone: Tone::Key });
+        Visual::Line { from: -2.0, to: (start + 2) as f64, step: 1.0, marks }
+    };
+
+    let mut rounds = Vec::new();
+
+    // 1. Which way is downhill -- the sign of the slope, read as a direction.
+    rounds.push(Round::worded(
+        s,
+        format!("The ball rests at {start} on the bowl y = x squared, whose bottom is 0. Which way does the slope send it?"),
+        Some(Visual::Line {
+            from: -2.0,
+            to: (start + 2) as f64,
+            step: 1.0,
+            marks: vec![
+                Mark { at: start as f64, label: "ball".into(), tone: Tone::Subject },
+                Mark { at: 0.0, label: "bottom".into(), tone: Tone::Key },
+            ],
+        }),
+        "left, towards the bottom",
+        &["right, away from the bottom", "neither -- it stays put"],
+        "Left. On the right-hand wall of the bowl the ground climbs to the right, so the slope \
+         is positive and downhill is the other way. Gradient descent always steps AGAINST the \
+         slope -- that minus sign is the whole idea, and it is what carries the ball towards \
+         the bottom whichever side it starts on."
+            .to_string(),
+    ));
+
+    // 2. The step is a quarter of the slope, so it is big where the bowl is steep.
+    rounds.push(Round::numeric(
+        s,
+        format!(
+            "Each step is a quarter of the slope under the ball. At {} the slope is {}. How far does it step?",
+            p(1),
+            2 * p(1)
+        ),
+        Some(descent(p(4).to_string())),
+        p(2),
+        &[p(1), p(3), start],
+        format!(
+            "A quarter of {} is {}. The step is tied to the slope, so where the bowl is steep \
+             the ball takes a long stride and where it flattens it takes a short one. That one \
+             rule -- step proportional to slope -- is the entire method, and it is why the ball \
+             slows down all by itself as it arrives.",
+            2 * p(1),
+            p(2)
+        ),
+    ));
+
+    // 3. The sequence, and that it approaches without arriving.
+    rounds.push(Round::numeric(
+        s,
+        format!("Starting at {start}, the ball lands on {}, then {}, then {}. Where next?", p(1), p(2), p(3)),
+        Some(descent("?".into())),
+        p(4),
+        &[0, p(3), p(3) + 1],
+        format!(
+            "{}. Each step is half the distance still to go, so every landing is halfway to the \
+             bottom from the last: {}, {}, {}, {}. The ball closes in on 0 by ever-smaller \
+             steps -- it never lands exactly on it, it just gets close enough to stop mattering.",
+            p(4),
+            p(1),
+            p(2),
+            p(3),
+            p(4)
+        ),
+    ));
+
+    // 4. Why it settles rather than overshoots -- the slope vanishing at the bottom.
+    rounds.push(Round::worded(
+        s,
+        "As the ball closes in on the bottom, the steps it takes...",
+        Some(descent(p(4).to_string())),
+        "get smaller, because the slope is flattening",
+        &["get bigger, because it is picking up speed", "stay exactly the same size"],
+        "They shrink. The step is a quarter of the slope, and the slope of a bowl flattens to \
+         nothing at the very bottom -- so the nearer the ball gets, the gentler its steps, and \
+         it eases to a halt instead of shooting past. Nobody told it to slow down; the \
+         vanishing slope does that for free."
+            .to_string(),
+    ));
+
+    // 5. Overshoot -- the one knob that has to be right.
+    rounds.push(Round::worded(
+        s,
+        "Now make each step the WHOLE slope, not a quarter. What happens?",
+        Some(Visual::Line {
+            from: -(start + 2) as f64,
+            to: (start + 2) as f64,
+            step: 1.0,
+            marks: vec![
+                Mark { at: start as f64, label: start.to_string(), tone: Tone::Subject },
+                Mark { at: -start as f64, label: format!("-{start}"), tone: Tone::Other },
+                Mark { at: 0.0, label: "bottom".into(), tone: Tone::Key },
+            ],
+        }),
+        format!("it jumps clean over the bottom to -{start} and bounces for ever"),
+        &["it lands right on the bottom in one go", "it slows down just the same"],
+        format!(
+            "It overshoots. A full-slope step from {start} is {}, which lands on -{start} -- the \
+             same distance from the bottom, on the far wall -- and the next step throws it \
+             straight back to {start}. Too big a step does not merely slow the arrival, it \
+             destroys it. The size of the step, the 'learning rate', is the one knob that has \
+             to be set with care.",
+            2 * start
+        ),
+    ));
+
+    // 6. The payoff: this is how a model learns.
+    rounds.push(Round::worded(
+        s,
+        "A model learning from data has no formula for its best settings -- millions of numbers. How does it find them?",
+        Some(descent(p(4).to_string())),
+        "it reads the slope of its error and steps downhill, over and over",
+        &[
+            "it tries every possible combination and keeps the best",
+            "it solves one equation and reads off the answer",
+        ],
+        "It rolls downhill. There is no formula to solve, so a neural network does exactly what \
+         you just did by hand: measure the slope of its error, take a step against it, and \
+         repeat -- billions of times, across millions of dimensions instead of this one. \
+         Gradient descent is the engine underneath essentially all of modern machine learning."
+            .to_string(),
+    ));
+
+    Lesson {
+        slug: "gradient-descent".into(),
+        title: "Rolling downhill".into(),
+        hook: "How a machine finds the bottom of a valley it has no map of -- the same way water does."
+            .into(),
+        idea: vec![
+            "To find the lowest point of a valley you do not need a map of it. Stand on the \
+             slope, feel which way is downhill, and take a step -- a long one where it is steep, \
+             a short one where it is gentle. Then do it again. That is gradient descent, and it \
+             is almost embarrassingly simple."
+                .into(),
+            "The cleverness is that the step is tied to the slope. Far from the bottom the \
+             ground is steep, so the strides are long and progress is quick; near the bottom it \
+             flattens, the strides shorten on their own, and the ball eases to a stop instead of \
+             overshooting. On the bowl here each step is a quarter of the slope, which sends 16 \
+             to 8 to 4 to 2 -- halving the distance left every time."
+                .into(),
+            "Get the step size wrong, though, and it falls apart: too big, and the ball leaps \
+             clean over the bottom and climbs the far wall, further out with every bounce. The \
+             single number that sets the step -- the 'learning rate' -- is the one knob that has \
+             to be chosen with care."
+                .into(),
+            "And this is no toy. A neural network has no formula for its best settings, only \
+             millions of knobs and a measure of how wrong it currently is. It finds the bottom \
+             the one way left open to it: read the slope of that error, step downhill, repeat. \
+             What you can do by hand on a single bowl is the whole engine of machine learning, \
+             run in millions of dimensions at once."
+                .into(),
+        ],
+        rounds,
+        takeaway: "To minimise something you cannot solve, follow its slope downhill in steps \
+                   proportional to the steepness. The steps shrink to nothing as you near the \
+                   bottom -- unless they are too big, in which case you never arrive at all."
             .into(),
     }
 }
