@@ -127,6 +127,14 @@ phase is roughly one session, and **every session should also add at least one
 lesson** to whichever pool is thinner, so breadth keeps growing underneath the
 structural work. Check `git log` to see where the last session stopped.
 
+**One deliberate exception to the order: do item 6 and item 7 early** — straight
+after phase 1, before the levels. The owner's first judgement on returning will
+be made in three seconds, by eye, before he reads a single lesson, and a plan
+that leaves every visible change until day nine risks a fortnight of real work
+that looks from the outside like nothing happened. Content first is still right
+— a beautiful page a four-year-old cannot use is worth nothing — but "first"
+means first, not only.
+
 ### Phase 1 — make it usable by a four-year-old (first, and most important)
 
 Nothing else matters if the child cannot use it. Today he cannot.
