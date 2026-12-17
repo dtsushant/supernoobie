@@ -713,6 +713,18 @@ fn natural_frequencies(s: &mut Seed) -> Lesson {
 }
 
 /// The determinant as the factor an area is multiplied by.
+///
+/// **This is the rule-10 template.** On 2026-12-17 the owner answered a
+/// determinant round correctly and still said, in his own words, that he "had
+/// no idea where how and why of it and why it is necessary to learn at all and
+/// its application." A correct lesson that leaves "why would anyone learn this"
+/// unanswered has taught a trick, not an idea. So the `idea` here is written as
+/// a proper short reading section and carries four things no grown-up lesson may
+/// now skip -- what it is in plain language, where it came from, why it is worth
+/// learning, and where it is actually used -- and it names the neighbour the
+/// reader probably half-knows already (the cross product, which he reached for
+/// unprompted and was right to). The rest of the grown-up pool is meant to copy
+/// this shape.
 fn determinant(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
     // The WHOLE matrix is dealt from one shuffle, not just `b`. Drawing `a`, `c`
@@ -825,26 +837,73 @@ fn determinant(s: &mut Seed) -> Lesson {
                parallelogram."
             .into(),
         idea: vec![
-            "Feed the unit square — corners (0,0), (1,0), (1,1), (0,1) — through a 2×2 \
-             matrix and it comes out as a parallelogram built on the matrix's two \
-             columns. The determinant is that parallelogram's area."
+            // What it is, in plain language, before any notation.
+            "Start with what it actually is, before the formula. A 2×2 matrix takes the \
+             plane and stretches, rotates and shears it. Feed in the unit square — the little \
+             square with corners (0,0), (1,0), (1,1), (0,1) — and it comes out as a \
+             parallelogram built on the matrix's two columns. The determinant is the AREA of \
+             that parallelogram. That is the whole idea; ad − bc is just how you compute it."
                 .into(),
-            "So det A is the factor every area is multiplied by. det = 3 means everything \
-             triples in area; det = 1 means the shape may be turned and sheared but never \
-             changes size, which is what a rotation does."
+            "So det A is the factor every area is multiplied by. det = 3 means the matrix \
+             triples every area; det = 1 means it may turn or shear a shape but never changes \
+             its size, which is exactly what a rotation does. One square unit goes in, det A \
+             square units come out — and the same number works for any shape, not just the \
+             square, because any shape is made of tiny squares and every one of them is scaled \
+             by the same factor."
                 .into(),
-            "A negative determinant means the plane was flipped over as well — the \
-             orientation reversed, left hand becoming right hand. The sign is not a \
-             nuisance, it is information."
+            // Where it comes from.
+            "Where it came from: not from geometry at all, but from trying to solve \
+             simultaneous equations. Leibniz in the 1680s and Seki in Japan at almost the same \
+             time noticed that the same combination ad − bc kept deciding whether a pair of \
+             equations had a clean answer, and by 1750 Cramer had built his rule for solving \
+             systems directly out of it. The area picture came later; the number was first \
+             spotted as the thing that tells you whether a problem is solvable."
                 .into(),
-            "And det = 0 means the parallelogram has been squashed flat. Area zero. \
-             Everything in the plane has been pressed onto a line, information has been \
-             destroyed, and no inverse can exist — which is the real reason you cannot \
-             invert a singular matrix."
+            // The neighbour the reader probably half-knows already.
+            "If this feels like the cross product, that is not a coincidence — it is the same \
+             thing. The cross product a × b of two 3D vectors has a length equal to the area of \
+             the parallelogram they span, and for two vectors lying flat in the plane that \
+             length is exactly ad − bc. The 2×2 determinant IS the scalar cross product, and \
+             the 3×3 determinant is the volume of the box three vectors span (the 'scalar \
+             triple product'). If you already trust that a × b measures an area, you already \
+             trust the determinant."
+                .into(),
+            // Why it is worth learning — the honest answer.
+            "Why it is worth learning, honestly: it is the one number that tells you whether a \
+             transformation can be undone. det A = 0 means areas were scaled to nothing — the \
+             plane was crushed onto a line, two different points were forced to land on the \
+             same place, and no rule could ever pull them back apart. That is why 'det ≠ 0' is \
+             the fine print under almost every useful result in linear algebra: a matrix has an \
+             inverse exactly when det ≠ 0, a system of equations has one clean solution exactly \
+             when det ≠ 0, and the eigenvalues are found by solving det(A − λI) = 0. Learn the \
+             determinant and all of those stop being separate facts to memorise."
+                .into(),
+            // Where it is actually used — concretely, not 'in engineering'.
+            "And where it actually turns up, concretely. Change variables inside an integral — \
+             from x, y to polar coordinates, say — and the determinant of the Jacobian is the \
+             factor that stretches each little patch of area, which is where the extra r in \
+             ∫ r dr dθ comes from. Ask whether three points lie on one straight line, and the \
+             answer is a determinant being zero (the triangle they make has no area). Ask a \
+             graphics card whether a triangle faces towards you or away, and it checks the sign \
+             of a determinant. Each of these is the same question — did area survive, and which \
+             way up — wearing different clothes."
+                .into(),
+            // The sign, and the zero case, kept because they are the payoff of the rounds.
+            "Two details the rounds will show you. A NEGATIVE determinant means the plane was \
+             also flipped over — orientation reversed, a left hand turned into a right hand — \
+             so the sign is not a nuisance, it is information about whether space was mirrored. \
+             And det = 0, the flattened case, is worth dwelling on: it is the boundary between \
+             the matrices that can be undone and the ones that have thrown information away for \
+             good. 'Singular', 'has no inverse' and 'flattens space' are three names for one \
+             situation."
                 .into(),
         ],
         rounds,
-        takeaway: "det A is the area factor. Zero means flattened, negative means flipped.".into(),
+        takeaway: "det A is the area factor: 3 triples every area, 1 keeps it, negative flips \
+                   the plane over, zero crushes it flat. Zero is the important one — it is \
+                   exactly when the matrix cannot be undone, which is why 'det ≠ 0' is the \
+                   condition behind inverses, unique solutions and eigenvalues."
+            .into(),
     }
 }
 
