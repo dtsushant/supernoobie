@@ -45,16 +45,23 @@
 //! eigenvectors are integer, the curves so their derivatives are, and the
 //! disease rates so the counts come out exact.
 
-use crate::day::{slot, Seed};
+use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Visual};
 
 /// How many lessons the grown-up track knows.
 pub const POOL: usize = 15;
 
-/// The grown-up lesson for a day.
-pub fn lesson(day: i64) -> Lesson {
+/// The grown-up lesson for a day, on a given attempt.
+///
+/// `attempt` is "practise more": 0 is the day as served, and every later
+/// attempt re-rolls the *same* lesson with fresh numbers. It is kept out of the
+/// `slot` that picks the lesson, so practising stays on the idea just read
+/// rather than jumping to another.
+pub fn lesson(day: i64, attempt: u32) -> Lesson {
     let which = slot(day, POOL, 0x9A17_0002);
-    let mut s = Seed::new((day as u64).wrapping_mul(0xD1B5_4A32) ^ (which as u64) << 8);
+    let mut s = Seed::new(
+        (day as u64).wrapping_mul(0xD1B5_4A32) ^ (which as u64) << 8 ^ attempt_salt(attempt),
+    );
     match which {
         0 => complex_rotation(&mut s),
         1 => the_derivative(&mut s),
@@ -2493,7 +2500,19 @@ mod tests {
     fn two_years_of_grown_lessons_are_all_well_formed() {
         let start = day_index(2026, 12, 1);
         for d in start..start + 730 {
-            well_formed(&lesson(d), d);
+            well_formed(&lesson(d, 0), d);
+        }
+    }
+
+    /// "Practise more" re-rolls a grown-up lesson too, and a re-roll must clear
+    /// the same bar as the day. A spread of days is re-rolled several times.
+    #[test]
+    fn every_practise_attempt_is_well_formed() {
+        let start = day_index(2026, 12, 1);
+        for d in (start..start + 360).step_by(3) {
+            for attempt in 1..8u32 {
+                well_formed(&lesson(d, attempt), d);
+            }
         }
     }
 
@@ -2507,7 +2526,7 @@ mod tests {
         // cycles, every lesson in the pool is actually served by `lesson()`.
         let start = day_index(2026, 12, 1);
         let mut slugs: Vec<String> =
-            (start..start + 4 * POOL as i64).map(|d| lesson(d).slug).collect();
+            (start..start + 4 * POOL as i64).map(|d| lesson(d, 0).slug).collect();
         slugs.sort();
         slugs.dedup();
         assert_eq!(slugs.len(), POOL, "a lesson is unreachable: {slugs:?}");

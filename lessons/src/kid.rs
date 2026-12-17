@@ -24,7 +24,7 @@
 //! Short ones, and written to be read aloud by a parent who is also half
 //! reading it for the first time. "A pair" rather than "a two-element subset".
 
-use crate::day::{slot, Seed};
+use crate::day::{attempt_salt, slot, Seed};
 use crate::{Bar, Lesson, Mark, Round, Tone, Visual};
 
 /// Every lesson the kid track knows, each with the level it is written for.
@@ -68,12 +68,19 @@ pub fn pool(level: u8) -> usize {
     SHELF.iter().filter(|(l, _)| *l == level).count()
 }
 
-/// The kid lesson for a day, at a level.
+/// The kid lesson for a day, at a level, on a given attempt.
 ///
 /// An unknown level falls back to the whole shelf rather than to nothing. A
 /// page that shows no lesson is worse than one that shows a lesson pitched
 /// wrongly, and the only way to reach this is a hand-edited URL.
-pub fn lesson(day: i64, level: u8) -> Lesson {
+///
+/// `attempt` is "practise more": attempt 0 is the day itself, and every later
+/// attempt is the *same lesson* re-rolled with fresh numbers. It changes the
+/// numbers, never which lesson -- a child who finishes `one_more_one_less` and
+/// asks to keep going wants more of that, not a jump to a different topic -- so
+/// it is folded into the number seed and kept out of the `slot` that picks the
+/// lesson.
+pub fn lesson(day: i64, level: u8, attempt: u32) -> Lesson {
     let arms: Vec<usize> = SHELF
         .iter()
         .enumerate()
@@ -85,7 +92,8 @@ pub fn lesson(day: i64, level: u8) -> Lesson {
     // different days -- and distinct PER LEVEL, so stepping up does not land on
     // the same position in a different pool.
     let which = arms[slot(day, arms.len(), 0x4B1D_0001 ^ (level as u64) << 32)];
-    let mut s = Seed::new((day as u64).wrapping_mul(0x9E37_79B9) ^ which as u64);
+    let mut s =
+        Seed::new((day as u64).wrapping_mul(0x9E37_79B9) ^ which as u64 ^ attempt_salt(attempt));
     SHELF[which].1(&mut s)
 }
 
@@ -1726,7 +1734,24 @@ mod tests {
         let start = day_index(2026, 12, 1);
         for d in start..start + 730 {
             for &lv in LEVELS {
-                well_formed(&lesson(d, lv), d);
+                well_formed(&lesson(d, lv, 0), d);
+            }
+        }
+    }
+
+    /// "Practise more" re-rolls a lesson, and a re-roll has to clear the same
+    /// bar as the day itself: a fresh attempt that repeated a question or drew
+    /// an impossible figure would be a dead end dressed up as progress -- which
+    /// is the exact thing this feature exists to remove. So a spread of days is
+    /// re-rolled several times each and every attempt is held to `well_formed`.
+    #[test]
+    fn every_practise_attempt_is_well_formed() {
+        let start = day_index(2026, 12, 1);
+        for d in (start..start + 180).step_by(3) {
+            for &lv in LEVELS {
+                for attempt in 1..8u32 {
+                    well_formed(&lesson(d, lv, attempt), d);
+                }
             }
         }
     }
@@ -1746,69 +1771,75 @@ mod tests {
     fn level_one_never_asks_anybody_to_read() {
         let start = day_index(2026, 12, 1);
         for d in start..start + 400 {
-            let l = lesson(d, 1);
-            for (i, r) in l.rounds.iter().enumerate() {
-                assert!(
-                    r.prompt.split_whitespace().count() <= 6,
-                    "{} round {i}: '{}' is too long to say to a four-year-old",
-                    l.slug,
-                    r.prompt
-                );
-                assert!(
-                    r.choices.len() <= 3,
-                    "{} round {i}: {} choices is too many at level 1",
-                    l.slug,
-                    r.choices.len()
-                );
-                for c in &r.choices {
+            // Every attempt, not only the day itself. "Practise more" re-rolls
+            // the numbers, so a re-roll that reintroduced a reading dependency
+            // or two rounds sharing a figure would hand a non-reader the exact
+            // bug of 2026-12-17 on his second go. The re-roll obeys level 1 too.
+            for attempt in 0..5u32 {
+                let l = lesson(d, 1, attempt);
+                for (i, r) in l.rounds.iter().enumerate() {
                     assert!(
-                        c.chars().all(|ch| ch.is_ascii_digit() || ch == '-'),
-                        "{} round {i}: choice '{c}' is a word, not a number",
-                        l.slug
+                        r.prompt.split_whitespace().count() <= 6,
+                        "{} day {d} attempt {attempt} round {i}: '{}' is too long to say to a four-year-old",
+                        l.slug,
+                        r.prompt
                     );
+                    assert!(
+                        r.choices.len() <= 3,
+                        "{} round {i}: {} choices is too many at level 1",
+                        l.slug,
+                        r.choices.len()
+                    );
+                    for c in &r.choices {
+                        assert!(
+                            c.chars().all(|ch| ch.is_ascii_digit() || ch == '-'),
+                            "{} round {i}: choice '{c}' is a word, not a number",
+                            l.slug
+                        );
+                    }
+                    assert!(r.visual.is_some(), "{} round {i}: nothing to count", l.slug);
                 }
-                assert!(r.visual.is_some(), "{} round {i}: nothing to count", l.slug);
-            }
 
-            // **At level 1 the figure IS the question, so one figure cannot
-            // have two answers.**
-            //
-            // This is the bug a four-year-old found on 2026-12-17, and it had
-            // shipped. `one_more_one_less` drew "one more than 5" as six
-            // circles with five filled, and "one less than 6" as six circles
-            // with five filled -- the same picture, because an unlit dot was
-            // dashed either way -- and then asked for 6 and for 5. The only
-            // thing telling the two rounds apart was the English in the prompt,
-            // which is precisely what level 1 promises never to require. He
-            // could not have answered either round, and his father sat and
-            // explained all six, which is the opposite of the point.
-            //
-            // Elsewhere this is a perfectly good figure: a reader who can read
-            // is being pointed at different parts of one picture. So the
-            // assertion belongs HERE, scoped to the level that forbids reading,
-            // and not in `well_formed` -- where it fired on `bell_curve` and
-            // `tens_and_ones` for doing something legitimate.
-            //
-            // The fix in the lesson was `struck` on `Visual::Dots`: a dashed
-            // circle at the end now means one ARRIVING, a crossed-out one means
-            // one GONE. A cross needs no language.
-            let mut seen: Vec<(String, String)> = Vec::new();
-            for (i, r) in l.rounds.iter().enumerate() {
-                let Some(v) = &r.visual else { continue };
-                let mut drawn = String::new();
-                v.json(&mut drawn);
-                let answer = r.choices.get(r.answer).cloned().unwrap_or_default();
-                if let Some((_, other)) = seen.iter().find(|(d, a)| *d == drawn && *a != answer) {
-                    panic!(
-                        "{} day {d} round {i}: this figure also appears on an earlier round \
-                         that answers {other}, but this one answers {answer}. At level 1 the \
-                         child cannot read the prompt, so two rounds sharing a figure cannot \
-                         have two answers -- the picture has to say which question it is.\n  \
-                         figure: {drawn}",
-                        l.slug
-                    );
+                // **At level 1 the figure IS the question, so one figure cannot
+                // have two answers.**
+                //
+                // This is the bug a four-year-old found on 2026-12-17, and it
+                // had shipped. `one_more_one_less` drew "one more than 5" as six
+                // circles with five filled, and "one less than 6" as six circles
+                // with five filled -- the same picture, because an unlit dot was
+                // dashed either way -- and then asked for 6 and for 5. The only
+                // thing telling the two rounds apart was the English in the
+                // prompt, which is precisely what level 1 promises never to
+                // require. He could not have answered either round, and his
+                // father sat and explained all six, the opposite of the point.
+                //
+                // Elsewhere this is a perfectly good figure: a reader who can
+                // read is being pointed at different parts of one picture. So
+                // the assertion belongs HERE, scoped to the level that forbids
+                // reading, and not in `well_formed` -- where it fired on
+                // `bell_curve` and `tens_and_ones` for doing something fine.
+                //
+                // The fix in the lesson was `struck` on `Visual::Dots`: a
+                // dashed circle at the end now means one ARRIVING, a crossed-out
+                // one means one GONE. A cross needs no language.
+                let mut seen: Vec<(String, String)> = Vec::new();
+                for (i, r) in l.rounds.iter().enumerate() {
+                    let Some(v) = &r.visual else { continue };
+                    let mut drawn = String::new();
+                    v.json(&mut drawn);
+                    let answer = r.choices.get(r.answer).cloned().unwrap_or_default();
+                    if let Some((_, other)) = seen.iter().find(|(dr, a)| *dr == drawn && *a != answer) {
+                        panic!(
+                            "{} day {d} attempt {attempt} round {i}: this figure also appears on \
+                             an earlier round that answers {other}, but this one answers {answer}. \
+                             At level 1 the child cannot read the prompt, so two rounds sharing a \
+                             figure cannot have two answers -- the picture has to say which \
+                             question it is.\n  figure: {drawn}",
+                            l.slug
+                        );
+                    }
+                    seen.push((drawn, answer));
                 }
-                seen.push((drawn, answer));
             }
         }
     }
@@ -1825,7 +1856,7 @@ mod tests {
         for &lv in LEVELS {
             let n = pool(lv);
             let mut slugs: Vec<String> =
-                (start..start + 4 * n as i64).map(|d| lesson(d, lv).slug).collect();
+                (start..start + 4 * n as i64).map(|d| lesson(d, lv, 0).slug).collect();
             slugs.sort();
             slugs.dedup();
             assert_eq!(slugs.len(), n, "level {lv}: a lesson is unreachable: {slugs:?}");
@@ -1837,7 +1868,7 @@ mod tests {
     fn figures_are_drawable() {
         let start = day_index(2026, 12, 1);
         for d in start..start + 400 {
-            for r in LEVELS.iter().flat_map(|&lv| lesson(d, lv).rounds) {
+            for r in LEVELS.iter().flat_map(|&lv| lesson(d, lv, 0).rounds) {
                 if let Some(Visual::Dots { rows, cols, lit, .. }) = r.visual {
                     assert!(rows * cols >= lit, "day {d}: {lit} lit in a {rows}x{cols} grid");
                     assert!(rows > 0 && cols > 0, "day {d}: empty grid");

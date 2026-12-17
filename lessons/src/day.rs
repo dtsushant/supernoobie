@@ -193,6 +193,27 @@ pub fn parse_iso(s: &str) -> Option<i64> {
     }
 }
 
+/// The extra scramble that makes "practise more" possible.
+///
+/// A child who finishes a lesson and wants another go needs *fresh numbers*,
+/// not the same six questions again -- but the whole site rests on a day being
+/// a pure, replayable function of its date (`?day=` returns exactly what that
+/// morning returned, for ever). The two are reconciled by an attempt number
+/// folded into the seed, with one hard rule: **attempt 0 is the day itself,
+/// untouched.** So this returns 0 for attempt 0 -- contributing nothing, so the
+/// canonical day is byte-for-byte what it always was -- and a distinct scramble
+/// for every later attempt.
+///
+/// `?day=X&attempt=0` and `?day=X` are therefore the same lesson, which is the
+/// property the archive depends on; `attempt=1`, `2`, ... are the same lesson
+/// re-rolled, which is the property "practise more" depends on.
+pub fn attempt_salt(attempt: u32) -> u64 {
+    // A large odd multiplier spreads consecutive attempts apart before
+    // `Seed::new` mixes the result further; times zero is zero, which is the
+    // replay guarantee stated in arithmetic.
+    (attempt as u64).wrapping_mul(0xA24B_AED4_963E_E407)
+}
+
 /// Which item of a pool of `n` belongs to `day`.
 ///
 /// See the module note: a fresh shuffle per cycle, so a pool is exhausted
@@ -310,6 +331,18 @@ mod tests {
             let mut o = s.order(n);
             o.sort_unstable();
             assert_eq!(o, (0..n).collect::<Vec<_>>());
+        }
+    }
+
+    /// Attempt 0 must disturb nothing: the "practise more" salt is zero there,
+    /// so the canonical day is byte-for-byte what it always was. Later attempts
+    /// must each differ, or "practise more" would serve the same numbers again.
+    #[test]
+    fn attempt_zero_changes_nothing_and_the_rest_differ() {
+        assert_eq!(attempt_salt(0), 0, "attempt 0 is the day itself");
+        let mut seen = std::collections::HashSet::new();
+        for a in 0..256u32 {
+            assert!(seen.insert(attempt_salt(a)), "two attempts share a salt: {a}");
         }
     }
 

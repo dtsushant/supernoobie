@@ -147,52 +147,67 @@ const shapes = new Set();
 const seenKinds = new Map();
 let rounds = 0;
 
+// How many attempts ("practise more") to sweep per day. Attempt 0 is the day
+// as served; 1 and 2 are re-rolls of the same lessons with fresh numbers.
+//
+// A re-roll draws brand-new figures the checker has otherwise never seen, so
+// without this it would go half blind to the whole "practise more" feature --
+// exactly the quiet blindness the level sweep above was added to cure. Kept
+// small (three) because the renderers are shared across attempts, so a handful
+// of re-rolls over months of days exercises every path many times over. Raise
+// it with the env var if a figure is ever suspected of breaking only on a later
+// attempt.
+const attempts = Number(process.env.ATTEMPTS || 3);
+
 for (let i = 0; i < days; i++) {
   const d = new Date(from);
   d.setDate(d.getDate() + i);
   const day = d.toISOString().slice(0, 10);
-  // Every level, not just the default.
-  //
-  // The kid track gained levels on 2026-12-17 and `day.json` serves level 1
-  // unless asked otherwise -- so a sweep of days alone stopped seeing two
-  // thirds of the lessons, and promptly reported that nothing draws a pie.
-  // Nothing had broken; the checker had just gone half blind, which is the
-  // most dangerous thing a checker can do quietly.
-  //
-  // The grown lesson does not vary with the level, so it is inspected once.
-  const seen = [];
-  for (const level of [1, 2, 3]) {
-    const res = await fetch(`${base}/learn/day.json?day=${day}&level=${level}`);
-    if (!res.ok) {
-      console.error(`server said ${res.status} for ${day} level ${level}`);
-      process.exit(2);
-    }
-    const data = await res.json();
-    seen.push(['kid', level, data.kid]);
-    if (level === 1) seen.push(['grown', level, data.grown]);
-  }
-  for (const [track, level, lesson] of seen) {
-    {
-      for (const [n, round] of lesson.rounds.entries()) {
-      rounds++;
-      if (!round.visual) continue;
-      const kind = round.visual.kind;
-      seenKinds.set(kind, (seenKinds.get(kind) || 0) + 1);
-      const fig = drawFigure(round.visual);
-      if (!fig) {
-        console.error(`  NONE ${day} ${track}/L${level}#${n}: ${kind} drew nothing`);
-        problems++;
-        continue;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    // Every level, not just the default.
+    //
+    // The kid track gained levels on 2026-12-17 and `day.json` serves level 1
+    // unless asked otherwise -- so a sweep of days alone stopped seeing two
+    // thirds of the lessons, and promptly reported that nothing draws a pie.
+    // Nothing had broken; the checker had just gone half blind, which is the
+    // most dangerous thing a checker can do quietly.
+    //
+    // The grown lesson does not vary with the level, so it is inspected once
+    // per (day, attempt) -- but it DOES vary with the attempt, so it is fetched
+    // afresh for each one rather than only at attempt 0.
+    const seen = [];
+    for (const level of [1, 2, 3]) {
+      const res = await fetch(`${base}/learn/day.json?day=${day}&level=${level}&attempt=${attempt}`);
+      if (!res.ok) {
+        console.error(`server said ${res.status} for ${day} level ${level} attempt ${attempt}`);
+        process.exit(2);
       }
-      drawn++;
-      inspect(fig, `${day} ${track}/L${level}#${n} ${kind}`);
-      countLeaves(fig, shapes);
+      const data = await res.json();
+      seen.push(['kid', level, data.kid]);
+      if (level === 1) seen.push(['grown', level, data.grown]);
+    }
+    for (const [track, level, lesson] of seen) {
+      const where = `${day}/a${attempt} ${track}/L${level}`;
+      for (const [n, round] of lesson.rounds.entries()) {
+        rounds++;
+        if (!round.visual) continue;
+        const kind = round.visual.kind;
+        seenKinds.set(kind, (seenKinds.get(kind) || 0) + 1);
+        const fig = drawFigure(round.visual);
+        if (!fig) {
+          console.error(`  NONE ${where}#${n}: ${kind} drew nothing`);
+          problems++;
+          continue;
+        }
+        drawn++;
+        inspect(fig, `${where}#${n} ${kind}`);
+        countLeaves(fig, shapes);
       }
     }
   }
 }
 
-console.log(`\n${days} days · ${rounds} rounds · ${drawn} figures drawn`);
+console.log(`\n${days} days · ${attempts} attempt(s) each · ${rounds} rounds · ${drawn} figures drawn`);
 console.log('figure kinds :', [...seenKinds.entries()].map(([k, v]) => `${k}×${v}`).join('  '));
 console.log('svg elements :', [...shapes].sort().join(' '));
 

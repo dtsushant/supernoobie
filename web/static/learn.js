@@ -726,7 +726,10 @@ function speakPrompt() {
 
 function go(track, spoken) {
   speech.hush();
-  run = { track, at: 0, marks: [], lesson: DATA[track] };
+  // `attempt` is "practise more": 0 is the day as loaded into DATA, and a
+  // higher number is the same lesson re-rolled, fetched on demand by
+  // `practise()`. Entering a door always starts at the day itself.
+  run = { track, at: 0, marks: [], lesson: DATA[track], attempt: 0 };
   location.hash = `#${track}`;
   draw();
   // **The voice leads, but only once a tap has unlocked it.** When entering was
@@ -878,13 +881,59 @@ function finish() {
     h(
       'div',
       { class: 'row', style: 'justify-content:center;margin-top:1rem' },
-      // The same day is the same questions -- that is the replay guarantee, not
-      // a shortcoming. Somebody who wants different numbers wants a different
-      // day, and yesterday is one tap away.
-      h('button', { class: 'btn', onclick: () => go(run.track, true) }, 'go again'),
-      h('button', { class: 'btn primary', onclick: () => { speech.hush(); run = null; location.hash = ''; draw(); } }, 'back')
+      // **Practise more** is the primary action, because a child who finishes
+      // and wants to keep going is the whole reason this screen was changed:
+      // before, the only offer was the same six questions again, and the page
+      // dead-ended at the exact moment a four-year-old asked for more
+      // (2026-12-17). `practise()` fetches a fresh ATTEMPT of the same lesson --
+      // same idea, new numbers -- so there is always a next thing.
+      //
+      // **Go again** stays, and now means what it says: replay the questions
+      // just played, numbers and all. That is still the replay guarantee, kept
+      // as its own button rather than being the only option.
+      h('button', { class: 'btn primary', onclick: practise }, 'practise more'),
+      h('button', { class: 'btn', onclick: goAgain }, 'go again'),
+      h('button', { class: 'btn', onclick: leave }, 'back')
     )
   );
+}
+
+// Fetch the next attempt of the lesson just finished -- same idea, fresh
+// numbers. This IS a tap, so it carries the gesture iOS needs before `speak()`,
+// which is why the first question of the new set can be read straight away.
+async function practise() {
+  const track = run.track;
+  const next = (run.attempt || 0) + 1;
+  speech.hush();
+  try {
+    const r = await fetch(`/learn/day.json?day=${encodeURIComponent(DAY)}&attempt=${next}`);
+    if (!r.ok) throw new Error(`server said ${r.status}`);
+    const data = await r.json();
+    if (!data[track] || !data[track].rounds || !data[track].rounds.length) throw new Error('empty lesson');
+    run = { track, at: 0, marks: [], lesson: data[track], attempt: next };
+  } catch (e) {
+    // Offline, or the fetch failed: replay what we already have rather than
+    // leave a dead button. A fresh go at the same numbers still beats nothing.
+    run = { track, at: 0, marks: [], lesson: run.lesson, attempt: run.attempt };
+  }
+  draw();
+  speakPrompt();
+}
+
+// Replay the lesson currently in hand -- the same numbers, including a
+// practised attempt. The replay guarantee, as a deliberate choice.
+function goAgain() {
+  speech.hush();
+  run = { track: run.track, at: 0, marks: [], lesson: run.lesson, attempt: run.attempt };
+  draw();
+  speakPrompt();
+}
+
+function leave() {
+  speech.hush();
+  run = null;
+  location.hash = '';
+  draw();
 }
 
 function draw() {

@@ -386,11 +386,23 @@ pub fn daily(day: i64) -> Daily {
 
 /// The same day, with the kid track pitched at a chosen level.
 pub fn daily_at(day: i64, kid_level: u8) -> Daily {
+    daily_at_attempt(day, kid_level, 0)
+}
+
+/// The same day, on a given *attempt* -- this is "practise more".
+///
+/// Attempt 0 is the day as it is served every morning, and is what `?day=`
+/// replays for ever. A higher attempt keeps both the same two lessons and
+/// re-rolls their numbers, so a child (or an adult) who finishes and wants to
+/// keep going gets fresh questions on the same idea rather than a dead end or a
+/// jump to another topic. The curio does not move with the attempt: it is one
+/// true thing to say at breakfast, not practice material.
+pub fn daily_at_attempt(day: i64, kid_level: u8, attempt: u32) -> Daily {
     Daily {
         day,
-        kid: kid::lesson(day, kid_level),
+        kid: kid::lesson(day, kid_level, attempt),
         kid_level,
-        grown: grown::lesson(day),
+        grown: grown::lesson(day, attempt),
         curio: {
             // A salt per pool so the curio does not change on exactly the days
             // the lessons do -- three things turning over together reads as
@@ -781,6 +793,35 @@ pub(crate) mod tests_support {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The property "practise more" is not allowed to break: attempt 0 is the
+    /// day itself, byte for byte, so the archive and "let me show you what I
+    /// got" keep working. And a later attempt must be the same lesson with
+    /// different numbers -- same slug (not a jump to another topic), different
+    /// JSON (actually re-rolled, not the same six questions again).
+    #[test]
+    fn attempt_zero_is_the_day_and_later_attempts_re_roll_it() {
+        let d = day_index(2026, 12, 20);
+        // Attempt 0 == the plain day, for both the level-defaulted and explicit
+        // entry points.
+        assert_eq!(daily_at_attempt(d, 1, 0).json(), daily(d).json());
+        assert_eq!(daily_at_attempt(d, 2, 0).json(), daily_at(d, 2).json());
+
+        let a0 = daily_at_attempt(d, 1, 0);
+        let a1 = daily_at_attempt(d, 1, 1);
+        // Same lessons, so practising stays on the idea just read.
+        assert_eq!(a0.kid.slug, a1.kid.slug);
+        assert_eq!(a0.grown.slug, a1.grown.slug);
+        // ...but genuinely re-rolled, across a run of days so a coincidence on
+        // one date cannot pass it.
+        let mut moved = 0;
+        for d in d..d + 30 {
+            if daily_at_attempt(d, 1, 1).json() != daily_at_attempt(d, 1, 0).json() {
+                moved += 1;
+            }
+        }
+        assert!(moved > 25, "attempt 1 barely changed anything: {moved}/30 days");
+    }
 
     #[test]
     fn escaping_survives_the_awkward_characters() {

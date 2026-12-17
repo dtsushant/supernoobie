@@ -52,6 +52,13 @@ pub struct Which {
     /// Out of range is clamped rather than refused. This is the difficulty of
     /// a children's maths question; a 400 would be a strange way to answer it.
     level: Option<u8>,
+    /// Which go at the day this is -- "practise more". Absent or 0 is the day
+    /// as served every morning, and is what the archive replays. A higher
+    /// number keeps the same two lessons and re-rolls their numbers, so a
+    /// reader who finishes and wants to keep going gets fresh questions on the
+    /// same idea. Still a pure function of `(day, attempt)`, so still nothing to
+    /// store and still cacheable for ever once a day is named.
+    attempt: Option<u32>,
 }
 
 /// Today, as the server sees it: whole days since 1970-01-01, UTC.
@@ -91,7 +98,8 @@ pub async fn day_json(Query(q): Query<Which>) -> impl IntoResponse {
                 },
             ),
         ],
-        lessons::daily_at(day, q.level.unwrap_or(1).clamp(1, 3)).json(),
+        lessons::daily_at_attempt(day, q.level.unwrap_or(1).clamp(1, 3), q.attempt.unwrap_or(0))
+            .json(),
     )
 }
 
