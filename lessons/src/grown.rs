@@ -1642,6 +1642,17 @@ fn expected_value(s: &mut Seed) -> Lesson {
              happens. For a die paying a pound a spot: (1+2+3+4+5+6) \u{00F7} 6 = 3.50. \
              That is all the formula says."
                 .into(),
+            "The neighbour you already know is the plain average, and expected value IS \
+             that average \u{2014} each outcome weighted by its probability instead of \
+             everything counted once. A fair die weights the six faces equally, so it \
+             collapses straight back to the ordinary (1+\u{2026}+6) \u{00F7} 6; weight the \
+             outcomes unequally and you have the general case. It is the oldest idea in \
+             probability: in 1654 a gambler's puzzle \u{2014} how to split the pot of a game \
+             broken off early \u{2014} passed between Pascal and Fermat in a few letters, and \
+             the answer they built, each outcome's value times its chance, founded the whole \
+             subject. Huygens printed it three years later and named it expectatio, the \
+             expectation."
+                .into(),
             "Now the first trap. 3.50 is not an amount you can win — there is no half \
              spot. The expected value is a long-run average and need not be a possible \
              outcome at all. Treating it as what will happen is how people are surprised \
@@ -1651,6 +1662,13 @@ fn expected_value(s: &mut Seed) -> Lesson {
              pound 37 times and you win once: 36 back out of 37 in. No cheating, no bad \
              run — the edge is in the paytable, in plain sight, and it is the entire \
              business. Any game that stays open has one."
+                .into(),
+            "And it is not really about casinos \u{2014} it is the arithmetic of every \
+             decision made under uncertainty. An insurance premium is the expected loss plus \
+             a margin, which is why insurers can be confident over millions of policies while \
+             no single customer is predictable. A firm pricing a warranty, a doctor weighing \
+             a treatment, an investor sizing a bet are all doing the same three steps: list \
+             the outcomes, weight each by its chance, add."
                 .into(),
         ],
         rounds,
