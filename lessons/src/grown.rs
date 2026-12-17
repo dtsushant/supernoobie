@@ -828,6 +828,13 @@ fn natural_frequencies(s: &mut Seed) -> Lesson {
              counting whole people instead of multiplying fractions — and that change \
              takes the error rate on this question from about 85% down to about 10%."
                 .into(),
+            "The theorem is old — Thomas Bayes wrote it and Richard Price published it after \
+             his death in 1763 — but the discovery that it stops fooling people the moment you \
+             pose it as counts of people rather than percentages is recent: Gerd Gigerenzer \
+             showed it with doctors in the 1990s. The neighbour, then, is Bayes's rule itself; \
+             'natural frequencies' is not a different theorem, only the humane way to say the \
+             same one."
+                .into(),
         ],
         rounds,
         takeaway: "Rare condition plus a huge healthy population means most positives are \
