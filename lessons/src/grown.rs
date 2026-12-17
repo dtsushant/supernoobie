@@ -2083,6 +2083,15 @@ fn pigeonhole(s: &mut Seed) -> Lesson {
              is certain, because 9 million into 200,001 possible counts leaves no room for \
              it to be otherwise. Existence, with no construction and no measurement."
                 .into(),
+            "It is old and it has a name. Dirichlet used it around 1834 and called it the \
+             Schubfachprinzip — the drawer principle: more socks than colours and two must \
+             match. The neighbour it sharpens is the plain average. Nine million people \
+             across 200,001 possible counts average about 45 to a count, and all pigeonhole \
+             does is turn 'about 45 on average' into 'at least 45, guaranteed'. That is why \
+             a hash table with more keys than buckets must have a collision, and why no \
+             compressor can shrink every file — there are fewer short names than there are \
+             things to name, so something always has to collide."
+                .into(),
         ],
         rounds,
         takeaway: "More things than places means somewhere holds two. Divide and round up \
