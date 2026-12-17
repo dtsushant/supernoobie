@@ -2557,6 +2557,13 @@ fn bell_curve(s: &mut Seed) -> Lesson {
              normal distribution \u{2014} the same curve that fits heights, exam marks and \
              measurement errors."
                 .into(),
+            "That limit is not a modern computer's discovery. Abraham de Moivre found it in \
+             1733 from this very question \u{2014} coin after coin \u{2014} and wrote down the \
+             bell as the shape the piles approach. Gauss later reached for the same curve to \
+             model the errors in his astronomy, which is why it carries his name; and its \
+             close neighbour is Pascal's triangle, whose rows ARE these pile sizes before you \
+             smooth them."
+                .into(),
             "And the punchline: those are bells for the SAME reason the piles are. Each is a \
              sum of many small independent pushes, and there are vastly more ways for the \
              pushes to cancel out near the middle than to all line up at an extreme. The bell \
