@@ -123,6 +123,16 @@ header.top h1 a { color: var(--ink); text-decoration: none; }
 .door:hover { transform: translateY(-2px); border-color: var(--subject); }
 .door:focus-visible { outline: 2px solid var(--subject); outline-offset: 2px; }
 
+/* The picture is the first thing the eye lands on, and the only thing a
+   non-reader can use. Big, so it reads across a room on a phone held by a
+   child, and leading the card so the choosing happens before any word does. */
+.door .pic {
+  display: block;
+  font-size: 2.8rem;
+  line-height: 1;
+  margin-bottom: 0.6rem;
+}
+
 .door .who {
   font-size: 0.75rem;
   text-transform: uppercase;

@@ -289,13 +289,23 @@ function drawDots(v) {
   const rows = Math.max(1, Math.min(12, v.rows | 0));
   const cols = Math.max(1, Math.min(14, v.cols | 0));
   const lit = Math.max(0, Math.min(rows * cols, v.lit | 0));
+  // How many of the trailing EMPTY circles are crossed out rather than dashed.
+  // Clamped to the empty ones: striking a filled circle would say two opposite
+  // things at once, and a lesson that asked for it has a bug, not a figure.
+  const struck = Math.max(0, Math.min(rows * cols - lit, v.struck | 0));
+  const firstStruck = rows * cols - struck;
   const gap = 34;
   const r = 12;
   const pad = 22;
   const W = cols * gap + pad * 2;
   const H = rows * gap + pad * 2;
   const g = svgBox(W, H);
-  g.setAttribute('aria-label', `${lit} of ${rows * cols} dots`);
+  g.setAttribute(
+    'aria-label',
+    struck
+      ? `${lit} of ${rows * cols} dots, ${struck} crossed out`
+      : `${lit} of ${rows * cols} dots`
+  );
 
   // Pairing lines go behind the dots.
   if (v.pair && rows === 2) {
@@ -316,17 +326,41 @@ function drawDots(v) {
     for (let row = 0; row < rows; row++) {
       const index = v.pair && rows === 2 ? c * rows + row : row * cols + c;
       const on = index < lit;
+      const gone = index >= firstStruck;
+      const cx = pad + c * gap + gap / 2;
+      const cy = pad + row * gap + gap / 2;
       g.append(
         s('circle', {
-          cx: pad + c * gap + gap / 2,
-          cy: pad + row * gap + gap / 2,
+          cx,
+          cy,
           r,
           fill: on ? toneOf('subject') : 'none',
-          stroke: on ? 'none' : toneOf('quiet'),
+          // A struck circle gets a SOLID outline so the cross has something to
+          // sit on; an ordinary empty one stays dashed.
+          stroke: on ? 'none' : toneOf(gone ? 'other' : 'quiet'),
           'stroke-width': 2,
-          'stroke-dasharray': on ? null : '3 3',
+          'stroke-dasharray': on || gone ? null : '3 3',
         })
       );
+      // The cross. Two strokes, drawn over the circle, meaning "this one is
+      // not here any more" -- which a four-year-old reads without a word of
+      // English, and which is the entire point of the field.
+      if (gone) {
+        const d = r * 0.78;
+        for (const [x1, y1, x2, y2] of [
+          [cx - d, cy - d, cx + d, cy + d],
+          [cx - d, cy + d, cx + d, cy - d],
+        ]) {
+          g.append(
+            s('line', {
+              x1, y1, x2, y2,
+              stroke: toneOf('other'),
+              'stroke-width': 3,
+              'stroke-linecap': 'round',
+            })
+          );
+        }
+      }
     }
   }
   return g;
@@ -631,11 +665,18 @@ function aloudToggle() {
 function doors() {
   const st = load();
   const didToday = st.done[DAY] || [];
-  const card = (track, who) => {
+  // A picture, not a word, tells the two doors apart. A four-year-old cannot
+  // read "for a kid" but knows the teddy is theirs and the coffee is a
+  // grown-up's -- so the one door the non-reader most needs to find is findable
+  // on sight, which is the whole of item 3. The emoji is aria-hidden because
+  // the `who` text already names the door for a screen reader; to that reader a
+  // spoken "bear" would be noise, not help.
+  const card = (track, who, pic) => {
     const l = DATA[track];
     return h(
       'button',
       { class: 'door', onclick: () => go(track, true) },
+      h('span', { class: 'pic', 'aria-hidden': 'true' }, pic),
       h('span', { class: 'who' }, who),
       h('span', { class: 'ttl' }, l.title),
       h('span', { class: 'hk' }, l.hook),
@@ -645,7 +686,7 @@ function doors() {
   return h(
     'div',
     {},
-    h('div', { class: 'doors' }, card('kid', 'for a kid'), card('grown', 'for a grown-up')),
+    h('div', { class: 'doors' }, card('kid', 'for a kid', '🧸'), card('grown', 'for a grown-up', '☕')),
     curio(),
     h(
       'p',
