@@ -1442,23 +1442,46 @@ fn chain_rule(s: &mut Seed) -> Lesson {
         hook: "Metres per turn times turns per second. That is the whole chain rule."
             .into(),
         idea: vec![
-            "A bike goes 3 metres for every turn of the wheel. The wheel turns 5 times \
-             for every turn of the pedals. So each pedal turn moves you 15 metres. \
-             Nobody needs calculus for that, and it is already the chain rule."
+            // What it is, in plain language.
+            "A bike goes 3 metres for every turn of the wheel. The wheel turns 5 times for \
+             every turn of the pedals. So each pedal turn moves you 15 metres — you just \
+             multiplied the two rates. Nobody needs calculus for that, and it is already the \
+             entire chain rule: when one thing drives a second that drives a third, the rates \
+             multiply."
                 .into(),
-            "Written out: dy/du \u{00B7} du/dx = dy/dx. The du cancels, exactly the way \
-             'turn' cancelled. That is all the notation is for — it is a bookkeeping \
-             device that makes the cancelling visible, and Leibniz chose it on purpose."
+            // Where it came from.
+            "Written out it is dy/du \u{00B7} du/dx = dy/dx, and the du cancels exactly the way \
+             'per turn' cancelled above. That cancelling is not an accident: Leibniz designed \
+             the dy/dx notation in the 1680s precisely so the bookkeeping would be visible, \
+             so that the chain rule would look like what it is — ordinary fractions \
+             multiplying and a middle unit dropping out. The notation is doing the \
+             remembering for you."
                 .into(),
-            "Which tells you what the famous mistake is. Differentiating (x\u{00B2} + 1)\u{00B3} \
-             as 3(x\u{00B2} + 1)\u{00B2} forgets to ask how fast the inside is moving. If the \
-             inside were plain x it would move at 1 and the factor would be invisible — so \
-             the only reason the slip survives is that the easy case hides it."
+            // Why it is worth learning, and where it is used -- the neighbour.
+            "Why it is worth learning is easy to undersell, because the real reason is \
+             enormous: almost nothing depends on its ultimate cause directly. Output depends \
+             on a hidden layer that depends on another layer that depends, eventually, on an \
+             input — a long chain of 'depends on' — and the chain rule is the ONLY way to find \
+             how the far end responds to a nudge at the near end. That is backpropagation: \
+             training a neural network is the chain rule run backwards through millions of \
+             nested functions, handing each knob its share of the blame for the error so \
+             gradient descent knows which way to step. The derivative lesson finds the slope, \
+             gradient descent walks down it, and the chain rule is how the slope is computed \
+             at all when the function is deep."
+                .into(),
+            // The characteristic mistake, kept as the payoff of the rounds.
+            "And it tells you what the famous mistake is. Differentiating (x\u{00B2} + 1)\u{00B3} \
+             as 3(x\u{00B2} + 1)\u{00B2} forgets to ask how fast the INSIDE is moving. If the \
+             inside were plain x it would move at rate 1 and that factor would be invisible — \
+             so the slip survives only because the easy case hides it, which is exactly why it \
+             is worth meeting head-on."
                 .into(),
         ],
         rounds,
         takeaway: "Ask how fast the outside changes per unit of inside, then how fast the \
-                   inside changes. Multiply. The middle unit cancels."
+                   inside changes, and multiply — the middle unit cancels. Chained through \
+                   many layers and run backwards, that is backpropagation, which is how every \
+                   neural network learns."
             .into(),
     }
 }
