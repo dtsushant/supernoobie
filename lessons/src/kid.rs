@@ -42,6 +42,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, how_many),
     (1, subitise),
     (1, more_or_fewer),
+    (1, biggest),
     (1, one_more_one_less),
     (1, fill_the_frame),
     (1, partners),
@@ -1539,6 +1540,118 @@ fn more_or_fewer(s: &mut Seed) -> Lesson {
         ],
         rounds,
         takeaway: "Longer means more, shorter means fewer \u{2014} no counting needed.".into(),
+    }
+}
+
+/// Biggest, smallest, and the one in between -- ordering THREE amounts, where
+/// `more_or_fewer` only ever weighed two. That is not the same lesson with an
+/// extra bar: with two things, finding the bigger is choosing "the other one",
+/// and no child learns anything from a choice with only one alternative. With
+/// three you have to actually line them up, and lining them up is the whole
+/// idea of sorting -- the first real ordering a four-year-old ever does, and
+/// most of what a computer does all day.
+///
+/// The middle round is the one two bars could never ask: a number can only be
+/// "in between" when there are three of them, so answering it forces the child
+/// to order all three rather than just spot an end.
+///
+/// Lengths, not heaps, for the reason `more_or_fewer` gives: a bar twice as
+/// long IS twice as much, visible across a room, where two heaps of dots have
+/// to be counted. The answer is always the tallest (or shortest, or middle)
+/// bar, so a non-reader wins by looking -- the level-1 promise. Each round
+/// deals a fresh trio of distinct amounts, drawn in the shuffled order they
+/// were dealt rather than sorted, so the answer is never the bar on a fixed
+/// end and no two rounds ever draw the same three bars. The latter is what lets
+/// one lesson ask "biggest" on one round and "smallest" on another without two
+/// rounds sharing a figure while wanting different answers -- the thing level 1
+/// forbids, because there the figure is the whole question.
+fn biggest(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Fifteen distinct amounts, dealt three at a time. Distinct trios make
+    // every figure different and every answer honestly readable from length.
+    // See `Seed::spread`.
+    let picked = s.spread(2, 30, 15);
+    for i in 0..5 {
+        let trio = [picked[3 * i], picked[3 * i + 1], picked[3 * i + 2]];
+        let big = *trio.iter().max().unwrap();
+        let small = *trio.iter().min().unwrap();
+        let mid = trio.iter().sum::<i64>() - big - small;
+        // Drawn in dealt (shuffled) order, not sorted -- otherwise the tallest
+        // bar would always sit on the same end and a child could answer by
+        // position without ever comparing a length.
+        let bars: Vec<Bar> = trio
+            .iter()
+            .enumerate()
+            .map(|(k, &v)| Bar {
+                label: v.to_string(),
+                value: v as f64,
+                // Tone varies for looks only; it is deliberately unrelated to
+                // which bar is the answer, so colour never gives it away.
+                tone: if k == 1 { Tone::Other } else { Tone::Subject },
+            })
+            .collect();
+        match i {
+            2 => rounds.push(Round::numeric(
+                s,
+                "Which is smallest?",
+                Some(Visual::Bars { bars }),
+                small,
+                &[mid, big],
+                format!(
+                    "{small}. The shortest bar is the fewest \u{2014} run a finger down the \
+                     tops to the one that stops first. 'Smallest' is as real a question as \
+                     'biggest', and a child who only ever hunts for the most never learns \
+                     to find the least."
+                ),
+            )),
+            3 => rounds.push(Round::numeric(
+                s,
+                "Which is in the middle?",
+                Some(Visual::Bars { bars }),
+                mid,
+                &[small, big],
+                format!(
+                    "{mid}. Not the tallest and not the shortest \u{2014} the one in between. \
+                     You can only be in the middle when there are three, so this is the \
+                     round two bars could never ask: it makes you put all of them in order, \
+                     not just spot an end."
+                ),
+            )),
+            _ => rounds.push(Round::numeric(
+                s,
+                "Which is biggest?",
+                Some(Visual::Bars { bars }),
+                big,
+                &[mid, small],
+                format!(
+                    "{big}. The tallest bar is the most \u{2014} point along the tops and the \
+                     one that reaches furthest wins. With two amounts you just pick the \
+                     other one; with three you have to line them up, and lining amounts up \
+                     is where sorting begins."
+                ),
+            )),
+        }
+    }
+    Lesson {
+        slug: "biggest".into(),
+        title: "Biggest and smallest".into(),
+        hook: "Three amounts, not two. Line them up: biggest, middle, smallest.".into(),
+        idea: vec![
+            "Three bars this time, not two. The tallest is the most and the shortest is \
+             the fewest \u{2014} point along the tops and see which reaches furthest, and \
+             which one stops first."
+                .into(),
+            "With only two things, finding the bigger is easy: it is just the other one, so \
+             there is nothing to work out. With three you have to put them in ORDER \u{2014} \
+             biggest, middle, smallest \u{2014} and that ordering is the real thing here. It \
+             is the first step of sorting, which is most of what computers spend their day \
+             doing."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Line them up by how far they reach: biggest goes furthest, smallest \
+                   stops first, and the last one is in the middle."
+            .into(),
     }
 }
 
