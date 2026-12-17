@@ -223,26 +223,59 @@ fn complex_rotation(s: &mut Seed) -> Lesson {
                apply it."
             .into(),
         idea: vec![
-            "Forget that anybody called it imaginary. A complex number z = a + bi is a \
-             point on the plane, and multiplying BY one does exactly two things: it \
-             rotates and it stretches."
+            // What it is, in plain language.
+            "Forget that anybody ever called it imaginary. A complex number z = a + bi is \
+             simply a point on the plane — a to the right, b up — and the one thing worth \
+             knowing is what multiplying BY one does: it rotates and it stretches, nothing \
+             else. Every complex number is a 'turn-and-scale' instruction in disguise."
                 .into(),
-            "Write it as r·e^(iθ) and the rule is unmissable. Multiply two together and \
-             the r's multiply while the θ's ADD. Length × length, angle + angle. That \
-             is the whole of complex multiplication."
+            "Write it as r·e^(iθ) and the rule becomes unmissable. r is its length, θ is its \
+             angle. Multiply two of them and the lengths MULTIPLY while the angles ADD: \
+             length × length, angle + angle. That single sentence is the whole of complex \
+             multiplication, and everything else follows from it."
                 .into(),
-            "So i, which has length 1 and angle 90°, is a quarter turn and no stretch. \
-             Apply it twice and you have turned 180°, which lands you on −1. That is \
-             what i² = −1 means — not a paradox, a fact about turning."
+            "So i, which has length 1 and angle 90°, is a quarter turn and no stretch. Apply \
+             it twice — turn 90° then 90° again — and you have turned 180°, which lands you on \
+             −1. That is all i² = −1 ever meant: not a paradox to be uneasy about, a plain \
+             fact about turning."
                 .into(),
-            "This is why a 2D physics engine can be written without any trigonometry: \
-             'rotate this by θ' is one multiplication by e^(iθ), and gravity on a tilted \
-             slope is g · e^(i·tilt)."
+            // Where it came from.
+            "Where it came from, because the history is the opposite of what people assume. \
+             √−1 was not invented to solve x² = −1 — mathematicians were happy to call that \
+             unsolvable. It was forced on them by the CUBIC: Cardano and Bombelli in the \
+             1500s found that the formula for the real roots of a real cubic sometimes had to \
+             travel through √−1 and back to arrive at an honest answer like 4. The quantity \
+             that could not exist was doing real work, so it could not be dismissed. Only \
+             around 1800 did Wessel, Argand and Gauss supply the picture — the plane — that \
+             makes it obvious, and 'imaginary' is a 250-year-old insult that stuck."
+                .into(),
+            // The neighbour the reader probably half-knows.
+            "If this smells like a rotation matrix, it is one. Multiplying by a + bi is \
+             exactly applying the 2×2 matrix [[a, −b], [b, a]] to the point — and the \
+             determinant of that matrix is a² + b² = |z|², the square of the stretch, which \
+             is the determinant lesson agreeing from the other side. So complex numbers are \
+             the special rotate-and-scale matrices, written as one number. Their big sibling \
+             is the quaternion, which does the same trick for rotations in 3D and is why a \
+             full 360° turn is not quite the identity."
+                .into(),
+            // Why it is worth learning, and where it is used.
+            "Why it is worth learning, and where it pays off: 'rotate and scale' is one of \
+             the most common things a computation ever has to do, and a complex number does \
+             it with a single multiplication and no trigonometry at all. A 2D game or physics \
+             engine can spin everything with one multiply by e^(iθ) instead of a tangle of \
+             sines and cosines. Alternating-current engineering runs on it — voltage and \
+             current are phasors, complex numbers that rotate. And it is the backbone of \
+             signal processing and the Fourier transform, where a signal is built from pure \
+             rotating phasors e^(iθ); the moment you are comfortable that i is a quarter \
+             turn, that enormous subject stops looking like magic."
                 .into(),
         ],
         rounds,
-        takeaway: "Lengths multiply, angles add. Everything else about complex numbers \
-                   follows from that."
+        takeaway: "Lengths multiply, angles add — that is all of complex multiplication, and \
+                   i is just a quarter turn. It is the rotation matrix [[a,−b],[b,a]] written \
+                   as one number, which is why it turns up anywhere something has to rotate: \
+                   2D graphics, AC circuits, and the rotating phasors of the Fourier \
+                   transform."
             .into(),
     }
 }
