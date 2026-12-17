@@ -588,29 +588,66 @@ fn eigenvectors(s: &mut Seed) -> Lesson {
                as they went in."
             .into(),
         idea: vec![
+            // What it is, in plain language.
             "A matrix is a way of moving every point on the plane. Most arrows come out \
              pointing somewhere new. A handful come out pointing EXACTLY as they went in, \
-             merely longer or shorter: A v = λ v."
+             merely longer or shorter — the matrix does not turn them at all, it just scales \
+             them. Those special directions are the eigenvectors, and the scale factor each \
+             one is stretched by is its eigenvalue: A v = λ v. That short equation is the \
+             whole definition."
                 .into(),
-            "Those are the transformation's own natural axes. Writing anything in terms \
-             of them makes the matrix trivial — it stops being a mixing-up and becomes \
-             'stretch this way by λ₁, that way by λ₂'."
+            "Those directions are the transformation's own natural axes. Describe anything in \
+             terms of them and the matrix stops being a mixing-up and becomes something \
+             trivial: 'stretch this way by λ₁, that way by λ₂'. The hard part of a matrix is \
+             that it rotates and shears all at once; its eigenvectors are the frame in which \
+             it does neither."
                 .into(),
-            "And λ decides the long run, because Aⁿv = λⁿv. Under 1 and it decays, over 1 \
-             and it explodes, exactly 1 and it persists. That is the same |z| that decides \
-             whether a complex iteration spirals in or out, and the same λ that says \
-             whether a damped oscillator settles — not an analogy, literally the same \
-             number."
+            // Where it came from, and the neighbour the reader already has.
+            "Where it came from: from spinning things. Euler, working out how a rigid body \
+             tumbles in the 1750s, found that every object has three special axes it can spin \
+             about cleanly without wobbling — the principal axes — and those are exactly the \
+             eigenvectors of its inertia tensor. The German 'eigen' means 'its own', and that \
+             is the right word: these are the directions that belong to the matrix itself. \
+             You find them through the neighbour you already met — set det(A − λI) = 0, the \
+             determinant being zero exactly when A − λI crushes a direction to nothing, and \
+             solve for λ. Eigenvalues are a determinant hunting for the λ that makes space \
+             collapse."
                 .into(),
-            "Symmetric matrices are the good case: real eigenvalues, perpendicular \
-             eigenvectors. A point cloud's covariance matrix is symmetric, and its \
-             eigenvectors are the directions the data spreads along. That is the whole of \
-             principal component analysis."
+            // Why it is worth learning — the honest answer.
+            "Why it is worth learning: because it is the one tool that tames repetition. \
+             Almost everything that changes over time changes by having the same linear step \
+             applied again and again, and Aⁿv is a nightmare to compute directly — but on an \
+             eigenvector it is just λⁿv. So λ decides the entire long run: under 1 and it \
+             decays away, over 1 and it blows up, exactly 1 and it persists for ever. That is \
+             the same |z| that decides whether a complex iteration spirals in or out and the \
+             same λ that says whether a damped oscillator settles — not an analogy, literally \
+             the same number. Learn eigenvectors and 'what happens in the end' becomes a \
+             question you answer by looking at a handful of numbers instead of simulating."
+                .into(),
+            // Where it is actually used — concretely.
+            "And where it actually turns up. The directions a cloud of data spreads along are \
+             the eigenvectors of its covariance matrix — that is the whole of principal \
+             component analysis, the standard way to squeeze many measurements down to a few. \
+             Google's original PageRank is the dominant eigenvector of the web's link matrix. \
+             The notes a guitar string or a bridge can ring at are the eigenvectors of its \
+             stiffness — resonance is an eigenvalue, and the Tacoma Narrows bridge tore itself \
+             apart on one. And whether an equilibrium is stable comes down to the sign of the \
+             eigenvalues of the system near it."
+                .into(),
+            // The good case, kept because the rounds lean on it.
+            "One case is especially kind: a SYMMETRIC matrix — one equal to its own mirror \
+             across the diagonal — always has real eigenvalues and perpendicular eigenvectors \
+             (the spectral theorem). It is not a rare case either: a covariance matrix and an \
+             inertia tensor are both symmetric, so the two places eigenvectors matter most \
+             hand you clean perpendicular axes for free. The rounds below use exactly this \
+             shape."
                 .into(),
         ],
         rounds,
-        takeaway: "Av = λv. The direction survives, the length scales — and λⁿ decides \
-                   what is left in the end."
+        takeaway: "Av = λv: the direction survives, the length scales. λⁿ decides what is \
+                   left in the end — which is why eigenvectors are how you read the long-run \
+                   behaviour of anything that repeats, from PCA to PageRank to a ringing \
+                   bridge, and you find them by solving det(A − λI) = 0."
             .into(),
     }
 }
