@@ -635,7 +635,7 @@ function doors() {
     const l = DATA[track];
     return h(
       'button',
-      { class: 'door', onclick: () => go(track) },
+      { class: 'door', onclick: () => go(track, true) },
       h('span', { class: 'who' }, who),
       h('span', { class: 'ttl' }, l.title),
       h('span', { class: 'hk' }, l.hook),
@@ -673,16 +673,31 @@ function curio() {
 // clever: a round index, what was answered, and that is the whole of it.
 let run = null;
 
-function go(track) {
+// Say the current round's prompt, if the voice is on for this track and there
+// is a round to read. The single place that decides "read the question", so
+// entering a lesson, moving on a round and turning the voice on all speak the
+// same way and from the same gesture rules.
+function speakPrompt() {
+  if (!run) return;
+  const r = run.lesson.rounds[run.at];
+  if (r && readingAloud(run.track)) speech.say(r.prompt);
+}
+
+function go(track, spoken) {
   speech.hush();
   run = { track, at: 0, marks: [], lesson: DATA[track] };
   location.hash = `#${track}`;
   draw();
-  // **The first prompt is NOT spoken here.** Entering a lesson is usually a
-  // tap, but entering by URL -- `/learn#kid` from the front door, or a reload
-  // -- is not, and a page that started talking the moment it loaded would be
-  // the worst thing on it. It is read when the toggle is pressed or at the
-  // first `next()`, both of which are unambiguously somebody asking.
+  // **The voice leads, but only once a tap has unlocked it.** When entering was
+  // itself a tap -- a door, or "go again" -- that tap is the gesture iOS
+  // demands before its first `speak()`, so the opening question can be read
+  // straight away and every round after it follows from `next()`. A non-reader
+  // should never have to find and press the ear to hear the first question.
+  //
+  // Entering cold by URL (`/learn#kid`) or a reload is NOT a gesture, and a
+  // page that began talking on load would be the worst thing on it -- so that
+  // path passes nothing and stays silent until `next()` or a deliberate tap.
+  if (spoken) speakPrompt();
 }
 
 function jump(by) {
@@ -786,8 +801,7 @@ function next() {
   run.at += 1;
   draw();
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  const r = run.lesson.rounds[run.at];
-  if (r && readingAloud(run.track)) speech.say(r.prompt);
+  speakPrompt();
 }
 
 function finish() {
@@ -812,7 +826,7 @@ function finish() {
       // The same day is the same questions -- that is the replay guarantee, not
       // a shortcoming. Somebody who wants different numbers wants a different
       // day, and yesterday is one tap away.
-      h('button', { class: 'btn', onclick: () => go(run.track) }, 'go again'),
+      h('button', { class: 'btn', onclick: () => go(run.track, true) }, 'go again'),
       h('button', { class: 'btn primary', onclick: () => { speech.hush(); run = null; location.hash = ''; draw(); } }, 'back')
     )
   );

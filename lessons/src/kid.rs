@@ -1379,8 +1379,8 @@ fn how_many(s: &mut Seed) -> Lesson {
         title: "How many?".into(),
         hook: "Count them. Touch each one as you say it.".into(),
         idea: vec![
-            "Tap the ear to hear the question. Then count the dots out loud together, \
-             touching each one."
+            "The question reads itself aloud when you open the lesson. Count the dots out \
+             loud together, touching each one, and tap the speaker to hear it again."
                 .into(),
             "The last number you say is the answer. That sounds obvious and it is the \
              whole of counting \u{2014} a child who recites \"one two three four five\" \

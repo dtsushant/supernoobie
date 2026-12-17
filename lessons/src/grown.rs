@@ -25,6 +25,7 @@
 //!     big-O                  which term survives when n grows
 //!     pigeonhole             more things than places, so somewhere holds two
 //!     a matrix product       one motion after another, read right to left
+//!     the bell curve         a counting shape — most ways to land in the middle
 //! ```
 //!
 //! ## Why these and not others
@@ -47,7 +48,7 @@ use crate::day::{slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 13;
+pub const POOL: usize = 14;
 
 /// The grown-up lesson for a day.
 pub fn lesson(day: i64) -> Lesson {
@@ -66,7 +67,8 @@ pub fn lesson(day: i64) -> Lesson {
         9 => expected_value(&mut s),
         10 => big_o(&mut s),
         11 => pigeonhole(&mut s),
-        _ => matrix_composition(&mut s),
+        12 => matrix_composition(&mut s),
+        _ => bell_curve(&mut s),
     }
 }
 
@@ -2098,6 +2100,198 @@ fn matrix_composition(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A B means do B, then A. The product's columns are where the basis arrows \
                    end up — and because order changes that, A B and B A are usually different."
+            .into(),
+    }
+}
+
+/// The bell curve, met as a counting problem rather than a formula with a π in
+/// it. Flip n coins: every one of the 2^n head-and-tail sequences is equally
+/// likely, but the NUMBER of heads is not, because many sequences share a count
+/// and the middle counts have the most. Those pile sizes are the binomial row
+/// 1, 4, 6, 4, 1 — a tent that smooths into the normal distribution as n grows.
+///
+/// Whole numbers throughout: the bars are counts of arrangements, not
+/// probabilities, so nothing on the page is a decimal. The point to land is
+/// that heights, exam marks and measurement errors are bells for the SAME
+/// reason the piles are — there are vastly more ways for many small independent
+/// pushes to cancel near the middle than to line up at an extreme. That is the
+/// central limit theorem with the mystery taken out, and it is pure counting.
+fn bell_curve(s: &mut Seed) -> Lesson {
+    // Four coins or six. Both give a clear tent with small whole-number bars;
+    // six is a touch smoother, four a touch starker. Fixed per day, like every
+    // other choice here, so a named date replays exactly.
+    let n: usize = s.pick(&[4usize, 6]);
+    let total: i64 = 1i64 << n; // 2^n sequences, all equally likely
+    let mid = n / 2;
+
+    // Pascal's triangle, one row at a time. Row n is the count of sequences
+    // with 0, 1, ... n heads, and it is symmetric because heads and tails are
+    // interchangeable.
+    let row: Vec<i64> = {
+        let mut r = vec![1i64];
+        for _ in 0..n {
+            let mut next = vec![1i64];
+            for w in r.windows(2) {
+                next.push(w[0] + w[1]);
+            }
+            next.push(1);
+            r = next;
+        }
+        r
+    };
+    let peak = row[mid];
+    let row_str = row.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", ");
+
+    // The row as bars, with one count lit so the eye lands where the round is
+    // asking. A count of heads reads as a label; the bar's height is how many
+    // orders produce it, which is the whole figure.
+    let bell = |hi: usize| -> Visual {
+        Visual::Bars {
+            bars: row
+                .iter()
+                .enumerate()
+                .map(|(k, &c)| Bar {
+                    label: if k == 1 { "1 head".to_string() } else { format!("{k} heads") },
+                    value: c as f64,
+                    tone: if k == hi { Tone::Key } else { Tone::Subject },
+                })
+                .collect(),
+        }
+    };
+
+    let mut rounds = Vec::new();
+
+    // 1. The hump. Why is the middle the tallest bar?
+    rounds.push(Round::numeric(
+        s,
+        format!("Flip {n} coins. Of the {total} equally likely results, how many show exactly {mid} heads?"),
+        Some(bell(mid)),
+        peak,
+        &[total / (n as i64 + 1), row[mid - 1], mid as i64],
+        format!(
+            "{peak}. There are {peak} different orders that give exactly {mid} heads \u{2014} \
+             more than for any other count, which is why that bar is the tallest. The number \
+             of heads is not equally likely even though each individual sequence is: the \
+             middle simply has the most sequences landing in it."
+        ),
+    ));
+
+    // 2. The extreme. One way, and that is the point.
+    rounds.push(Round::numeric(
+        s,
+        format!("How many of those {total} results are all {n} heads?"),
+        Some(bell(n)),
+        1,
+        &[n as i64, 2, mid as i64 + 1],
+        format!(
+            "Exactly one: the single sequence with every coin a head. All-heads is rare not \
+             because anything forbids it but because there is precisely ONE order that \
+             produces it, against {peak} for the middle. Rarity at the edges is a fact about \
+             counting arrangements, nothing more."
+        ),
+    ));
+
+    // 3. Most likely, in words -- and the trap that "equally likely" hides.
+    rounds.push(Round::worded(
+        s,
+        "What is the most likely number of heads?",
+        Some(bell(mid)),
+        format!("{mid} heads"),
+        &[&format!("{n} heads"), "0 heads", "they are all equally likely"],
+        format!(
+            "{mid} heads \u{2014} the tallest bar, dead centre. 'All equally likely' is the \
+             trap: each SEQUENCE is equally likely, but the number of heads is not, because \
+             {mid} heads can be reached {peak} ways and {n} heads only one. Equal odds per \
+             sequence become very unequal odds per count."
+        ),
+    ));
+
+    // 4. Symmetry. One head is as likely as (n-1) heads.
+    rounds.push(Round::numeric(
+        s,
+        "Getting 1 head is exactly as likely as getting how many heads?",
+        Some(bell(1)),
+        n as i64 - 1,
+        &[1, n as i64, mid as i64],
+        format!(
+            "{} heads. The picture is a mirror: the bar for 1 head is the same height as the \
+             bar for {} heads, because picking which 1 of {n} coins is the head is the same \
+             count as picking which 1 is the tail. Heads and tails are interchangeable, so \
+             the shape is symmetric about its middle.",
+            n - 1,
+            n - 1
+        ),
+    ));
+
+    // 5. How many sequences in all -- the 2^n that the bars are sorted from.
+    rounds.push(Round::numeric(
+        s,
+        format!("How many equally likely sequences are there in all, from {n} coins?"),
+        Some(bell(mid)),
+        total,
+        &[total / 2, 2 * n as i64, n as i64 + 1],
+        format!(
+            "2 to the power {n} = {total}. Each extra coin doubles the count of sequences \u{2014} \
+             2, then 4, then 8 \u{2014} and every one of the {total} is equally likely. The bell \
+             is just those {total} sequences sorted into piles by their number of heads: the \
+             pile sizes {row_str} are the bar heights."
+        ),
+    ));
+
+    // 6. The payoff: why heights and errors are bells too.
+    rounds.push(Round::worded(
+        s,
+        "Add up many independent coin flips \u{2014} or dice, or small measurement errors \u{2014} \
+         and the totals pile into a bell. Why?",
+        Some(bell(mid)),
+        "because far more ways land near the middle than at the extremes",
+        &[
+            "because a law of nature prefers the middle, with no deeper reason",
+            "because each flip is secretly biased toward the average",
+            "because the flips quietly influence one another",
+        ],
+        format!(
+            "Because the middle can be reached in overwhelmingly more ways: {peak} against 1 \
+             here, and the gap explodes as you add more coins. Nothing coordinates the flips \
+             and nothing is biased \u{2014} it is pure counting. That is the central limit \
+             theorem in a sentence: a sum of many small independent things is a bell because \
+             the middle is where the combinations crowd."
+        ),
+    ));
+
+    Lesson {
+        slug: "bell-curve".into(),
+        title: "The bell curve is a counting shape".into(),
+        hook: "Why heights, exam marks and errors are all the same curve \u{2014} and it has \
+               nothing to do with π."
+            .into(),
+        idea: vec![
+            format!(
+                "Flip a coin {n} times and write the heads and tails in order. There are \
+                 {total} such sequences and every one is equally likely \u{2014} HHHH is exactly \
+                 as likely as HTHT. That part surprises nobody."
+            ),
+            format!(
+                "But the NUMBER of heads is a different story. There is one way to get zero \
+                 heads and one to get all {n}, while there are {peak} ways to get {mid}. Sort \
+                 the {total} sequences into piles by head count and the pile sizes are \
+                 {row_str} \u{2014} thin at the ends, fat in the middle."
+            ),
+            "Those pile sizes are the bars, and that tent is the bell curve in miniature. Add \
+             more coins and it grows smoother and rounder, and in the limit it is exactly the \
+             normal distribution \u{2014} the same curve that fits heights, exam marks and \
+             measurement errors."
+                .into(),
+            "And the punchline: those are bells for the SAME reason the piles are. Each is a \
+             sum of many small independent pushes, and there are vastly more ways for the \
+             pushes to cancel out near the middle than to all line up at an extreme. The bell \
+             is not a law handed down \u{2014} it is counting."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A bell is where the combinations crowd: sums of many small independent \
+                   things cluster in the middle because that is where the most arrangements \
+                   are."
             .into(),
     }
 }
