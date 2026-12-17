@@ -1824,6 +1824,16 @@ fn big_o(s: &mut Seed) -> Lesson {
              it buys: the answer no longer depends on the machine, the language or the \
              compiler, so it is still true in ten years."
                 .into(),
+            // Where it came from -- and the neighbour, the ladder of growth rates.
+            "It did not start in computing. Bachmann and Landau introduced the O notation in \
+             the 1890s to talk about how error terms in number theory grow, and Knuth borrowed \
+             it for algorithms in the 1970s because it answered the one question that outlives \
+             the hardware. What it gives you is a LADDER of growth rates to place an algorithm \
+             on \u{2014} constant, then log n, then n, then n log n, then n\u{00B2}, then \
+             2\u{207F} \u{2014} and the rungs are exactly the territory of the other lessons \
+             here: log n is the doublings lesson read backwards, and 2\u{207F} is the \
+             doublings lesson going forwards, the growth that outruns everything."
+                .into(),
             "What it throws away matters too. An O(n\u{00B2}) routine can beat an O(n log n) \
              one for every input you will ever have, if its constant is small enough. \
              Quicksort implementations switch to insertion sort for short runs for exactly \
