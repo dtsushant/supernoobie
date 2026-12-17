@@ -151,27 +151,43 @@ for (let i = 0; i < days; i++) {
   const d = new Date(from);
   d.setDate(d.getDate() + i);
   const day = d.toISOString().slice(0, 10);
-  const res = await fetch(`${base}/learn/day.json?day=${day}`);
-  if (!res.ok) {
-    console.error(`server said ${res.status} for ${day}`);
-    process.exit(2);
+  // Every level, not just the default.
+  //
+  // The kid track gained levels on 2026-12-17 and `day.json` serves level 1
+  // unless asked otherwise -- so a sweep of days alone stopped seeing two
+  // thirds of the lessons, and promptly reported that nothing draws a pie.
+  // Nothing had broken; the checker had just gone half blind, which is the
+  // most dangerous thing a checker can do quietly.
+  //
+  // The grown lesson does not vary with the level, so it is inspected once.
+  const seen = [];
+  for (const level of [1, 2, 3]) {
+    const res = await fetch(`${base}/learn/day.json?day=${day}&level=${level}`);
+    if (!res.ok) {
+      console.error(`server said ${res.status} for ${day} level ${level}`);
+      process.exit(2);
+    }
+    const data = await res.json();
+    seen.push(['kid', level, data.kid]);
+    if (level === 1) seen.push(['grown', level, data.grown]);
   }
-  const data = await res.json();
-  for (const track of ['kid', 'grown']) {
-    for (const [n, round] of data[track].rounds.entries()) {
+  for (const [track, level, lesson] of seen) {
+    {
+      for (const [n, round] of lesson.rounds.entries()) {
       rounds++;
       if (!round.visual) continue;
       const kind = round.visual.kind;
       seenKinds.set(kind, (seenKinds.get(kind) || 0) + 1);
       const fig = drawFigure(round.visual);
       if (!fig) {
-        console.error(`  NONE ${day} ${track}#${n}: ${kind} drew nothing`);
+        console.error(`  NONE ${day} ${track}/L${level}#${n}: ${kind} drew nothing`);
         problems++;
         continue;
       }
       drawn++;
-      inspect(fig, `${day} ${track}#${n} ${kind}`);
+      inspect(fig, `${day} ${track}/L${level}#${n} ${kind}`);
       countLeaves(fig, shapes);
+      }
     }
   }
 }

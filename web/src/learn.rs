@@ -42,6 +42,16 @@ pub struct Which {
     /// `2026-12-16`. Absent means "whatever the server thinks today is", which
     /// is only used by something calling this by hand -- the page always says.
     day: Option<String>,
+    /// How hard the kid lesson should be: 1 for a four- to six-year-old who
+    /// cannot read, 2 for a reader learning tables, 3 for the harder end of
+    /// primary. Absent means 1, which is a decision and not a placeholder --
+    /// the child this track exists for is four, and somebody who finds level 1
+    /// trivial steps up within a lesson while a four-year-old handed level 2
+    /// cannot step anywhere at all.
+    ///
+    /// Out of range is clamped rather than refused. This is the difficulty of
+    /// a children's maths question; a 400 would be a strange way to answer it.
+    level: Option<u8>,
 }
 
 /// Today, as the server sees it: whole days since 1970-01-01, UTC.
@@ -81,7 +91,7 @@ pub async fn day_json(Query(q): Query<Which>) -> impl IntoResponse {
                 },
             ),
         ],
-        lessons::daily(day).json(),
+        lessons::daily_at(day, q.level.unwrap_or(1).clamp(1, 3)).json(),
     )
 }
 

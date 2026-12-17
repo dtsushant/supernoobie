@@ -27,31 +27,65 @@
 use crate::day::{slot, Seed};
 use crate::{Bar, Lesson, Mark, Round, Tone, Visual};
 
-/// How many lessons the kid track knows. Keep this honest — it is what makes
-/// the cycle cover everything.
-pub const POOL: usize = 12;
+/// Every lesson the kid track knows, each with the level it is written for.
+///
+/// **Level 1 is for a four- to six-year-old who cannot read**, and that is not
+/// the same thing as smaller numbers: see the block comment above `how_many`
+/// for what actually changes. Level 2 is for somebody who can read a prompt and
+/// is learning tables and fractions. Level 3 is the harder end of primary --
+/// place value, rounding, negatives.
+///
+/// One list rather than a `match`, because the list is also the ANSWER to "what
+/// can this level offer?" -- and a level with nothing in it is a page with
+/// nothing on it, which is a thing a test should be able to notice.
+const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
+    (1, how_many),
+    (1, more_or_fewer),
+    (1, one_more_one_less),
+    (1, fill_the_frame),
+    (1, partners),
+    (2, bonds_to_ten),
+    (2, doubles),
+    (2, arrays),
+    (2, odd_and_even),
+    (2, halves),
+    (2, patterns),
+    (2, compare),
+    (2, sharing),
+    (2, money),
+    (3, tens_and_ones),
+    (3, nearest_ten),
+    (3, below_zero),
+];
 
-/// The kid lesson for a day.
-pub fn lesson(day: i64) -> Lesson {
+/// The levels the kid track knows about, lowest first.
+pub const LEVELS: &[u8] = &[1, 2, 3];
+
+/// How many lessons this level can offer. The no-repeat cycle is this long,
+/// not the length of the whole shelf.
+pub fn pool(level: u8) -> usize {
+    SHELF.iter().filter(|(l, _)| *l == level).count()
+}
+
+/// The kid lesson for a day, at a level.
+///
+/// An unknown level falls back to the whole shelf rather than to nothing. A
+/// page that shows no lesson is worse than one that shows a lesson pitched
+/// wrongly, and the only way to reach this is a hand-edited URL.
+pub fn lesson(day: i64, level: u8) -> Lesson {
+    let arms: Vec<usize> = SHELF
+        .iter()
+        .enumerate()
+        .filter(|(_, (l, _))| *l == level)
+        .map(|(i, _)| i)
+        .collect();
+    let arms = if arms.is_empty() { (0..SHELF.len()).collect() } else { arms };
     // A salt distinct from the grown-up pool's, so the two tracks turn over on
-    // different days. Changing both at midnight makes the site feel like it
-    // has one lesson rather than two.
-    let which = slot(day, POOL, 0x4B1D_0001);
+    // different days -- and distinct PER LEVEL, so stepping up does not land on
+    // the same position in a different pool.
+    let which = arms[slot(day, arms.len(), 0x4B1D_0001 ^ (level as u64) << 32)];
     let mut s = Seed::new((day as u64).wrapping_mul(0x9E37_79B9) ^ which as u64);
-    match which {
-        0 => bonds_to_ten(&mut s),
-        1 => doubles(&mut s),
-        2 => arrays(&mut s),
-        3 => odd_and_even(&mut s),
-        4 => halves(&mut s),
-        5 => patterns(&mut s),
-        6 => compare(&mut s),
-        7 => tens_and_ones(&mut s),
-        8 => sharing(&mut s),
-        9 => money(&mut s),
-        10 => nearest_ten(&mut s),
-        _ => below_zero(&mut s),
-    }
+    SHELF[which].1(&mut s)
 }
 
 // ---------------------------------------------------------------------------
@@ -1294,6 +1328,313 @@ fn below_zero(s: &mut Seed) -> Lesson {
     }
 }
 
+
+// ===========================================================================
+// LEVEL 1 — four to six years old, and cannot read a word of this.
+// ===========================================================================
+//
+// Everything above this line assumes a reader. These five do not, and the
+// difference is not a matter of easier numbers:
+//
+//   * The prompt is three or four words, so the voice can say the whole thing
+//     before a four-year-old's attention has moved on. "How many?" is the
+//     entire question; the figure is the rest of it.
+//   * The answer is always countable in the picture. Not derivable -- COUNTABLE,
+//     by putting a finger on each dot in turn, which is how a child of four
+//     does arithmetic and how they will keep doing it for a year.
+//   * Three choices, never four, and they are always numbers. A worded choice
+//     at this level is a reading test wearing a maths hat.
+//   * Five rounds, not six. Attention runs out first and a lesson that ends
+//     while somebody is still enjoying it is the one they come back to.
+//
+// The `why` on each round is written for the PARENT, not the child -- it is
+// what to say next, out loud, while pointing. That is the only part of these
+// lessons a four-year-old will not get from the page itself, and it is
+// probably the part that does the teaching.
+
+/// How many. The first question in mathematics, and the one everything else
+/// is built on.
+fn how_many(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    let ns = s.spread(1, 10, 5);
+    for &n in ns.iter() {
+        rounds.push(Round::numeric(
+            s,
+            "How many?",
+            // One row, so counting is a single sweep left to right. A grid
+            // would ask a four-year-old to keep track of where they were,
+            // which is a different and much harder skill.
+            Some(Visual::Dots { rows: 1, cols: n as u32, lit: n as u32, pair: false }),
+            n,
+            &[n + 1, (n - 1).max(1)],
+            format!(
+                "{n}. Touch each one as you say the number \u{2014} one, two, three \u{2014} and \
+                 stop on the last. Touching matters: saying the numbers in order is a \
+                 song until each one is attached to a thing, and then it is counting."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "how-many".into(),
+        title: "How many?".into(),
+        hook: "Count them. Touch each one as you say it.".into(),
+        idea: vec![
+            "Tap the ear to hear the question. Then count the dots out loud together, \
+             touching each one."
+                .into(),
+            "The last number you say is the answer. That sounds obvious and it is the \
+             whole of counting \u{2014} a child who recites \"one two three four five\" \
+             perfectly may still not know that five was the answer."
+                .into(),
+        ],
+        rounds,
+        takeaway: "The last number you say when you touch the last thing is how many there \
+                   are."
+            .into(),
+    }
+}
+
+/// More or fewer, decided by looking rather than by counting.
+fn more_or_fewer(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Twelve distinct numbers paired off, so no two rounds compare the same
+    // two amounts. See `Seed::spread`.
+    let picked = s.spread(2, 12, 10);
+    for i in 0..5 {
+        let a = picked[2 * i];
+        let b = picked[2 * i + 1];
+        let (big, small) = if a > b { (a, b) } else { (b, a) };
+        let mid = (big + small) / 2;
+        // Lengths, not heaps. A bar twice as long IS twice as much, and that is
+        // visible across a room; two heaps of dots have to be counted.
+        let bars = vec![
+            Bar { label: a.to_string(), value: a as f64, tone: Tone::Subject },
+            Bar { label: b.to_string(), value: b as f64, tone: Tone::Other },
+        ];
+        if i == 3 {
+            rounds.push(Round::numeric(
+                s,
+                "Which is fewer?",
+                Some(Visual::Bars { bars }),
+                small,
+                &[big, mid],
+                format!(
+                    "{small}. The shorter bar is the smaller number \u{2014} you can see it \
+                     without counting anything. Ask it the other way round too: which is \
+                     more? Fewer and more are one fact, and children often learn only one \
+                     of the two words."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                "Which is more?",
+                Some(Visual::Bars { bars }),
+                big,
+                &[small, mid],
+                format!(
+                    "{big}. The longer bar is the bigger number. Put a finger at the end of \
+                     each bar and see which one reaches further \u{2014} this is the first \
+                     time a number means a LENGTH rather than a pile, and that idea carries \
+                     all the way to the number line."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "more-or-fewer".into(),
+        title: "Which is more?".into(),
+        hook: "The longer one. You can see it without counting.".into(),
+        idea: vec![
+            "Two bars. The longer one is more. Point at the end of each and see which \
+             reaches further."
+                .into(),
+            "Drawing an amount as a length is worth more than it looks. A pile of seven \
+             and a pile of eight look the same until you count them; a bar of seven and a \
+             bar of eight do not. That is the beginning of the number line, and of every \
+             graph anybody ever reads."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Longer means more, shorter means fewer \u{2014} no counting needed.".into(),
+    }
+}
+
+/// One more, and one less. The successor, which is what a number IS.
+fn one_more_one_less(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    let ns = s.spread(2, 9, 5);
+    for (i, &n) in ns.iter().enumerate() {
+        if i == 3 || i == 4 {
+            // One less, shown as the dots that are LEFT. The answer is the
+            // number of filled circles, so it is still countable -- "take one
+            // away" asked over a picture of the original amount is not.
+            rounds.push(Round::numeric(
+                s,
+                format!("One less than {n}?"),
+                Some(Visual::Dots {
+                    rows: 1,
+                    cols: n as u32,
+                    lit: (n - 1) as u32,
+                    pair: false,
+                }),
+                n - 1,
+                &[n, (n - 2).max(1)],
+                format!(
+                    "{}. Count the full circles \u{2014} the empty one at the end is the one \
+                     that went. One less is just the number you said before it when you \
+                     were counting up, which is why counting backwards is worth practising \
+                     out loud.",
+                    n - 1
+                ),
+            ));
+        } else {
+            // One more, shown as an empty circle waiting at the end. The child
+            // counts the filled ones, then the empty one, and lands on n + 1.
+            rounds.push(Round::numeric(
+                s,
+                format!("One more than {n}?"),
+                Some(Visual::Dots {
+                    rows: 1,
+                    cols: (n + 1) as u32,
+                    lit: n as u32,
+                    pair: false,
+                }),
+                n + 1,
+                &[n, n + 2],
+                format!(
+                    "{}. There are {n} filled in and one empty one waiting at the end \u{2014} \
+                     so count all the circles and that is the answer. One more is the next \
+                     number you say when counting, and that is the whole of adding one.",
+                    n + 1
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "one-more-one-less".into(),
+        title: "One more".into(),
+        hook: "The next number you say. That is all adding one is.".into(),
+        idea: vec![
+            "Some circles are filled in and one at the end is empty. Count all of them \u{2014} \
+             that is one more."
+                .into(),
+            "One more is the next number when you count up. One less is the one before. A \
+             child who knows that already knows how to add one and take one away from any \
+             number at all, which is most of what they will do for a year."
+                .into(),
+        ],
+        rounds,
+        takeaway: "One more is the next number. One less is the one before.".into(),
+    }
+}
+
+/// How many are missing. Number bonds, before anybody calls them that.
+fn fill_the_frame(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Frames of five for most of it, then ten twice at the end -- a ten-frame
+    // is the single most useful picture in early arithmetic and this is where
+    // it gets introduced, on top of the five the child already trusts.
+    let fives = s.spread(1, 4, 3);
+    let tens = s.spread(3, 8, 2);
+    for i in 0..5 {
+        let (total, lit) = if i < 3 { (5, fives[i]) } else { (10, tens[i - 3]) };
+        let gap = total - lit;
+        let (rows, cols) = if total == 5 { (1, 5) } else { (2, 5) };
+        rounds.push(Round::numeric(
+            s,
+            "How many empty?",
+            Some(Visual::Dots { rows, cols, lit: lit as u32, pair: false }),
+            gap,
+            &[lit, gap + 1],
+            format!(
+                "{gap}. Count the empty ones. And then say the whole thing out loud: \
+                 {lit} and {gap} make {total}. That sentence, for every pair that makes \
+                 ten, is the thing that makes adding easy later on \u{2014} there are only \
+                 nine of them to learn and they do the work of hundreds of sums."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "fill-the-frame".into(),
+        title: "How many empty?".into(),
+        hook: "Some are filled, some are not. Count the gaps.".into(),
+        idea: vec![
+            "A frame with some circles filled in. Count the empty ones.".into(),
+            "Then say it as a sentence: three and two make five. The frame makes the \
+             sentence obvious, because the five is the frame itself and never changes \u{2014} \
+             only how it is split up does."
+                .into(),
+            "The ten-frame at the end is the same idea on a bigger frame, and it is the \
+             picture that number bonds to ten are built on. Worth getting friendly with \
+             early: it comes back for years."
+                .into(),
+        ],
+        rounds,
+        takeaway: "The filled ones and the empty ones always make the whole frame.".into(),
+    }
+}
+
+/// Does everybody have a partner. Odd and even, three years before the words.
+fn partners(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    let ns = s.spread(3, 12, 5);
+    for &n in ns.iter() {
+        let left_over = n % 2;
+        // Two rows, filled column by column, so each column is a PAIR and a
+        // leftover stands alone at the end with nobody above or below it.
+        rounds.push(Round::numeric(
+            s,
+            format!("{n} circles. How many alone?"),
+            Some(Visual::Dots {
+                rows: 2,
+                cols: ((n + 1) / 2) as u32,
+                lit: n as u32,
+                pair: true,
+            }),
+            left_over,
+            &[1 - left_over, 2],
+            if left_over == 0 {
+                format!(
+                    "None \u{2014} every single one has somebody above or below it. A number \
+                     that pairs up completely is called EVEN, and {n} is one. You do not \
+                     need the word yet; you need the picture, because the word without the \
+                     picture is a rule to memorise and the picture is a reason."
+                )
+            } else {
+                format!(
+                    "One. Look at the last column \u{2014} there is a circle with nobody \
+                     underneath it. A number with one left over is called ODD, and {n} is \
+                     one. Notice the answer is only ever none or one, never two: if two \
+                     were left over they would pair up with each other."
+                )
+            },
+        ));
+    }
+    Lesson {
+        slug: "partners".into(),
+        title: "Everybody with a partner".into(),
+        hook: "Pair them up. Is anybody left standing alone?".into(),
+        idea: vec![
+            "The circles pair up two by two, one above the other. Look at the end: is \
+             there one with nobody underneath?"
+                .into(),
+            "If everybody has a partner the number is EVEN. If one is left standing alone \
+             it is ODD. This is what those two words have always meant, and it is a picture \
+             rather than a rule about last digits."
+                .into(),
+            "The best bit: the answer is only ever none or one. Never two \u{2014} because two \
+             left over would simply pair up with each other. A four-year-old can see that, \
+             and it is a genuine piece of reasoning."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Pair them up. Nobody left over is even; one left over is odd. It is \
+                   never two."
+            .into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1304,7 +1645,50 @@ mod tests {
     fn two_years_of_kid_lessons_are_all_well_formed() {
         let start = day_index(2026, 12, 1);
         for d in start..start + 730 {
-            well_formed(&lesson(d), d);
+            for &lv in LEVELS {
+                well_formed(&lesson(d, lv), d);
+            }
+        }
+    }
+
+    /// A level with nothing in it is a page with nothing on it.
+    #[test]
+    fn every_level_can_offer_something() {
+        for &lv in LEVELS {
+            assert!(pool(lv) >= 3, "level {lv} has only {} lessons", pool(lv));
+        }
+    }
+
+    /// Level 1 is for somebody who cannot read. The prompt has to be short
+    /// enough for a voice to finish it, and the choices have to be numbers --
+    /// a worded choice at this level is a reading test wearing a maths hat.
+    #[test]
+    fn level_one_never_asks_anybody_to_read() {
+        let start = day_index(2026, 12, 1);
+        for d in start..start + 400 {
+            let l = lesson(d, 1);
+            for (i, r) in l.rounds.iter().enumerate() {
+                assert!(
+                    r.prompt.split_whitespace().count() <= 6,
+                    "{} round {i}: '{}' is too long to say to a four-year-old",
+                    l.slug,
+                    r.prompt
+                );
+                assert!(
+                    r.choices.len() <= 3,
+                    "{} round {i}: {} choices is too many at level 1",
+                    l.slug,
+                    r.choices.len()
+                );
+                for c in &r.choices {
+                    assert!(
+                        c.chars().all(|ch| ch.is_ascii_digit() || ch == '-'),
+                        "{} round {i}: choice '{c}' is a word, not a number",
+                        l.slug
+                    );
+                }
+                assert!(r.visual.is_some(), "{} round {i}: nothing to count", l.slug);
+            }
         }
     }
 
@@ -1317,11 +1701,14 @@ mod tests {
         // What is checked HERE is the weaker and more useful thing: over a few
         // cycles, every lesson in the pool is actually served by `lesson()`.
         let start = day_index(2026, 12, 1);
-        let mut slugs: Vec<String> =
-            (start..start + 4 * POOL as i64).map(|d| lesson(d).slug).collect();
-        slugs.sort();
-        slugs.dedup();
-        assert_eq!(slugs.len(), POOL, "a lesson is unreachable: {slugs:?}");
+        for &lv in LEVELS {
+            let n = pool(lv);
+            let mut slugs: Vec<String> =
+                (start..start + 4 * n as i64).map(|d| lesson(d, lv).slug).collect();
+            slugs.sort();
+            slugs.dedup();
+            assert_eq!(slugs.len(), n, "level {lv}: a lesson is unreachable: {slugs:?}");
+        }
     }
 
     /// A lit count larger than the grid is a figure the page cannot draw.
@@ -1329,7 +1716,7 @@ mod tests {
     fn figures_are_drawable() {
         let start = day_index(2026, 12, 1);
         for d in start..start + 400 {
-            for r in lesson(d).rounds {
+            for r in LEVELS.iter().flat_map(|&lv| lesson(d, lv).rounds) {
                 if let Some(Visual::Dots { rows, cols, lit, .. }) = r.visual {
                     assert!(rows * cols >= lit, "day {d}: {lit} lit in a {rows}x{cols} grid");
                     assert!(rows > 0 && cols > 0, "day {d}: empty grid");

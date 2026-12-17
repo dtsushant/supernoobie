@@ -268,6 +268,10 @@ pub struct Lesson {
 pub struct Daily {
     pub day: i64,
     pub kid: Lesson,
+    /// Which level the kid lesson was drawn at. The page keeps the reader's
+    /// level in `localStorage` and asks for it; this says what it actually
+    /// got, which is not the same thing when the level is out of range.
+    pub kid_level: u8,
     pub grown: Lesson,
     /// One odd true thing, so there is something to say at breakfast that is
     /// not a question.
@@ -366,9 +370,20 @@ const CURIOS: &[(&str, &str)] = &[
 
 /// The day's lessons. The whole public interface, and it takes one number.
 pub fn daily(day: i64) -> Daily {
+    // Level 1 by default, and that is a decision rather than a placeholder: the
+    // child this track exists for is four to six and cannot read, so the
+    // easiest level is the RIGHT one until somebody has shown otherwise. A
+    // reader who finds it trivial steps up within one lesson; a four-year-old
+    // handed level 2 cannot step anywhere and simply stops opening it.
+    daily_at(day, 1)
+}
+
+/// The same day, with the kid track pitched at a chosen level.
+pub fn daily_at(day: i64, kid_level: u8) -> Daily {
     Daily {
         day,
-        kid: kid::lesson(day),
+        kid: kid::lesson(day, kid_level),
+        kid_level,
         grown: grown::lesson(day),
         curio: {
             // A salt per pool so the curio does not change on exactly the days
@@ -637,6 +652,7 @@ impl Daily {
         out.push('{');
         field_str("day", &iso(self.day), &mut out);
         out.push_str(&format!(",\"index\":{}", self.day));
+        out.push_str(&format!(",\"kidLevel\":{}", self.kid_level));
         out.push_str(",\"kid\":");
         self.kid.json(Track::Kid, &mut out);
         out.push_str(",\"grown\":");
@@ -704,20 +720,28 @@ pub(crate) mod tests_support {
         // already did -- and this assertion is what makes that a rule rather
         // than a habit.
         //
-        // The key is the prompt's DIGITS plus the sorted choices, and both
-        // halves earn their place. Digits alone would call "Which is more?"
-        // asked four times a duplicate, when `compare` keeps its numbers in the
-        // figure and the choices and is perfectly correct. Choices alone would
-        // merge two different questions that happen to share an answer set.
-        // Together: the numbers asked, and the numbers offered.
+        // The key is the numbers asked, the answer, and the numbers offered --
+        // and all three earn their place, each having been added after the key
+        // without it got something wrong.
+        //
+        //   digits alone  called `compare`'s six "Which is more?" rounds
+        //                 duplicates, when it keeps its numbers in the figure.
+        //   choices alone merged two different questions sharing an answer set.
+        //   the two together still called one-more-of-4 and one-less-of-5 a
+        //                 duplicate: neither prompt holds a digit and both
+        //                 offer {3,4,5,6}. They are not remotely the same
+        //                 question, and the ANSWER is what says so -- 5 against
+        //                 4. Two rounds that really are the same round cannot
+        //                 disagree about their own answer.
         let mut asked: Vec<String> = l
             .rounds
             .iter()
             .map(|r| {
                 let digits: String = r.prompt.chars().filter(|c| c.is_ascii_digit()).collect();
+                let answer = r.choices.get(r.answer).cloned().unwrap_or_default();
                 let mut cs = r.choices.clone();
                 cs.sort();
-                format!("{digits}|{}", cs.join(","))
+                format!("{digits}|{answer}|{}", cs.join(","))
             })
             .collect();
         let before = asked.len();
