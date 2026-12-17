@@ -40,6 +40,7 @@ use crate::{Bar, Lesson, Mark, Round, Tone, Visual};
 /// nothing on it, which is a thing a test should be able to notice.
 const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, how_many),
+    (1, subitise),
     (1, more_or_fewer),
     (1, one_more_one_less),
     (1, fill_the_frame),
@@ -104,7 +105,7 @@ fn bonds_to_ten(s: &mut Seed) -> Lesson {
         rounds.push(Round::numeric(
             s,
             format!("{a} dots are coloured in. How many more to fill all ten?"),
-            Some(Visual::Dots { rows: 2, cols: 5, lit: a as u32, pair: false }),
+            Some(Visual::Dots { rows: 2, cols: 5, lit: a as u32, pair: false, struck: 0 }),
             b,
             &[b + 1, b + 2, b + 3],
             format!(
@@ -157,7 +158,7 @@ fn doubles(s: &mut Seed) -> Lesson {
                     rows: 2,
                     cols: (n + 1) as u32,
                     lit: (2 * n + 1) as u32,
-                    pair: true,
+                    pair: true, struck: 0,
                 }),
                 right,
                 &[2 * n, 2 * n + 2, 2 * n + 3],
@@ -174,7 +175,7 @@ fn doubles(s: &mut Seed) -> Lesson {
             rounds.push(Round::numeric(
                 s,
                 format!("What is double {n}?"),
-                Some(Visual::Dots { rows: 2, cols: n as u32, lit: (2 * n) as u32, pair: true }),
+                Some(Visual::Dots { rows: 2, cols: n as u32, lit: (2 * n) as u32, pair: true, struck: 0 }),
                 2 * n,
                 &[2 * n + 1, 2 * n + 2, 2 * n + 3],
                 format!(
@@ -228,7 +229,7 @@ fn arrays(s: &mut Seed) -> Lesson {
                     rows: c as u32,
                     cols: r as u32,
                     lit: right as u32,
-                    pair: false,
+                    pair: false, struck: 0,
                 }),
                 right,
                 &[right + r + 1, right + c + 2, right + 1],
@@ -246,7 +247,7 @@ fn arrays(s: &mut Seed) -> Lesson {
                     rows: r as u32,
                     cols: c as u32,
                     lit: right as u32,
-                    pair: false,
+                    pair: false, struck: 0,
                 }),
                 right,
                 &[right + c, right + r + 1, right + 1],
@@ -302,7 +303,7 @@ fn odd_and_even(s: &mut Seed) -> Lesson {
                     rows: 2,
                     cols: ((a + b + 1) / 2) as u32,
                     lit: (a + b) as u32,
-                    pair: true,
+                    pair: true, struck: 0,
                 }),
                 "even",
                 &["odd", "it depends"],
@@ -321,7 +322,7 @@ fn odd_and_even(s: &mut Seed) -> Lesson {
                     rows: 2,
                     cols: ((n + 1) / 2) as u32,
                     lit: n as u32,
-                    pair: true,
+                    pair: true, struck: 0,
                 }),
                 if even { "even" } else { "odd" },
                 if even { &["odd"] } else { &["even"] },
@@ -656,7 +657,7 @@ fn tens_and_ones(s: &mut Seed) -> Lesson {
                     rows: tens as u32,
                     cols: 10,
                     lit: (tens * 10) as u32,
-                    pair: false,
+                    pair: false, struck: 0,
                 }),
                 n,
                 &[n + 10, n + 1, n + 11],
@@ -709,7 +710,7 @@ fn tens_and_ones(s: &mut Seed) -> Lesson {
                     rows: tens as u32,
                     cols: 10,
                     lit: (tens * 10) as u32,
-                    pair: false,
+                    pair: false, struck: 0,
                 }),
                 tens,
                 &[tens + 1, tens + 2, tens * 10 + 1],
@@ -776,7 +777,7 @@ fn sharing(s: &mut Seed) -> Lesson {
                     rows: people as u32,
                     cols: each as u32,
                     lit: total as u32,
-                    pair: false,
+                    pair: false, struck: 0,
                 }),
                 total,
                 &[people + each, total - each, each],
@@ -806,7 +807,7 @@ fn sharing(s: &mut Seed) -> Lesson {
                     rows: other as u32,
                     cols: answer as u32,
                     lit: total as u32,
-                    pair: false,
+                    pair: false, struck: 0,
                 }),
                 answer,
                 &[each, total - other, answer + 1],
@@ -824,7 +825,7 @@ fn sharing(s: &mut Seed) -> Lesson {
                     rows: people as u32,
                     cols: each as u32,
                     lit: total as u32,
-                    pair: false,
+                    pair: false, struck: 0,
                 }),
                 each,
                 &[people, total - people, each + 1],
@@ -1364,7 +1365,7 @@ fn how_many(s: &mut Seed) -> Lesson {
             // One row, so counting is a single sweep left to right. A grid
             // would ask a four-year-old to keep track of where they were,
             // which is a different and much harder skill.
-            Some(Visual::Dots { rows: 1, cols: n as u32, lit: n as u32, pair: false }),
+            Some(Visual::Dots { rows: 1, cols: n as u32, lit: n as u32, pair: false, struck: 0 }),
             n,
             &[n + 1, (n - 1).max(1)],
             format!(
@@ -1391,6 +1392,75 @@ fn how_many(s: &mut Seed) -> Lesson {
         takeaway: "The last number you say when you touch the last thing is how many there \
                    are."
             .into(),
+    }
+}
+
+/// Subitising -- seeing how many without counting. The skill that turns
+/// counting into arithmetic, and the one level-1 topic constraint 1 singles out
+/// by name.
+///
+/// The figure is a ten-frame, which is the canonical tool for this: the top row
+/// is a full five the moment you have met it a dozen times, so seven is read as
+/// "five and two more" rather than counted from one. That counting-ON from a
+/// group you recognise is the whole skill, and it is the first step that is not
+/// just reciting the number song. The dots stay countable -- a child who does
+/// not yet trust the five can still touch each one -- so no round is ever
+/// unwinnable, which is the level-1 promise.
+fn subitise(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct amounts from one shuffle, so no two rounds show the same frame.
+    // The range reaches past five on purpose: below five the group is seen
+    // whole and there is nothing to count on, but six to ten is where "the five
+    // and some more" lives, and that is the thing being taught.
+    let ns = s.spread(3, 10, 5);
+    for &n in ns.iter() {
+        let over = n > 5;
+        rounds.push(Round::numeric(
+            s,
+            "How many?",
+            // A ten-frame: two rows of five, filled along the top row first so a
+            // full top row is always exactly five. That is what makes "six is a
+            // five and one more" visible instead of merely stated.
+            Some(Visual::Dots { rows: 2, cols: 5, lit: n as u32, pair: false, struck: 0 }),
+            n,
+            &[n + 1, (n - 1).max(1)],
+            if over {
+                format!(
+                    "{n}. Don't start from one \u{2014} the top row is a full five the moment \
+                     you know it on sight, so start at five and count on: the extra {} \
+                     underneath make {n}. Counting ON from a group you recognise is the \
+                     whole trick, and it is where counting quietly turns into adding.",
+                    n - 5
+                )
+            } else {
+                format!(
+                    "{n}. A group this small you can just SEE \u{2014} say the number the \
+                     moment you look, without touching each one. That instant knowing is \
+                     called subitising, and it is the ground every later sum is built on: \
+                     you cannot add two groups you still have to count."
+                )
+            },
+        ));
+    }
+    Lesson {
+        slug: "subitise".into(),
+        title: "See it, don't count it".into(),
+        hook: "How many \u{2014} in one look, before you have counted.".into(),
+        idea: vec![
+            "The dots sit in a ten-frame: two rows of five. The top row fills up first, \
+             so a full top row is always five. Once you know that five on sight, you never \
+             have to count it again."
+                .into(),
+            "Then six is just that five and one more, and seven is the five and two more. \
+             Seeing a number as a group you know plus a few is called subitising, and it \
+             is the step that turns counting into arithmetic \u{2014} because you cannot add \
+             two piles you still have to count one dot at a time."
+                .into(),
+        ],
+        takeaway: "Learn the full five on sight. Then every number up to ten is just the \
+                   five and a little bit more."
+            .into(),
+        rounds,
     }
 }
 
@@ -1466,9 +1536,19 @@ fn one_more_one_less(s: &mut Seed) -> Lesson {
     let ns = s.spread(2, 9, 5);
     for (i, &n) in ns.iter().enumerate() {
         if i == 3 || i == 4 {
-            // One less, shown as the dots that are LEFT. The answer is the
-            // number of filled circles, so it is still countable -- "take one
-            // away" asked over a picture of the original amount is not.
+            // One less: `n` circles, the last one CROSSED OUT. The cross is
+            // the whole fix. Before it, this round drew `n` circles with
+            // `n - 1` filled and the last one dashed -- which is pixel for
+            // pixel what the "one more" round below draws, because an unlit
+            // dot is dashed either way. "One more than 5" and "One less than
+            // 6" were the same picture asked for two different answers, and
+            // the only thing telling them apart was the English in the prompt.
+            // A four-year-old who cannot read it got the figure he was
+            // promised and no way to use it (2026-12-17, reported by his
+            // father, who had to sit and explain each round).
+            //
+            // Dashed now means one ARRIVING and crossed out means one GONE,
+            // so the two rounds look as different as they are.
             rounds.push(Round::numeric(
                 s,
                 format!("One less than {n}?"),
@@ -1477,14 +1557,14 @@ fn one_more_one_less(s: &mut Seed) -> Lesson {
                     cols: n as u32,
                     lit: (n - 1) as u32,
                     pair: false,
+                    struck: 1,
                 }),
                 n - 1,
                 &[n, (n - 2).max(1)],
                 format!(
-                    "{}. Count the full circles \u{2014} the empty one at the end is the one \
-                     that went. One less is just the number you said before it when you \
-                     were counting up, which is why counting backwards is worth practising \
-                     out loud.",
+                    "{}. The crossed-out one has gone, so count the ones still filled in. \
+                     One less is the number you say just before it when you count, which is \
+                     why counting backwards is worth practising out loud.",
                     n - 1
                 ),
             ));
@@ -1498,7 +1578,7 @@ fn one_more_one_less(s: &mut Seed) -> Lesson {
                     rows: 1,
                     cols: (n + 1) as u32,
                     lit: n as u32,
-                    pair: false,
+                    pair: false, struck: 0,
                 }),
                 n + 1,
                 &[n, n + 2],
@@ -1544,7 +1624,7 @@ fn fill_the_frame(s: &mut Seed) -> Lesson {
         rounds.push(Round::numeric(
             s,
             "How many empty?",
-            Some(Visual::Dots { rows, cols, lit: lit as u32, pair: false }),
+            Some(Visual::Dots { rows, cols, lit: lit as u32, pair: false, struck: 0 }),
             gap,
             &[lit, gap + 1],
             format!(
@@ -1590,7 +1670,7 @@ fn partners(s: &mut Seed) -> Lesson {
                 rows: 2,
                 cols: ((n + 1) / 2) as u32,
                 lit: n as u32,
-                pair: true,
+                pair: true, struck: 0,
             }),
             left_over,
             &[1 - left_over, 2],
@@ -1688,6 +1768,47 @@ mod tests {
                     );
                 }
                 assert!(r.visual.is_some(), "{} round {i}: nothing to count", l.slug);
+            }
+
+            // **At level 1 the figure IS the question, so one figure cannot
+            // have two answers.**
+            //
+            // This is the bug a four-year-old found on 2026-12-17, and it had
+            // shipped. `one_more_one_less` drew "one more than 5" as six
+            // circles with five filled, and "one less than 6" as six circles
+            // with five filled -- the same picture, because an unlit dot was
+            // dashed either way -- and then asked for 6 and for 5. The only
+            // thing telling the two rounds apart was the English in the prompt,
+            // which is precisely what level 1 promises never to require. He
+            // could not have answered either round, and his father sat and
+            // explained all six, which is the opposite of the point.
+            //
+            // Elsewhere this is a perfectly good figure: a reader who can read
+            // is being pointed at different parts of one picture. So the
+            // assertion belongs HERE, scoped to the level that forbids reading,
+            // and not in `well_formed` -- where it fired on `bell_curve` and
+            // `tens_and_ones` for doing something legitimate.
+            //
+            // The fix in the lesson was `struck` on `Visual::Dots`: a dashed
+            // circle at the end now means one ARRIVING, a crossed-out one means
+            // one GONE. A cross needs no language.
+            let mut seen: Vec<(String, String)> = Vec::new();
+            for (i, r) in l.rounds.iter().enumerate() {
+                let Some(v) = &r.visual else { continue };
+                let mut drawn = String::new();
+                v.json(&mut drawn);
+                let answer = r.choices.get(r.answer).cloned().unwrap_or_default();
+                if let Some((_, other)) = seen.iter().find(|(d, a)| *d == drawn && *a != answer) {
+                    panic!(
+                        "{} day {d} round {i}: this figure also appears on an earlier round \
+                         that answers {other}, but this one answers {answer}. At level 1 the \
+                         child cannot read the prompt, so two rounds sharing a figure cannot \
+                         have two answers -- the picture has to say which question it is.\n  \
+                         figure: {drawn}",
+                        l.slug
+                    );
+                }
+                seen.push((drawn, answer));
             }
         }
     }

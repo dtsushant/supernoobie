@@ -86,7 +86,13 @@ pub enum Visual {
     ///
     /// `lit` dots are coloured in and the rest are outlines, so "three of ten"
     /// and "a full three by four" are the same shape said two ways.
-    Dots { rows: u32, cols: u32, lit: u32, pair: bool },
+    /// `struck` is how many of the trailing UNLIT dots are drawn crossed out
+    /// rather than dashed. A dashed circle at the end of a row reads as one
+    /// ARRIVING; a crossed-out one reads as one GONE. Without the
+    /// distinction "one more than 5" and "one less than 6" are the same
+    /// picture -- six circles with five filled -- asked for two different
+    /// answers, which is what a four-year-old hit on 2026-12-17.
+    Dots { rows: u32, cols: u32, lit: u32, pair: bool, struck: u32 },
     /// Labelled bars. Comparing two amounts, a natural-frequency breakdown, a
     /// fraction as a length.
     Bars { bars: Vec<Bar> },
@@ -462,10 +468,10 @@ impl Visual {
     fn json(&self, out: &mut String) {
         out.push('{');
         match self {
-            Visual::Dots { rows, cols, lit, pair } => {
+            Visual::Dots { rows, cols, lit, pair, struck } => {
                 field_str("kind", "dots", out);
                 out.push_str(&format!(
-                    ",\"rows\":{rows},\"cols\":{cols},\"lit\":{lit},\"pair\":{pair}"
+                    ",\"rows\":{rows},\"cols\":{cols},\"lit\":{lit},\"pair\":{pair},\"struck\":{struck}"
                 ));
             }
             Visual::Bars { bars } => {
@@ -754,6 +760,21 @@ pub(crate) mod tests_support {
             l.slug,
             l.rounds.iter().map(|r| &r.prompt).collect::<Vec<_>>()
         );
+
+        // A note on what is deliberately NOT asserted here: that two rounds
+        // never draw the same figure. They legitimately may. `bell_curve` asks
+        // which coin count is likeliest (three heads) and then how many ways it
+        // can happen (twenty) over one chart, and both answers are honestly
+        // readable from it; `tens_and_ones` asks "how many dots" (seventy) and
+        // "how many tens" (seven) of one array. A reader who can read the
+        // prompt is being pointed at a different part of the same picture,
+        // which is good teaching rather than a bug.
+        //
+        // Where it IS a bug is level 1, because there nothing may depend on
+        // reading -- so the figure is the entire question and two rounds that
+        // share one cannot have two answers. That assertion lives in
+        // `kid::tests::level_one_never_asks_anybody_to_read`, where it is true,
+        // instead of here, where it is not.
     }
 }
 

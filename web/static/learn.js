@@ -794,8 +794,22 @@ function lessonView() {
           )
         )
       );
+      // **A verdict, not the paragraph.**
+      //
+      // This used to speak `r.why` in full after every single round. A `why`
+      // is at least sixty characters by rule and usually three sentences, so
+      // six rounds meant six paragraphs read aloud at rate 0.9 -- and on
+      // 2026-12-17 a four-year-old sat through it and his father reported the
+      // page talked far too much. He is also not an English speaker and learns
+      // by looking, which makes a spoken English paragraph worse than silence:
+      // it covers the figure he is actually reading.
+      //
+      // So the voice now says only whether he was right. The explanation stays
+      // on SCREEN, where it has always been aimed -- at level 1 the words are
+      // for the parent, and a parent can read faster than any synthesiser can
+      // talk.
       if (readingAloud(run.track)) {
-        speech.say((right ? 'Yes. ' : 'Not quite. ') + r.why);
+        speech.say(right ? 'Yes' : 'Not quite');
       }
       why.querySelector('.btn').focus();
     });
