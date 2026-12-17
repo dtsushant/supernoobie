@@ -45,6 +45,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, one_more_one_less),
     (1, fill_the_frame),
     (1, partners),
+    (1, take_away),
     (2, bonds_to_ten),
     (2, doubles),
     (2, arrays),
@@ -1720,6 +1721,77 @@ fn partners(s: &mut Seed) -> Lesson {
         takeaway: "Pair them up. Nobody left over is even; one left over is odd. It is \
                    never two."
             .into(),
+    }
+}
+
+/// Taking away, shown as crossing out. Subtraction before the minus sign, and
+/// the natural partner to `one_more_one_less` -- that lesson crosses out one,
+/// this one crosses out a handful.
+///
+/// The figure is the whole question: a row of circles, some filled and some
+/// crossed out. The crossed-out ones have gone, so the answer is the count of
+/// the filled ones -- which a four-year-old who cannot read the prompt can get
+/// by touching and counting, exactly the level-1 promise. The cross is the same
+/// mark `one_more_one_less` uses for "one gone", so a child who has met that
+/// lesson already knows what a crossed-out circle means, without a word of
+/// English.
+fn take_away(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct amounts LEFT, dealt from one shuffle, so no two rounds leave the
+    // same number behind -- which keeps every round a different question (the
+    // answer is the count left) and every figure a different picture (the number
+    // of filled circles is what changes). The amount TAKEN may repeat; it does
+    // not need to be distinct, because a different number left is already a
+    // different round. See `Seed::spread`.
+    let left = s.spread(2, 6, 5);
+    let gone = s.spread(1, 3, 5);
+    for i in 0..5 {
+        let remaining = left[i];
+        let taken = gone[i];
+        let total = remaining + taken;
+        rounds.push(Round::numeric(
+            s,
+            "How many are left?",
+            // `lit` filled circles come first, then `struck` crossed-out ones
+            // fill the rest of the row -- so the row reads left to right as
+            // "these are still here, these are gone". One row, so counting the
+            // filled ones is a single sweep.
+            Some(Visual::Dots {
+                rows: 1,
+                cols: total as u32,
+                lit: remaining as u32,
+                pair: false,
+                struck: taken as u32,
+            }),
+            remaining,
+            // `total` -- counted everybody, including the gone ones. `taken` --
+            // counted the crossed-out ones instead of the filled ones. Both are
+            // the mistakes a child actually makes, which is what a distractor is
+            // for.
+            &[total, taken],
+            format!(
+                "{remaining}. There were {total}, then {taken} got crossed out and went away \u{2014} \
+                 so count only the ones still filled in, and that is {remaining}. Taking away is \
+                 just crossing out and counting what is left; the crossed-out ones do not come \
+                 back into the count."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "take-away".into(),
+        title: "What is left".into(),
+        hook: "Some are crossed out and gone. Count what is left.".into(),
+        idea: vec![
+            "Some circles are filled in and some are crossed out. The crossed-out ones have \
+             been taken away \u{2014} they are gone \u{2014} so just count the ones still filled in."
+                .into(),
+            "That is the whole of taking away: start with a group, cross some out, and see what \
+             is left. A child who can count the filled circles is already subtracting, long \
+             before a minus sign means anything \u{2014} and the counting is what teaches it."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Cross some out, then count what is still filled in. That is taking away.".into(),
     }
 }
 
