@@ -371,26 +371,55 @@ fn the_derivative(s: &mut Seed) -> Lesson {
                a curve."
             .into(),
         idea: vec![
-            "Pick a point on a curve and lay a straight line against it so they touch and \
-             agree. The slope of that line is the derivative. That is the definition; \
-             everything else is a way of calculating it without drawing."
+            // What it is, in plain language.
+            "Pick a point on a curve and lay a straight line against it so they just touch and \
+             agree in direction. The slope of that line is the derivative at that point. That \
+             is the whole definition — a steepness — and everything else in a calculus course \
+             is a way of calculating it without having to draw the line."
                 .into(),
-            "Slope means rise over run: go one step right and see how far you go up. On a \
-             straight line that ratio is the same everywhere, which is why a line has one \
-             slope and a curve has a different one at every point."
+            "Slope means rise over run: take one step to the right and see how far you rise. \
+             On a straight line that ratio is the same everywhere, which is why a line has a \
+             single slope; a curve bends, so it has a different slope at every point, and the \
+             derivative is the function that reports it."
                 .into(),
-            "The rule that 'the derivative of xⁿ is n·xⁿ⁻¹' is not magic. It comes from \
-             asking what happens to (x+h)ⁿ − xⁿ, divided by h, as h shrinks: every term \
-             with an h left in it vanishes, and n·xⁿ⁻¹ is what survives."
+            // Where it came from.
+            "Where it came from: from two problems that turned out to be one. Newton around \
+             1666 was chasing instantaneous velocity — how fast is a thing moving at THIS \
+             instant, not over the last hour — and Leibniz around 1675 was chasing the \
+             tangent to a curve. They were the same question, both answered by letting a step \
+             h shrink towards zero, and the two men fought bitterly for the rest of their \
+             lives over who got there first. Leibniz lost the fight and won the notation: the \
+             dy/dx you still write is his."
                 .into(),
-            "Where the slope is zero the curve has stopped climbing or falling. Finding \
-             that point is what 'optimise' means — in a least-squares fit, in training a \
-             network, in a lens design."
+            "That shrinking step is also where the famous rule comes from, so it need not be \
+             taken on faith. 'The derivative of xⁿ is n·xⁿ⁻¹' falls straight out of asking \
+             what (x+h)ⁿ − xⁿ, divided by h, settles down to as h shrinks: every term that \
+             still has an h in it vanishes, and n·xⁿ⁻¹ is simply what is left standing."
+                .into(),
+            // Why it is worth learning, with the neighbours named.
+            "Why it is worth learning: it is the universal language of CHANGE. Anything that \
+             varies has a derivative, and the derivative is its rate — position gives \
+             velocity, velocity gives acceleration, total cost gives marginal cost, a \
+             population gives its growth rate. If a quantity moves, calculus is how you talk \
+             about how fast. It also has an exact opposite, the integral, which adds the rate \
+             back up into the total — that two-way street is the fundamental theorem of \
+             calculus, and it is the reason the subject hangs together."
+                .into(),
+            // Where it is actually used.
+            "And the single most useful thing it does: where the slope is zero, the curve has \
+             momentarily stopped climbing or falling — a peak or a valley. So 'find the best' \
+             becomes 'find where the derivative is zero', and that one move is how a \
+             least-squares line is fitted, how a lens is designed, and how a neural network is \
+             trained. The gradient-descent lesson is this idea in motion: it cannot solve for \
+             the bottom, so it reads the derivative under its feet and steps downhill until \
+             the slope goes flat."
                 .into(),
         ],
         rounds,
-        takeaway: "Lay a straight line on the curve and measure its steepness. That is all \
-                   a derivative is."
+        takeaway: "Lay a straight line on the curve and measure its steepness — that is a \
+                   derivative, the rate at which something changes. Anything that moves has \
+                   one, its opposite is the integral, and the spot where it hits zero is how \
+                   you find every maximum and minimum there is."
             .into(),
     }
 }
