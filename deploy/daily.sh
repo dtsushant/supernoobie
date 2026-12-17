@@ -42,6 +42,9 @@ cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 THINK=1
 SHIP=1
+# How long the thinking step may keep working. Two hours is the standing brief;
+# `THINK_MINUTES=20 bash deploy/daily.sh` is how you try a short one by hand.
+THINK_MINUTES="${THINK_MINUTES:-120}"
 for a in "$@"; do
   case "$a" in
     --no-think) THINK=0 ;;
@@ -85,32 +88,82 @@ if [ "$THINK" = 1 ]; then
   if ! command -v claude >/dev/null 2>&1; then
     say "no claude CLI on PATH -- skipping the thinking step"
   else
-    STUCK_NOTE=""
-    [ -f "$STUCK" ] && STUCK_NOTE="
+    # **Two hours of work, not one item of it.**
+    #
+    # The standing brief is two autonomous hours a day. A single session was
+    # finishing a plan item in about twenty minutes and stopping -- a sixth of
+    # the budget -- because the prompt used to say "one phase is about one
+    # session". So the step is a LOOP against a deadline now: finish an item,
+    # commit it, take the next one, until the time is gone.
+    #
+    # Each pass is a FRESH session that reads `git log` to see where the last
+    # one stopped. That is what makes restarting cheap rather than wasteful:
+    # the handover between passes is the repository itself, not a conversation,
+    # so a pass can end anywhere without losing its place. It is also why the
+    # prompt insists on a commit per item -- an uncommitted change is invisible
+    # to the next pass and simply gets done twice.
+    DEADLINE=$(( $(date +%s) + THINK_MINUTES * 60 ))
+    PASS=0
+    say "thinking for up to ${THINK_MINUTES} min (this is the slow part)"
+    while :; do
+      LEFT=$(( (DEADLINE - $(date +%s)) / 60 ))
+      # A quarter of an hour is not enough to finish an item AND watch its
+      # tests pass, and a half-finished item is worse than an unstarted one.
+      if [ "$LEFT" -lt 15 ]; then
+        say "thinking done: ${LEFT} min left, too little to finish another item"
+        break
+      fi
+      PASS=$(( PASS + 1 ))
+      say "thinking: pass $PASS, ~${LEFT} min of the budget left"
+      PASS_START=$(date +%s)
+      STUCK_NOTE=""
+      [ -f "$STUCK" ] && STUCK_NOTE="
 A previous run left deploy/STUCK, which means its tests failed and nothing was
 deployed. Read that file and fix what it names BEFORE adding anything new, then
 delete it."
-    say "thinking (this is the slow part)"
-    claude --permission-mode acceptEdits -p "Read .claude/skills/daily-maths/SKILL.md in full before anything else,
+      claude --permission-mode acceptEdits -p "Read .claude/skills/daily-maths/SKILL.md in full before anything else,
 including the four settled constraints under 'who this is actually for' -- the
 child is four to six and cannot read, which most of the current kid pool
 ignores.
 
 Then run \`git log --oneline -15\` to see where the last session stopped, and
-take the next unfinished item from the fifteen-day plan. One phase is about one
-session; do not start a second before the first is green and committed. Add at
-least one new lesson to the thinner pool as well, whatever else you do.
+take the next unfinished item from the fifteen-day plan.
+
+You have about ${LEFT} minutes, which is usually enough for more than one item.
+When an item is finished -- tests green and COMMITTED -- take the next one and
+keep going until the time is gone. Commit each item separately as you finish
+it, never as one commit at the end: this session can be cut off at any point,
+and only what is committed survives or is visible to the next one. Add at least
+one new lesson to the thinner pool as well, whatever else you do. As of
+2026-12-17 the thinner pool is level 1 of the kid track, which has five lessons
+against the grown-up pool's fourteen, so a four-year-old sees a repeat every
+fifth day.
 
 Make the change, see \`cargo test -p lessons\` pass, run
 \`node scripts/check-figures.mjs \$(date +%F) 90\` against a server you start and
 stop yourself if you touched anything to do with figures, and commit with a
-message saying what somebody can now learn that they could not yesterday.
+message saying what somebody can now learn that they could not yesterday. If a
+command you need is refused for want of permission, say so plainly in the
+commit message -- as the 2026-12-17 session did for the figure checker -- so
+the gap is visible rather than silently skipped.
 
 Do not push and do not deploy: the script that called you does both, in that
 order, and only if the tests pass. Never commit
 something you have not seen the tests pass on -- the owner is away for about a
 fortnight and a broken commit blocks every following day.$STUCK_NOTE" \
-      >>"$LOG" 2>&1 || say "the thinking step exited non-zero -- carrying on to the gate anyway"
+        >>"$LOG" 2>&1 || say "pass $PASS exited non-zero"
+      PASS_SECS=$(( $(date +%s) - PASS_START ))
+      # A pass back in under a minute did no work at all: no credentials, a
+      # rate limit, a crash on startup. Looping on that would spend the entire
+      # budget restarting a session that cannot start, and would fill the log
+      # with the attempt, so stop and let the gate run against what is already
+      # committed.
+      if [ "$PASS_SECS" -lt 60 ]; then
+        say "pass $PASS came back in ${PASS_SECS}s without working -- stopping the thinking step"
+        break
+      fi
+    done
+    say "thinking finished after ${PASS} pass(es)"
   fi
 fi
 

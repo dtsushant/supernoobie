@@ -122,10 +122,19 @@ deployed since. Read it, fix what it names, delete it. Before anything new.
 
 ## The fifteen-day plan
 
-Written 2026-12-17 for the stretch while the owner is away. Work down it. Each
-phase is roughly one session, and **every session should also add at least one
-lesson** to whichever pool is thinner, so breadth keeps growing underneath the
-structural work. Check `git log` to see where the last session stopped.
+Written 2026-12-17 for the stretch while the owner is away. Work down it, and
+**keep going**: a session runs to a two-hour budget, not to the end of one item.
+When an item is finished -- tests green and committed -- take the next one. One
+item in twenty minutes and then stopping wastes five sixths of the day, which is
+what happened on the first run; the owner asked for the full two hours on
+2026-12-17 and `deploy/daily.sh` now loops until they are spent.
+
+Commit **each item as you finish it**, never in one commit at the end. A pass
+can be cut off at any moment, and the handover to the next one is the commit
+log, not the working tree -- anything uncommitted is invisible and gets done
+twice. **Every session should also add at least one lesson** to whichever pool
+is thinner, so breadth keeps growing underneath the structural work. Check
+`git log` to see where the last session stopped.
 
 **One deliberate exception to the order: do item 6 and item 7 early** — straight
 after phase 1, before the levels. The owner's first judgement on returning will
@@ -206,7 +215,10 @@ everything*. It is not polish applied at the end.
 ### Always, alongside
 
 - **More lessons.** Each is roughly 80 lines and extends the no-repeat cycle by
-  a day. Raise `POOL`, add the arm to `lesson()`, and the test
+  a day. **Level 1 of the kid track is the thinnest pool and takes priority**:
+  as of 2026-12-17 it holds five lessons against the grown-up pool's fourteen,
+  so the four-year-old this track exists for meets a repeat every fifth day
+  while an adult goes a fortnight without one. Raise `POOL`, add the arm to `lesson()`, and the test
   `the_whole_pool_is_reachable` catches a mismatch.
   - *kid, not yet written:* telling the time · measuring and units · symmetry
     and folding · division with a remainder · multiplying by ten · reading a
