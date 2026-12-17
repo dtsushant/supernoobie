@@ -68,6 +68,11 @@ function load() {
       last: raw.last || '',
       xp: raw.xp | 0,
       done: raw.done && typeof raw.done === 'object' ? raw.done : {},
+      // Read-aloud, per track. `undefined` is meaningful here -- it is "never
+      // chosen", which is not the same as "chosen off" -- so these are copied
+      // across rather than coerced.
+      aloud_kid: raw.aloud_kid,
+      aloud_grown: raw.aloud_grown,
     };
   } catch (e) {
     // A corrupt or unavailable store (private browsing refuses it in some
@@ -109,6 +114,121 @@ function recordDone(day, track, score, total) {
   s.xp += score * 10 + (score === total ? 25 : 0);
   save(s);
   return { streak: s.streak, grew, xp: s.xp, both: (s.done[day] || []).length >= 2 };
+}
+
+// ---------------------------------------------------------------------------
+// reading it out
+//
+// The kid track is aimed at five to nine year olds and the prompts are
+// WRITTEN. A five-year-old who cannot yet read a sentence can still count dots
+// and tap an answer, so the reading was the only part of the page standing
+// between them and the mathematics — and it was standing there for no reason,
+// because every browser has had a speech synthesiser built in for a decade and
+// it costs nothing to run.
+//
+// Three things worth knowing, each of which cost a version of this to learn:
+//
+// - **Voices arrive late.** `getVoices()` is empty on first call in Chrome and
+//   fills in after a `voiceschanged` event, so a voice chosen at startup is
+//   usually no voice at all.
+// - **iOS wants a gesture.** Safari will not speak until `speak()` has been
+//   called once from inside a real tap. The toggle button IS that tap, which is
+//   why turning it on says something out loud rather than silently arming.
+// - **`cancel()` before `speak()`, always.** Otherwise a fast tapper queues up
+//   four prompts and hears them all, in order, long after moving on.
+// ---------------------------------------------------------------------------
+
+const speech = {
+  can: typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined',
+  voice: null,
+
+  // A clear English voice if there is one, otherwise whatever the browser has.
+  // Not fussy: a slightly wrong accent reading the question aloud beats a
+  // correct accent that does not exist on this device.
+  pick() {
+    if (!this.can) return;
+    const all = speechSynthesis.getVoices();
+    if (!all.length) return;
+    this.voice =
+      all.find((v) => /^en-GB/i.test(v.lang) && /female|google|samantha|serena/i.test(v.name)) ||
+      all.find((v) => /^en-GB/i.test(v.lang)) ||
+      all.find((v) => /^en/i.test(v.lang)) ||
+      all[0];
+  },
+
+  say(text) {
+    if (!this.can || !text) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(speakable(text));
+      if (this.voice) u.voice = this.voice;
+      // Slower than default. The point is to be followed, not to be brisk, and
+      // the default rate is tuned for an adult skimming a notification.
+      u.rate = 0.9;
+      u.pitch = 1.05;
+      speechSynthesis.speak(u);
+    } catch (e) {
+      /* A browser that refuses is a browser that reads nothing. Fine. */
+    }
+  },
+
+  hush() {
+    if (this.can) {
+      try {
+        speechSynthesis.cancel();
+      } catch (e) { /* nothing to stop */ }
+    }
+  },
+};
+
+if (speech.can) {
+  speech.pick();
+  speechSynthesis.addEventListener('voiceschanged', () => speech.pick());
+}
+
+// Mathematical notation read aloud.
+//
+// "3 × 4" spoken literally comes out as "three four" in most voices, and "1/8"
+// as "one eight" — which is not merely unhelpful to a child learning
+// fractions, it is the exact misunderstanding the lesson is trying to prevent.
+function speakable(t) {
+  return String(t)
+    .replace(/(\d+)\s*\/\s*(\d+)/g, '$1 over $2')
+    .replace(/×/g, ' times ')
+    .replace(/÷/g, ' divided by ')
+    .replace(/−|–/g, ' minus ')
+    .replace(/\+/g, ' plus ')
+    .replace(/≈/g, ' about ')
+    .replace(/≤/g, ' at most ')
+    .replace(/≥/g, ' at least ')
+    .replace(/²/g, ' squared ')
+    .replace(/³/g, ' cubed ')
+    // No `\b` in front of these: a word boundary needs a word character on one
+    // side, and a Greek letter is not one in JavaScript's default regex -- so
+    // `/\bλ/` matches nothing at all and the rule silently did nothing.
+    .replace(/λ/g, ' lambda ')
+    .replace(/θ/g, ' theta ')
+    .replace(/π/g, ' pi ')
+    .replace(/ρ/g, ' rho ')
+    .replace(/√/g, ' the square root of ')
+    .replace(/·/g, ' dot ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Read-aloud is remembered, and defaults ON for the kid track and OFF for the
+// grown-up one — an adult reading about eigenvectors does not want them
+// narrated, and a five-year-old needs it before anything else on the page.
+function readingAloud(track) {
+  const st = load();
+  const key = 'aloud_' + track;
+  return st[key] === undefined ? track === 'kid' : !!st[key];
+}
+
+function setReadingAloud(track, on) {
+  const st = load();
+  st['aloud_' + track] = !!on;
+  save(st);
 }
 
 // ---------------------------------------------------------------------------
@@ -473,8 +593,38 @@ function masthead() {
       h('span', { class: 'when' }, prettyDay(DAY)),
       st.streak > 0
         ? h('span', { class: 'streak', title: `best run: ${st.best} days` }, '🔥 ', h('b', {}, st.streak), st.streak === 1 ? ' day' : ' days')
-        : null
+        : null,
+      // Only while a lesson is open: on the doors there is nothing to read.
+      run && speech.can ? aloudToggle() : null
     )
+  );
+}
+
+// Turning it ON speaks straight away, and that is not a flourish: Safari will
+// not speak at all until `speak()` has been called once from inside a real tap,
+// so the confirmation IS the permission.
+function aloudToggle() {
+  const on = readingAloud(run.track);
+  return h(
+    'button',
+    {
+      class: 'streak aloud' + (on ? ' on' : ''),
+      type: 'button',
+      'aria-pressed': on ? 'true' : 'false',
+      title: on ? 'reading the questions out loud' : 'read the questions out loud',
+      onclick: () => {
+        const want = !readingAloud(run.track);
+        setReadingAloud(run.track, want);
+        if (want) {
+          const r = run.lesson.rounds[run.at];
+          speech.say(r ? r.prompt : 'Reading out loud is on.');
+        } else {
+          speech.hush();
+        }
+        draw();
+      },
+    },
+    on ? '🔊 reading aloud' : '🔇 read aloud'
   );
 }
 
@@ -524,9 +674,15 @@ function curio() {
 let run = null;
 
 function go(track) {
+  speech.hush();
   run = { track, at: 0, marks: [], lesson: DATA[track] };
   location.hash = `#${track}`;
   draw();
+  // **The first prompt is NOT spoken here.** Entering a lesson is usually a
+  // tap, but entering by URL -- `/learn#kid` from the front door, or a reload
+  // -- is not, and a page that started talking the moment it loaded would be
+  // the worst thing on it. It is read when the toggle is pressed or at the
+  // first `next()`, both of which are unambiguously somebody asking.
 }
 
 function jump(by) {
@@ -582,6 +738,9 @@ function lessonView() {
           )
         )
       );
+      if (readingAloud(run.track)) {
+        speech.say((right ? 'Yes. ' : 'Not quite. ') + r.why);
+      }
       why.querySelector('.btn').focus();
     });
     choices.append(b);
@@ -599,7 +758,24 @@ function lessonView() {
       h('summary', {}, run.at === 0 ? 'read this first' : 'the idea, again'),
       h('div', { class: 'idea' }, l.idea.map((p) => h('p', {}, p)))
     ),
-    h('p', { class: 'prompt' }, r.prompt),
+    h(
+      'div',
+      { class: 'askrow' },
+      h('p', { class: 'prompt' }, r.prompt),
+      speech.can
+        ? h(
+            'button',
+            {
+              class: 'say',
+              type: 'button',
+              title: 'read it out again',
+              'aria-label': 'read the question out loud',
+              onclick: () => speech.say(r.prompt),
+            },
+            '🔉'
+          )
+        : null
+    ),
     drawFigure(r.visual),
     choices,
     why
@@ -610,6 +786,8 @@ function next() {
   run.at += 1;
   draw();
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  const r = run.lesson.rounds[run.at];
+  if (r && readingAloud(run.track)) speech.say(r.prompt);
 }
 
 function finish() {
@@ -635,7 +813,7 @@ function finish() {
       // a shortcoming. Somebody who wants different numbers wants a different
       // day, and yesterday is one tap away.
       h('button', { class: 'btn', onclick: () => go(run.track) }, 'go again'),
-      h('button', { class: 'btn primary', onclick: () => { run = null; location.hash = ''; draw(); } }, 'back')
+      h('button', { class: 'btn primary', onclick: () => { speech.hush(); run = null; location.hash = ''; draw(); } }, 'back')
     )
   );
 }

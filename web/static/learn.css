@@ -347,3 +347,45 @@ svg text {
   fill: var(--soft);
 }
 svg text.big { font-size: 15px; fill: var(--ink); }
+
+/* ---- reading it out --------------------------------------------------
+
+   The kid track is for five to nine year olds and the prompts are written.
+   A child who cannot read a sentence can still count dots, so the reading
+   was the only thing standing between them and the mathematics.
+   --------------------------------------------------------------------- */
+
+.askrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.askrow .prompt { flex: 1 1 auto; }
+
+.say {
+  appearance: none;
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  background: var(--panel-2);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  border-radius: 10px;
+  /* A tap target a child can hit. 44px is the size Apple settled on after
+     measuring fingers, and a five-year-old's aim is worse than an adult's. */
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.say:hover { border-color: var(--subject); }
+.say:focus-visible { outline: 2px solid var(--subject); outline-offset: 2px; }
+
+button.streak {
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  color: var(--soft);
+}
+button.streak:hover { border-color: var(--subject); }
+button.streak.aloud.on { border-color: var(--key); color: var(--key); }
