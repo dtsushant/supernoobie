@@ -19,8 +19,9 @@
 #
 #   1. think   -- one Claude session on today's brief. It commits its own work.
 #   2. gate    -- `cargo test -p lessons`, then the figure checker.
-#   3. ship    -- only if the gate passed.
-#   4. confirm -- fetch the live page and look at it.
+#   3. push    -- so the work exists off this laptop. A warning if it fails.
+#   4. ship    -- only if the gate passed.
+#   5. confirm -- fetch the live page, and the neighbours behind the proxy.
 #
 # Step 3 never runs on an unproven tree. A broken lesson that reaches the
 # server is worse than no new lesson, because the page is read in the morning
@@ -105,8 +106,8 @@ Make the change, see \`cargo test -p lessons\` pass, run
 stop yourself if you touched anything to do with figures, and commit with a
 message saying what somebody can now learn that they could not yesterday.
 
-Do not push: there is no push credential on this machine. Do not deploy: the
-script that called you does that, and only if the tests pass. Never commit
+Do not push and do not deploy: the script that called you does both, in that
+order, and only if the tests pass. Never commit
 something you have not seen the tests pass on -- the owner is away for about a
 fortnight and a broken commit blocks every following day.$STUCK_NOTE" \
       >>"$LOG" 2>&1 || say "the thinking step exited non-zero -- carrying on to the gate anyway"
@@ -161,7 +162,38 @@ fi
 rm -f "$STUCK"
 
 # ---------------------------------------------------------------------------
-# 3. Ship, from a clean export of HEAD.
+# 3. Push, so the work exists somewhere other than this laptop.
+# ---------------------------------------------------------------------------
+# Deliberately AFTER the gate and BEFORE the deploy. After, because pushing a
+# commit whose tests fail puts the problem somewhere harder to fix. Before,
+# because a commit that passed its tests is worth keeping even if the server is
+# unreachable -- those are independent failures and should not take each other
+# down.
+#
+# `GIT_TERMINAL_PROMPT=0` on purpose: nobody is sitting here. If the stored
+# credential has expired the push must fail immediately and loudly rather than
+# block the run for three hours waiting at a prompt no one will ever see.
+#
+# A failure here is a WARNING and not a stop. GitHub is an off-machine copy,
+# not a link in the chain -- the server is built from a tarball and has never
+# pulled from a remote. A day whose work deployed but did not push is a day
+# with a backup gap, not a lost day.
+# And it is bounded, because on this machine it is SLOW. Git Credential
+# Manager takes minutes over a push with nothing to push -- measured at about
+# fourteen on 2026-12-17 -- and the cause is somewhere inside the Windows
+# credential store rather than anything here. Fine inside a three-hour window,
+# but a stall that grew would eat the whole run and take the deploy with it,
+# so it gets ten minutes and then it is a warning like any other failure.
+if git remote get-url origin >/dev/null 2>&1; then
+  if timeout 600 env GIT_TERMINAL_PROMPT=0 git push origin HEAD:main >>"$LOG" 2>&1; then
+    say "pushed to $(git remote get-url origin)"
+  else
+    say "WARNING: push failed or timed out -- committed locally but not backed up"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# 4. Ship, from a clean export of HEAD.
 # ---------------------------------------------------------------------------
 if [ "$SHIP" = 0 ]; then
   say "--dry: not deploying"
@@ -214,7 +246,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 4. Confirm, by asking the actual internet.
+# 5. Confirm, by asking the actual internet.
 # ---------------------------------------------------------------------------
 # A deploy script's exit code says the commands ran. It does not say the page
 # is there -- that has been believed twice in this repository and been wrong
