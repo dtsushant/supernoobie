@@ -58,6 +58,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, tens_and_ones),
     (3, nearest_ten),
     (3, below_zero),
+    (3, multiply_by_ten),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -1792,6 +1793,84 @@ fn take_away(s: &mut Seed) -> Lesson {
         ],
         rounds,
         takeaway: "Cross some out, then count what is still filled in. That is taking away.".into(),
+    }
+}
+
+/// Multiplying by ten, as a place-value shift rather than a rule. The sequel to
+/// `tens_and_ones`: there a digit's column gave it its worth; here multiplying
+/// by ten is exactly the act of moving every digit up one column.
+///
+/// The figure is `n` rows of ten, so `n \u{d7} 10` is `n` bundles of ten laid out
+/// \u{2014} the same bundle-of-ten picture `tens_and_ones` uses, which is the point:
+/// four becomes forty because four TENS is forty, not because a zero was tacked
+/// on by decree. The zero is the consequence, not the reason, and a child who
+/// has that straight will not later believe the same trick works for adding ten.
+fn multiply_by_ten(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Six distinct multipliers, dealt from one shuffle so no two rounds ask the
+    // same product. Distinct `n` also makes every figure distinct (a different
+    // number of rows) and every answer distinct (a different multiple of ten),
+    // which is what keeps the rounds from repeating. See `Seed::spread`.
+    let ns = s.spread(2, 9, 6);
+    for i in 0..6 {
+        let n = ns[i];
+        let ten_n = n * 10;
+        if i == 3 {
+            // The round that runs it backwards: given the forty, find the four.
+            // Same picture, read the other way, so the shift is seen to undo
+            // itself rather than being a second rule to learn.
+            rounds.push(Round::numeric(
+                s,
+                format!("{ten_n} is how many tens?"),
+                Some(Visual::Dots { rows: n as u32, cols: 10, lit: ten_n as u32, pair: false, struck: 0 }),
+                n,
+                &[ten_n, n + 1, n * 10 + 1],
+                format!(
+                    "{n}. Each row is one ten, and there are {n} of them \u{2014} so {ten_n} is \
+                     {n} tens. Dividing by ten is the same shift in reverse: every digit \
+                     moves DOWN a column, which is why it strips a zero back off."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("What is {n} \u{d7} 10?"),
+                // `n` rows of ten dots: n whole bundles of ten.
+                Some(Visual::Dots { rows: n as u32, cols: 10, lit: ten_n as u32, pair: false, struck: 0 }),
+                ten_n,
+                // `n` itself (the zero forgotten); one ten too many and one too
+                // few (counted the rows wrong). All the real mistakes.
+                &[n, ten_n + 10, ten_n - 10],
+                format!(
+                    "{ten_n}. Count the rows: {n} bundles of ten is {ten_n}. Multiplying by \
+                     ten moves every digit up one column \u{2014} the {n} slides from the ones \
+                     place into the tens place, and a 0 fills the ones place it left behind. \
+                     The zero is what is LEFT OVER, not a trick: {n} tens really is {ten_n}."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "multiply-by-ten".into(),
+        title: "Times ten".into(),
+        hook: "Four becomes forty. Not by adding a zero \u{2014} by sliding up a column.".into(),
+        idea: vec![
+            "Ten of anything is one of the next size up: ten ones is one ten, ten tens is \
+             one hundred. So multiplying by ten slides every digit up one column, and a \
+             zero drops into the empty ones place behind it. Four ones become four tens, \
+             which is forty."
+                .into(),
+            "The picture is four rows of ten dots \u{2014} four bundles of ten, which is the same \
+             way `tens_and_ones` drew a number. Count them and there really are forty; the \
+             zero in '40' is the ones place sitting empty, not a decoration. Knowing WHY \
+             means you will not fall for the same move on ten PLUS four, which is nothing \
+             like ten TIMES four."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Times ten slides every digit up a column. The new zero just marks the \
+                   ones place left empty."
+            .into(),
     }
 }
 
