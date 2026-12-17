@@ -24,6 +24,7 @@
 //!     expected value         an average of outcomes, not a forecast
 //!     big-O                  which term survives when n grows
 //!     pigeonhole             more things than places, so somewhere holds two
+//!     a matrix product       one motion after another, read right to left
 //! ```
 //!
 //! ## Why these and not others
@@ -46,7 +47,7 @@ use crate::day::{slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 12;
+pub const POOL: usize = 13;
 
 /// The grown-up lesson for a day.
 pub fn lesson(day: i64) -> Lesson {
@@ -64,7 +65,8 @@ pub fn lesson(day: i64) -> Lesson {
         8 => chain_rule(&mut s),
         9 => expected_value(&mut s),
         10 => big_o(&mut s),
-        _ => pigeonhole(&mut s),
+        11 => pigeonhole(&mut s),
+        _ => matrix_composition(&mut s),
     }
 }
 
@@ -702,15 +704,38 @@ fn natural_frequencies(s: &mut Seed) -> Lesson {
 /// The determinant as the factor an area is multiplied by.
 fn determinant(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
-    // Dealt from one shuffle, not drawn afresh each round: independent draws
-    // agree with themselves often enough to repeat a question. See
-    // `Seed::spread`.
-    let bs = s.spread(-2, 3, 5);
+    // The WHOLE matrix is dealt from one shuffle, not just `b`. Drawing `a`, `c`
+    // and `d` afresh each round let two rounds come out as [[3, 1], [-2, 2]] and
+    // [[3, -1], [2, 2]] -- different matrices, but the same determinant, the
+    // same choices and (signs stripped) the same digits, which `well_formed`
+    // rightly reads as the same question asked twice. See `Seed::spread` and
+    // rule 8.
+    //
+    // Deduping the pool by each matrix's UNSIGNED signature is what makes the
+    // guarantee hold: the digit-key the test builds ignores signs, so two
+    // matrices that differ only in where a minus sits are the same question to
+    // it, and only one of each such pair is allowed into the deal. `det == 0`
+    // is left to the degenerate round below, so the scale-area rounds never
+    // claim a shape was scaled to nothing.
+    let pool: Vec<(i64, i64, i64, i64)> = {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut v = Vec::new();
+        for a in 1i64..=4 {
+            for b in -2i64..=3 {
+                for c in -2i64..=3 {
+                    for d in 1i64..=4 {
+                        if a * d - b * c != 0 && seen.insert((a.abs(), b.abs(), c.abs(), d.abs())) {
+                            v.push((a, b, c, d));
+                        }
+                    }
+                }
+            }
+        }
+        v
+    };
+    let deal = s.order(pool.len());
     for i in 0..5 {
-        let a = s.between(1, 4);
-        let b = bs[i];
-        let c = s.between(-2, 3);
-        let d = s.between(1, 4);
+        let (a, b, c, d) = pool[deal[i]];
         let det = a * d - b * c;
         // The image of the unit square: the parallelogram on the two columns.
         let fill = vec![
@@ -1801,6 +1826,278 @@ fn pigeonhole(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "More things than places means somewhere holds two. Divide and round up \
                    for the general case \u{2014} and notice you proved it without looking."
+            .into(),
+    }
+}
+
+/// Matrix multiplication as composition: AB means "do B, then A", and the
+/// product matrix is where that combined motion sends the two basis arrows.
+///
+/// The row-times-column drill is handed over as a ritual with the meaning
+/// rubbed off, so people can multiply two matrices and cannot say what the
+/// answer is FOR. It is a composition of functions, read right to left exactly
+/// like f(g(x)), and every entry of the product is one coordinate of where a
+/// basis arrow has been sent. The matrices are quarter turns, flips and
+/// doubles -- 0, ±1 and ±2 entries -- so every landing point is a lattice
+/// point you can read straight off the squared paper.
+fn matrix_composition(s: &mut Seed) -> Lesson {
+    // Apply a matrix [a, b, c, d] (row-major) to a vector.
+    let apply = |m: [i64; 4], v: (i64, i64)| (m[0] * v.0 + m[1] * v.1, m[2] * v.0 + m[3] * v.1);
+
+    // A turn and a flip, chosen by the day. Both have 0/±1 entries, so every
+    // product and every image is a whole lattice point -- and a rotation and a
+    // reflection never commute, which is exactly what makes round 2 honest.
+    let turn_left = s.coin();
+    let rot: [i64; 4] = if turn_left { [0, -1, 1, 0] } else { [0, 1, -1, 0] };
+    let rot_name = if turn_left { "a quarter turn left" } else { "a quarter turn right" };
+    let flip_x = s.coin();
+    let flip: [i64; 4] = if flip_x { [-1, 0, 0, 1] } else { [1, 0, 0, -1] };
+    let flip_name = if flip_x { "a flip left-to-right" } else { "a flip top-to-bottom" };
+
+    // A vector off both axes, each coordinate at least two from zero. That
+    // keeps its digits clear of the "(1, 0)" round 3 asks about -- so the two
+    // can never read as the same question -- and keeps every landing inside a
+    // small picture. Both coordinates non-zero also guarantees AB v and BA v
+    // actually differ, which is the whole of round 2.
+    let v = (s.pick(&[-3i64, -2, 2, 3]), s.pick(&[-3i64, -2, 2, 3]));
+    let bv = apply(flip, v); // B first
+    let abv = apply(rot, bv); // then A
+    let span = ([v.0, v.1, bv.0, bv.1, abv.0, abv.1].iter().map(|c| c.abs()).max().unwrap() + 1)
+        .max(4) as f64;
+
+    // The composition, drawn as two hops: v, then where B puts it, then where
+    // A puts that. The same picture serves the concept round and the compute
+    // round, which is fair -- they are two questions about one motion.
+    let scene = Visual::Plane {
+        span,
+        arrows: vec![
+            Arrow {
+                from: (0.0, 0.0),
+                to: (v.0 as f64, v.1 as f64),
+                label: format!("v = {}", vec2(v.0 as f64, v.1 as f64)),
+                tone: Tone::Subject,
+            },
+            Arrow {
+                from: (0.0, 0.0),
+                to: (bv.0 as f64, bv.1 as f64),
+                label: "after B".into(),
+                tone: Tone::Other,
+            },
+            Arrow {
+                from: (0.0, 0.0),
+                to: (abv.0 as f64, abv.1 as f64),
+                label: "after A".into(),
+                tone: Tone::Key,
+            },
+        ],
+        dots: vec![],
+        fill: vec![],
+    };
+
+    let mut rounds = Vec::new();
+
+    // Which one acts first. The single most common thing people get backwards,
+    // so it comes before any arithmetic.
+    rounds.push(Round::worded(
+        s,
+        "To work out A B applied to a vector, which matrix acts on the vector first?"
+            .to_string(),
+        Some(scene.clone()),
+        "B — the one on the right, nearest the vector",
+        &[
+            "A — the one on the left",
+            "neither; A B and B A are the same",
+            "both at once, then you add the two results",
+        ],
+        "The right-hand one. (A B)v means A(B v): B acts first and hands its result to A, \
+         exactly the way f(g(x)) feeds g's output into f. Matrix products read right to \
+         left, and reading them left to right is the commonest slip there is — follow the \
+         picture, v goes to 'after B' and only then to 'after A'.",
+    ));
+
+    // Carry it through to a number. Two hops, visibly, not one leap.
+    let candidates = [
+        apply(flip, apply(rot, v)), // did A first by mistake
+        bv,                         // stopped after B
+        apply(rot, v),              // did A only, forgot B
+        (-abv.0, -abv.1),           // a sign slip
+        (abv.1, abv.0),             // coordinates swapped
+    ];
+    let right_s = vec2(abv.0 as f64, abv.1 as f64);
+    let mut wrong_s: Vec<String> = Vec::new();
+    for &(a, b) in &candidates {
+        let t = vec2(a as f64, b as f64);
+        if t != right_s && !wrong_s.contains(&t) {
+            wrong_s.push(t);
+        }
+        if wrong_s.len() == 3 {
+            break;
+        }
+    }
+    let wrong_ref: Vec<&str> = wrong_s.iter().map(|x| x.as_str()).collect();
+    rounds.push(Round::worded(
+        s,
+        format!(
+            "Take v = {}. Apply {flip_name} (call it B), then {rot_name} (call it A). \
+             Where does v land?",
+            vec2(v.0 as f64, v.1 as f64)
+        ),
+        Some(scene.clone()),
+        right_s.clone(),
+        &wrong_ref,
+        format!(
+            "{right_s}. Do it in two hops: B sends v to {}, then A sends that to {right_s}. \
+             That is (A B)v = A(B v), the matrix nearest the vector going first. Multiplying \
+             the two matrices into one just bottles those two hops into a single motion you \
+             can reuse without redoing them.",
+            vec2(bv.0 as f64, bv.1 as f64)
+        ),
+    ));
+
+    // Order matters. The same two moves, swapped, land somewhere else.
+    let ba = apply(flip, apply(rot, v)); // flip after rot = B A applied to v
+    rounds.push(Round::worded(
+        s,
+        format!(
+            "You just did {flip_name} then {rot_name} and landed on {}. Do them the other \
+             way round — {rot_name} first, then {flip_name}. Same place?",
+            vec2(abv.0 as f64, abv.1 as f64)
+        ),
+        None,
+        "no — you land somewhere else; the order matters",
+        &[
+            "yes — matrix multiplication always commutes",
+            "yes, because these two happen to commute",
+            "the length changes but not the direction",
+        ],
+        format!(
+            "No. The other order lands on {} instead of {}. A B and B A are different \
+             motions in general: a turn-then-flip is not a flip-then-turn, and you can feel \
+             it with your hand. That is why the side you multiply a matrix on is never a \
+             free choice, and why 'A B = B A' is a thing to prove, not to assume.",
+            vec2(ba.0 as f64, ba.1 as f64),
+            vec2(abv.0 as f64, abv.1 as f64)
+        ),
+    ));
+
+    // Where the numbers in a matrix come from: the images of the basis arrows.
+    let e_img = apply(rot, (1, 0));
+    let col_right = vec2(e_img.0 as f64, e_img.1 as f64);
+    let col_cands = [(-e_img.0, -e_img.1), (1, 0), (e_img.1, e_img.0), (0, 0)];
+    let mut col_wrong: Vec<String> = Vec::new();
+    for &(a, b) in &col_cands {
+        let t = vec2(a as f64, b as f64);
+        if t != col_right && !col_wrong.contains(&t) {
+            col_wrong.push(t);
+        }
+        if col_wrong.len() == 3 {
+            break;
+        }
+    }
+    let col_ref: Vec<&str> = col_wrong.iter().map(|x| x.as_str()).collect();
+    rounds.push(Round::worded(
+        s,
+        format!("Where does {rot_name} send the arrow (1, 0)?"),
+        Some(Visual::Plane {
+            span: 2.0,
+            arrows: vec![
+                Arrow {
+                    from: (0.0, 0.0),
+                    to: (1.0, 0.0),
+                    label: "(1, 0)".into(),
+                    tone: Tone::Subject,
+                },
+                Arrow {
+                    from: (0.0, 0.0),
+                    to: (e_img.0 as f64, e_img.1 as f64),
+                    label: col_right.clone(),
+                    tone: Tone::Key,
+                },
+            ],
+            dots: vec![],
+            fill: vec![],
+        }),
+        col_right.clone(),
+        &col_ref,
+        format!(
+            "{col_right}. The columns of a matrix are nothing but where it sends the basis \
+             arrows: {rot_name} takes (1, 0) to {col_right}, so that pair IS its first \
+             column, and where it takes (0, 1) is the second. Build a matrix by asking where \
+             the two unit arrows go — the row-times-column rule is just reading those answers \
+             back off."
+        ),
+    ));
+
+    // The one case that does commute, and why — a bridge to the complex lesson.
+    rounds.push(Round::worded(
+        s,
+        "Do a quarter turn, then another quarter turn the same way. What single motion is \
+         that?"
+            .to_string(),
+        None,
+        "a half turn",
+        &["a full turn, back to the start", "no turn at all", "still just a quarter turn"],
+        "A half turn. Composing rotations ADDS their angles, so 90° then 90° is 180° — the \
+         matrix [[−1, 0], [0, −1]], which is −1 times the identity. That is i² = −1 from the \
+         complex-number lesson wearing matrix clothes. Rotations are the exception that does \
+         commute, precisely because adding angles does not care about order; the moment a \
+         flip joins in, order starts to matter again.",
+    ));
+
+    // The mechanical rule, shown to be the same thing coordinate by coordinate.
+    let (a, b, c, d) = (s.between(1, 3), s.between(1, 3), s.between(1, 3), s.between(1, 3));
+    let tl = a * c + b * d;
+    rounds.push(Round::numeric(
+        s,
+        format!(
+            "The top-left entry of a product A B is the first ROW of A dotted with the first \
+             COLUMN of B. If A's first row is ({a}, {b}) and B's first column is ({c}, {d}), \
+             what is that entry?"
+        ),
+        None,
+        tl,
+        &[a * c, b * d, a * d + b * c],
+        format!(
+            "{tl}. ({a})({c}) + ({b})({d}) = {tl}. That multiply-and-add is the whole \
+             row-times-column rule, and it is not arbitrary: it is the first coordinate of \
+             where B's basis arrow ends up after A has acted. Each of the four entries of \
+             A B is one such dot product — four coordinates of two landing points, nothing \
+             more."
+        ),
+    ));
+
+    Lesson {
+        slug: "matrix-composition".into(),
+        title: "Multiplying matrices is doing one after another".into(),
+        hook: "Row times column is a ritual with the meaning rubbed off. Here it is: one \
+               motion, then another."
+            .into(),
+        idea: vec![
+            "A matrix is a way of moving the plane — the eigenvector and determinant lessons \
+             both leaned on that. Multiply two of them and you get the single move that does \
+             one and then the other. That is all matrix multiplication is: composition, the \
+             same word as f(g(x))."
+                .into(),
+            "And it reads the same backwards way. A B applied to a vector means A(B v): the \
+             matrix on the RIGHT, nearest the vector, acts first. Writing it the other way is \
+             the commonest slip there is, and it is not harmless, because order changes the \
+             answer."
+                .into(),
+            "A quarter turn then a flip does not land where a flip then a quarter turn does: \
+             A B ≠ B A. Turns among themselves are the one well-behaved exception, because \
+             composing rotations simply adds their angles and addition does not care which \
+             came first."
+                .into(),
+            "The row-times-column drill falls straight out of this. The columns of a matrix \
+             are where it sends the unit arrows (1, 0) and (0, 1); to compose, follow each \
+             arrow through B and then through A, and each coordinate of each landing is one \
+             row dotted with one column. The ritual is bookkeeping for 'where do the basis \
+             arrows go'."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A B means do B, then A. The product's columns are where the basis arrows \
+                   end up — and because order changes that, A B and B A are usually different."
             .into(),
     }
 }
