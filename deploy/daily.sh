@@ -90,12 +90,25 @@ A previous run left deploy/STUCK, which means its tests failed and nothing was
 deployed. Read that file and fix what it names BEFORE adding anything new, then
 delete it."
     say "thinking (this is the slow part)"
-    claude --permission-mode acceptEdits -p "Read .claude/skills/daily-maths/SKILL.md and do today's work on the
-maths page. Pick the top item from its 'what to work on, in order' list that is
-not yet done. Make the change, keep \`cargo test -p lessons\` green, and commit
-it with a message saying what somebody can now learn that they could not
-yesterday. Do not push -- there is no push credential on this machine. Do not
-deploy -- the script that called you does that, and only if the tests pass.$STUCK_NOTE" \
+    claude --permission-mode acceptEdits -p "Read .claude/skills/daily-maths/SKILL.md in full before anything else,
+including the four settled constraints under 'who this is actually for' -- the
+child is four to six and cannot read, which most of the current kid pool
+ignores.
+
+Then run \`git log --oneline -15\` to see where the last session stopped, and
+take the next unfinished item from the fifteen-day plan. One phase is about one
+session; do not start a second before the first is green and committed. Add at
+least one new lesson to the thinner pool as well, whatever else you do.
+
+Make the change, see \`cargo test -p lessons\` pass, run
+\`node scripts/check-figures.mjs \$(date +%F) 90\` against a server you start and
+stop yourself if you touched anything to do with figures, and commit with a
+message saying what somebody can now learn that they could not yesterday.
+
+Do not push: there is no push credential on this machine. Do not deploy: the
+script that called you does that, and only if the tests pass. Never commit
+something you have not seen the tests pass on -- the owner is away for about a
+fortnight and a broken commit blocks every following day.$STUCK_NOTE" \
       >>"$LOG" 2>&1 || say "the thinking step exited non-zero -- carrying on to the gate anyway"
   fi
 fi
