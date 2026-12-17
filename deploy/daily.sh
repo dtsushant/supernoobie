@@ -167,6 +167,30 @@ trap 'rm -rf "$STAGE"' EXIT
 say "exporting $HEAD_SHA for deployment"
 git archive HEAD | tar -x -C "$STAGE" || die "could not export HEAD"
 
+# **The proxy is not ours to deploy.**
+#
+# `deploy/own/docker-compose.yml` holds two services, `ludo` and `caddy`, so a
+# `--force-recreate` recreates the proxy as well -- and that proxy also fronts
+# Corporate Mapper, on `bidnwin.supernoobie.com` and `market.supernoobie.com`,
+# from a different container and a different repository.
+#
+# The live Caddyfile is AHEAD of this repository in both directions: it has a
+# `market.supernoobie.com` block that was never committed here, and it has had
+# `basic_auth` taken off bidnwin. Shipping the committed copy would delete one
+# subdomain and lock the other; shipping the working copy would still delete
+# the subdomain. The maths page has no opinion about either.
+#
+# So the proxy's configuration is read FROM THE SERVER and put back unchanged.
+# A deploy of the maths page can then never alter what the proxy serves, which
+# is the only guarantee worth having when two products share one port 443.
+say "preserving the live proxy configuration"
+LIVEC="$STAGE/deploy/own/Caddyfile"
+if ! ssh -i "${DEPLOY_KEY:-$HOME/.ssh/id_ed25519}" -o ConnectTimeout=20 "$DEPLOY_HOST" \
+      "cat ~/${DEPLOY_DIR:-ludo}/deploy/own/Caddyfile" > "$LIVEC" 2>>"$LOG" || [ ! -s "$LIVEC" ]; then
+  die "could not read the live Caddyfile -- refusing to ship one that might replace it"
+fi
+say "proxy config carried over unchanged ($(wc -l < "$LIVEC") lines)"
+
 say "shipping $HEAD_SHA to $DEPLOY_HOST"
 if (cd "$STAGE" && DEPLOY_HOST="$DEPLOY_HOST" DEPLOY_KEY="${DEPLOY_KEY:-$HOME/.ssh/id_ed25519}" \
       LUDO_NET="${LUDO_NET:-proxy_net}" COMPOSE="${COMPOSE:-deploy/own/docker-compose.yml}" \
@@ -191,4 +215,16 @@ if [ "$CODE" = "200" ]; then
 else
   die "deployed, but $SITE/learn answers $CODE"
 fi
+
+# And the neighbours. Recreating the proxy touches every site behind it, so a
+# deploy of the maths page is not finished until Corporate Mapper's two front
+# doors answer too. 401 counts as a pass: it means the proxy is up and asking
+# for a password, which is a working site and not a broken one.
+for NEIGHBOUR in bidnwin market; do
+  N="$(curl -s -o /dev/null -w '%{http_code}' -m 20 "https://$NEIGHBOUR.supernoobie.com/" || echo 000)"
+  case "$N" in
+    2*|3*|401) say "neighbour ok: $NEIGHBOUR.supernoobie.com -> $N" ;;
+    *) say "WARNING: $NEIGHBOUR.supernoobie.com answers $N after this deploy" ;;
+  esac
+done
 say "=== done ==="
