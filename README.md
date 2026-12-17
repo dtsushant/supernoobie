@@ -28,6 +28,11 @@ optional crates are behind feature flags.
 
 ## Maths every day — `lessons/`
 
+> **[HOW-THE-PAGE-WORKS.md](HOW-THE-PAGE-WORKS.md)** is the full account: a date
+> becoming two lessons, how the voice decides what to say, how six renderers
+> cover thirty-one lessons, and an honest list of what is shared and what only
+> looks like it.
+
 ```
 cargo test -p lessons            # the gate: two years of both tracks, checked
 cargo run -p web --release       # then open /learn

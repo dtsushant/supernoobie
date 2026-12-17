@@ -46,6 +46,71 @@ paint.** Colour, layout, rhythm, what the eye lands on first. A page somebody
 wants to stay on is a page that looks like somebody cared. Budget real sessions
 for it; see phase 3.
 
+## What the four-year-old actually did — 2026-12-17, first real use
+
+He played `one_more_one_less` with his father beside him. This is the only
+evidence in this file that came from the reader rather than from reasoning about
+him, so it outranks everything above it.
+
+1. **He could not answer, and it was not his fault.** "One more than 5" and "one
+   less than 6" drew the *identical* figure — six circles, five filled — because
+   an unlit dot was dashed either way. Only the English prompt distinguished
+   them. Fixed with `struck` on `Visual::Dots`: dashed now means one arriving, a
+   cross means one gone. **The general rule this proves: at level 1 the figure
+   IS the question.** If two rounds share a figure, they cannot have two
+   answers. `level_one_never_asks_anybody_to_read` now asserts it.
+2. **The page talked far too much.** It read the whole `why` aloud after every
+   round — three sentences, six times. Cut to "Yes" or "Not quite".
+3. **He is not an English speaker and learns by looking.** This is the big one
+   and it is not yet solved. A spoken English paragraph is worse than silence to
+   him: it talks over the figure he is reading. Everything essential must live
+   in the picture. Treat English text and English speech as *assistance for the
+   parent*, never as a channel to the child. A Nepali voice, or no voice plus a
+   better picture, is an open question worth a session.
+4. **He wanted to keep going and there was nothing there.** He finished and
+   asked to learn more. The page ends in a dead end — this is why "practise
+   more" and "explore by topic" moved up the plan, and the father asked for it
+   to be *more creative*, not just more of the same.
+5. **His father had to guide every round.** That is the measure to judge against
+   from now on: a round the parent has to explain is a round that failed.
+
+## What the adult reader actually said — 2026-12-17, same day
+
+The owner played `determinant` and reported, in his own words: *"I surmised it
+is like a cross product, but I had no idea where how and why of it and why it is
+necessary to learn at all and its application."*
+
+That is the grown-up track's version of the same failure, and it is worse,
+because the lesson was *correct*. He got the right answer and learned nothing
+durable. A round that is answerable and still leaves "why would anyone learn
+this" unanswered has taught a trick, not an idea.
+
+**What he asked for: the question should carry its teaching material — "exactly
+how it means and how to understand it, like a proper reading course."** Four
+things, every grown-up lesson, none optional:
+
+- **What it actually is.** The plain-language meaning, before any notation. The
+  determinant *is* the factor by which an area is scaled — say that first.
+- **Where it comes from.** Why anybody invented it, what problem it answered.
+  History is allowed to be one sentence, but it has to be there.
+- **Why it is worth learning.** The honest answer, not a motivational one. For
+  the determinant: it is zero exactly when the transformation destroys a
+  dimension, which is why it decides invertibility, and that is why it appears
+  in every linear-algebra result that has a "provided the matrix is invertible".
+- **Where it is actually used.** Concretely. Not "in engineering" — in *changing
+  variables in an integral*, in *checking whether three points are collinear*,
+  in *the Jacobian*, in *whether a system of equations has one solution or
+  infinitely many*.
+
+And where it connects: he reached for the cross product unprompted and was
+right to. A lesson that names the neighbour the reader already half-knows does
+more than a lesson that defines itself in isolation.
+
+He also said: *"I can get a lot of material out for 30 hrs"* — the expectation
+is substantial written teaching, not a longer `why`. `Lesson.idea` is two
+paragraphs today and that is the thing to grow. **Do `determinant` first and
+make it the template the rest copy.**
+
 ## Read this before touching anything
 
 | file | what lives there |
@@ -58,6 +123,7 @@ for it; see phase 3.
 | `web/static/learn.js` | the six figure renderers, the game loop, and the voice |
 | `web/static/learn.css` | four colour *meanings*, not colours |
 | `deploy/daily.sh` | what runs every morning. Read it before changing how shipping works |
+| `HOW-THE-PAGE-WORKS.md` | the whole pipeline: date to screen, the voice, the six renderers, what is shared |
 
 ## The rules a lesson has to obey
 
@@ -92,7 +158,18 @@ after something went wrong.
 9. **At level 1, nothing depends on reading.** No prompt whose meaning lives
    only in its words, no choice that is a word where it could be a picture or a
    number, nothing smaller than a 44px tap target, and never more than three
-   choices. A four-year-old is the test.
+   choices. A four-year-old is the test. **And no two rounds of a level-1 lesson
+   may share a figure while expecting different answers** — there the figure is
+   the whole question, so one picture cannot have two answers. That is the bug a
+   four-year-old found on 2026-12-17; see `struck` on `Visual::Dots`.
+10. **A grown-up lesson teaches where the idea came from, why it is worth
+    learning, and where it is used.** Not just what it is and how to compute it.
+    Asked for explicitly on 2026-12-17 after `determinant` left the owner able
+    to answer the question and unable to say why the thing exists. Four parts —
+    what it is in plain language, where it came from, why learn it, where it is
+    used — and name the neighbouring idea the reader probably half-knows
+    already. A correct lesson that leaves "why would anyone learn this"
+    unanswered has taught a trick, not an idea.
 
 ## The daily routine
 
@@ -136,13 +213,30 @@ twice. **Every session should also add at least one lesson** to whichever pool
 is thinner, so breadth keeps growing underneath the structural work. Check
 `git log` to see where the last session stopped.
 
-**One deliberate exception to the order: do item 6 and item 7 early** — straight
-after phase 1, before the levels. The owner's first judgement on returning will
-be made in three seconds, by eye, before he reads a single lesson, and a plan
-that leaves every visible change until day nine risks a fortnight of real work
-that looks from the outside like nothing happened. Content first is still right
-— a beautiful page a four-year-old cannot use is worth nothing — but "first"
-means first, not only.
+### The order to actually work in
+
+The phases below are grouped by *kind*, not by priority, and three
+reprioritisations on 2026-12-17 — two of them from real use — have left the
+numbering out of step with the order. **This list wins over the phase
+numbering.** Everything in it came from the reader rather than from reasoning
+about the reader, which is why it outranks the plan it reorders.
+
+| # | do this | why it is here |
+|---|---|---|
+| 1 | **11 — practise more** | the child finished and asked for more; there was nothing. A dead end at the moment a child wants to continue is the worst thing on the page |
+| 2 | **10 — `determinant` rewritten as a proper reading section**, then rule 10 applied to the rest of the grown-up pool | the owner answered it correctly and still could not say why the idea exists. Make this lesson the template the others copy |
+| 3 | **12 — explore by topic**, as a *picture* menu for the kid track | the other half of "he wanted to learn more", and "more creative" was asked for by name |
+| 4 | **6 and 7 — the first three seconds, and colour** | the first judgement on returning is made by eye in three seconds, before a single lesson is read. A fortnight of real work must not look like nothing happened |
+| 5 | **16 — friendliness, walked end to end as a four-year-old** | a round the parent has to explain is a round that failed |
+| 6 | **4 and 5 — the levels** | still right, no longer urgent: two doors already cover the two readers who exist |
+| 7 | **everything else, in phase order** | 8, 9, 13, 14, 15, 17, 18 |
+
+Level-1 kid lessons (item 1 of phase 1) are **done** — six of them as of
+2026-12-17, `subitise` being the newest. Item 2, the voice, is done and has
+since been *cut back*: see what the four-year-old actually did.
+
+**And every session still adds at least one lesson**, whatever else it does.
+Level 1 of the kid track is the thinnest pool and takes priority there.
 
 ### Phase 1 — make it usable by a four-year-old (first, and most important)
 
@@ -189,15 +283,32 @@ everything*. It is not polish applied at the end.
    chosen for them. Figures need room. The layout that matters is a phone held
    by a child, not a desktop.
 
-### Phase 4 — the rabbit hole
+### Phase 4 — the rabbit hole · **PULLED FORWARD, do straight after phase 1**
 
+Reordered 2026-12-17: the four-year-old finished his lesson and **asked to learn
+more**, and there was nothing there. A dead end at the exact moment a child
+wants to continue is the worst thing on the page — worse than a grey palette,
+worse than a thin pool. His father asked for it to be *more creative*, not
+merely more rounds.
+
+11. **Practise more.** Finishing early leaves nothing. Reseed from the day *plus
+    an attempt number*, which keeps attempt 0 replayable for ever. Do this one
+    first of the three.
+12. **Explore by topic.** Let somebody who liked one idea follow it, instead of
+    waiting for the date to come round again. For the kid track this wants to be
+    a *picture* menu, not a list of words.
 10. **The archive.** `?day=` already replays any date exactly — surface it. The
     owner comes back to fifteen days he did not see and there is currently no
-    way to reach them. The most obviously missing thing on the site.
-11. **Practise more.** Finishing early leaves nothing. Reseed from the day *plus
-    an attempt number*, which keeps attempt 0 replayable for ever.
-12. **Explore by topic.** Let somebody who liked one idea follow it, instead of
-    waiting for the date to come round again.
+    way to reach them.
+
+"More creative" is the open part and deserves real thought rather than a
+`?attempt=` parameter. Some directions, none settled: a next thing to learn
+offered *as a picture* at the end instead of a dead stop; a short chain of
+related lessons so finishing one opens another; something collected or built up
+across a session that is visible and pleasing; a two-player round a parent and
+child can do together. Judge each by the same rule as always — would somebody
+understand something afterwards that they did not before — and not by whether it
+feels like a game.
 
 ### Phase 5 — the course you can opt into
 
@@ -211,6 +322,41 @@ everything*. It is not polish applied at the end.
 15. **Typed answers.** Everything is multiple choice, so it can be passed by
     elimination. A number pad closes that for the kid track, and for the
     grown-up track it is the difference between recognising and knowing.
+
+### Phase 6 — friendliness, and then other people
+
+Added 2026-12-17 on the owner's instruction for the thirty-hour stretch: *"work
+on recursively improve, the ui, the user friendliness, maybe smartly approach
+the way to attract other users to it whatever can be done"*. This replaces the
+old "outside traffic is a someday" rule, which is now struck through below.
+
+16. **User-friendliness, measured against one person.** Not an abstraction: the
+    test is a four-year-old holding a phone with a parent beside him. Can he
+    start without being told what to tap? Does any round need explaining? Can he
+    get back, or try again, without reading? Walk the whole path — front door,
+    door choice, six rounds, the end — and remove every step where the answer is
+    no. **A round the parent has to explain is a round that failed.**
+17. **Then the adult path.** Different reader, different friendliness: an adult
+    arriving cold should know within three seconds what this is, what it costs
+    (nothing) and what they get. The hook and the first figure do that work.
+18. **Attracting other people, cheaply and honestly.** Only after the above, and
+    only within the standing constraints: **nothing that costs money, nothing
+    that tracks anybody, no accounts.** That rules out most of what "growth"
+    normally means and leaves the honest parts:
+    - A lesson is already a *permanent URL* (`?day=`). A page worth sending to
+      one friend is the whole strategy; make a lesson shareable as itself.
+    - Server-rendered title and description per lesson, so a pasted link shows
+      what the lesson teaches rather than a bare domain. This is real work and
+      costs nothing to run.
+    - The page currently needs JavaScript to show anything. Something
+      meaningful in the HTML would be both more robust and more findable.
+    - Being genuinely good at one searchable thing beats being vaguely present
+      at many. "Why is the bell curve bell-shaped" is a better claim than
+      "maths practice".
+
+    What is still forbidden: analytics, trackers, a mailing list, an account, a
+    paid anything. If a growth idea needs one of those, it is the wrong idea for
+    this site.
 
 ### Always, alongside
 
@@ -247,5 +393,9 @@ everything*. It is not polish applied at the end.
   `bidnwin.supernoobie.com` and `market.supernoobie.com`. `daily.sh` reads the
   live Caddyfile and puts it back unchanged, because the live one is ahead of
   this repository. Do not "fix" that by committing the repo's copy.
-- Outside traffic is a *someday*, said so explicitly. Do not spend a session on
-  SEO, analytics or sharing until the pools are deep and the page is good.
+- ~~Outside traffic is a *someday*.~~ **Changed 2026-12-17.** The owner asked
+  for the thirty-hour stretch to go on "the UI, the user friendliness, maybe
+  smartly approach the way to attract other users to it". So traffic is in
+  scope now — see phase 6. It is still last of the six, because a page nobody
+  should visit yet is a page not worth advertising, and nothing here may cost
+  money or track anybody.
