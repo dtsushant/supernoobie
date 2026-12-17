@@ -1150,6 +1150,14 @@ fn doublings(s: &mut Seed) -> Lesson {
              multiplication into addition — the trick behind slide rules, decibels, pH, \
              and every graph where exponential growth comes out as a straight line."
                 .into(),
+            "That reversal is the whole reason the thing was invented. In 1614 John Napier \
+             published logarithms for no other purpose than to turn the endless \
+             multiplication that was drowning astronomers and navigators into addition they \
+             could do by hand — three centuries before a computer, this was the computer. \
+             And the neighbour a logarithm undoes is the one you already know: raising to a \
+             power. 2⁴ = 16 doubles four times; log₂(16) = 4 asks how many doublings — so a \
+             log is exponentiation read backwards, which is why the two never travel apart."
+                .into(),
         ],
         rounds,
         takeaway: "70 over the rate gives the doubling time. Then count doublings — ten of \
