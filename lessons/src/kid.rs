@@ -66,6 +66,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, nearest_ten),
     (3, below_zero),
     (3, multiply_by_ten),
+    (3, reading_a_chart),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -2449,6 +2450,145 @@ fn multiply_by_ten(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Times ten slides every digit up a column. The new zero just marks the \
                    ones place left empty."
+            .into(),
+    }
+}
+
+/// Reading a chart -- the first data handling, and the one lesson here that runs
+/// the whole idea backwards. Every other figure draws a number as a picture;
+/// this one reads a picture back as numbers. A bar chart turns "how many" into
+/// "how tall", and a child who can pull the counts, the biggest, the gap and the
+/// total off one is doing exactly what every newspaper graph and every science
+/// result will ask of them for the rest of their life.
+///
+/// One chart, several questions -- which is how a chart is actually read, and
+/// allowed here because level 3 can read the prompt that says which question
+/// this round is asking. (At level 1 that would be forbidden: the figure alone
+/// would have to say which question it is.) The four counts are dealt from one
+/// shuffle so every bar is a different height -- then "which is most" always has
+/// a single answer, and the gap and the total are never ambiguous.
+fn reading_a_chart(s: &mut Seed) -> Lesson {
+    let kinds = ["cats", "dogs", "fish", "birds"];
+    let counts = s.spread(2, 9, 4);
+    // The chart, with one bar optionally picked out in the answer colour so a
+    // read-off question can point at the bar it means. `hi` out of range (the
+    // usual case) highlights nothing, which is right for "which is most".
+    let chart = |hi: usize| Visual::Bars {
+        bars: kinds
+            .iter()
+            .zip(counts.iter())
+            .enumerate()
+            .map(|(i, (k, &c))| Bar {
+                label: (*k).into(),
+                value: c as f64,
+                tone: if i == hi { Tone::Key } else { Tone::Subject },
+            })
+            .collect(),
+    };
+    // Rank the bars by height, so "most" and "fewest" come from the numbers, not
+    // from where a bar happens to sit.
+    let mut rank: Vec<usize> = (0..4).collect();
+    rank.sort_by_key(|&i| counts[i]);
+    let (fewest, most) = (rank[0], rank[3]);
+    let total: i64 = counts.iter().sum();
+    let gap = counts[most] - counts[fewest];
+
+    let rounds = vec![
+        // Which is tallest -- read straight off the heights, no counting.
+        Round::worded(
+            s,
+            "Which pet has the most?".to_string(),
+            Some(chart(usize::MAX)),
+            kinds[most],
+            &[kinds[rank[0]], kinds[rank[1]]],
+            format!(
+                "The {} -- its bar is the tallest, so you can see it is the most without \
+                 counting a thing. That is the whole point of a chart: it turns 'which is \
+                 biggest' from a sum into a glance.",
+                kinds[most]
+            ),
+        ),
+        // And which is shortest -- the same reading, the other way.
+        Round::worded(
+            s,
+            "Which pet has the fewest?".to_string(),
+            Some(chart(usize::MAX)),
+            kinds[fewest],
+            &[kinds[rank[3]], kinds[rank[2]]],
+            format!(
+                "The {} -- the shortest bar is the smallest number, every time. Tallest is \
+                 most and shortest is fewest: once you trust that, a chart answers 'biggest' \
+                 and 'smallest' with no arithmetic at all.",
+                kinds[fewest]
+            ),
+        ),
+        // Read one exact value off the chart -- the bar is picked out to say
+        // which one to read.
+        Round::numeric(
+            s,
+            format!("How many {} are there?", kinds[0]),
+            Some(chart(0)),
+            counts[0],
+            &[counts[1], counts[2]],
+            format!(
+                "{}. Follow the highlighted bar up to its top and read the number across -- \
+                 a chart does not just show which is bigger, it holds the exact count of \
+                 every single thing in it. The other bars are the easy misread: read the \
+                 one you were asked about.",
+                counts[0]
+            ),
+        ),
+        // The gap -- which is a subtraction hiding inside a picture.
+        Round::numeric(
+            s,
+            format!("How many more {} than {}?", kinds[most], kinds[fewest]),
+            Some(chart(usize::MAX)),
+            gap,
+            &[total, counts[most]],
+            format!(
+                "{gap}. 'How many more' is the difference in height between the two bars, and \
+                 measuring that gap is a subtraction: {} - {} = {gap}. The chart lets you \
+                 almost see the answer as the bit of the tall bar that sticks up past the \
+                 short one.",
+                counts[most], counts[fewest]
+            ),
+        ),
+        // The total -- every bar added up, the one question that needs all of it.
+        Round::numeric(
+            s,
+            "How many pets are there altogether?".to_string(),
+            Some(chart(usize::MAX)),
+            total,
+            &[total - counts[fewest], total - counts[most]],
+            format!(
+                "{total}. This is the one question that needs every bar at once: add the four \
+                 heights together, {} + {} + {} + {} = {total}. The wrong answers are what \
+                 you get by forgetting one bar -- the slip a chart makes easy, so count them \
+                 off one by one.",
+                counts[0], counts[1], counts[2], counts[3]
+            ),
+        ),
+    ];
+    Lesson {
+        slug: "reading-a-chart".into(),
+        title: "Reading a chart".into(),
+        hook: "A bar chart turns 'how many' into 'how tall'. Read the numbers back off it.".into(),
+        idea: vec![
+            "A bar chart draws each amount as a bar, and the taller the bar the bigger the \
+             number. So the tallest bar is the most and the shortest is the fewest -- you \
+             can answer those two just by looking, with no counting at all."
+                .into(),
+            "But a chart holds more than 'which is biggest'. Follow any bar up to its top and \
+             read the number across, and you have its exact count. The gap between two bars \
+             is how many more one has than the other -- a subtraction you can nearly see. And \
+             adding every bar gives the total. This reading-numbers-off-a-picture is the \
+             opposite of every other lesson here, where a number was drawn AS a picture, and \
+             it is the skill behind every graph in every newspaper and science book there is."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Taller means more. Read a bar's top for its count, the gap between two for \
+                   the difference, and all of them added for the total."
             .into(),
     }
 }
