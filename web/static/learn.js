@@ -675,7 +675,10 @@ function doors() {
     const l = DATA[track];
     return h(
       'button',
-      { class: 'door', onclick: () => go(track, true) },
+      // The track is in the class too, so the stylesheet can give each door its
+      // own colour -- the kid's warm, the grown-up's calm. A non-reader lands on
+      // the picture first and the colour second, both before any word.
+      { class: `door door-${track}`, onclick: () => go(track, true) },
       h('span', { class: 'pic', 'aria-hidden': 'true' }, pic),
       h('span', { class: 'who' }, who),
       h('span', { class: 'ttl' }, l.title),
