@@ -50,6 +50,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, altogether),
     (1, pieces),
     (1, hops),
+    (1, count_in_twos),
     (2, bonds_to_ten),
     (2, doubles),
     (2, arrays),
@@ -2162,6 +2163,68 @@ fn hops(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A number is how far along the line it sits \u{2014} count the hops from \
                    zero, not the stones."
+            .into(),
+    }
+}
+
+/// Counting in twos -- the first time counting speeds up, and the step the two
+/// times table, even numbers and counting by fives and tens all grow out of.
+/// Distinct from `partners`, which uses the same paired picture to ask who is
+/// left ALONE (odd and even); here nobody is left over, and the question is how
+/// many there are ALTOGETHER when you count the pairs two at a time.
+///
+/// The figure is the whole question: `k` pairs of dots, one above the other,
+/// each pair joined by a line -- so a non-reader counts "two, four, six" along
+/// the columns, and a child who does not yet trust that can still touch every
+/// dot and count by ones, landing on the same answer. That fallback is the
+/// level-1 promise: no round is ever unwinnable.
+fn count_in_twos(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct pair-counts from one shuffle, so no two rounds show the same
+    // number of columns -- which makes every figure different and every answer
+    // (twice the columns) distinct. See `Seed::spread`.
+    let pairs = s.spread(2, 7, 5);
+    for &k in pairs.iter() {
+        let total = 2 * k;
+        rounds.push(Round::numeric(
+            s,
+            "Count in twos. How many?",
+            // Two rows of `k`, filled column by column so every column is a
+            // complete pair joined by a line -- the picture of "two, four, six".
+            Some(Visual::Dots { rows: 2, cols: k as u32, lit: total as u32, pair: true, struck: 0 }),
+            total,
+            // `k` counted the PAIRS and forgot each is two; `total - 2` lost a
+            // pair along the way. Both are the real slips, and both stay clear
+            // of the answer.
+            &[k, total - 2],
+            format!(
+                "{total}. Go along the columns saying two, four, six \u{2014} each column is a \
+                 pair, so each one adds two, not one. There are {k} pairs, and {k} twos make \
+                 {total}. If you lose your place, touch every dot and count by ones instead; \
+                 you land on {total} either way, and that is the whole point \u{2014} counting \
+                 in twos is a faster way to do the same sum, not a different one."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "count-in-twos".into(),
+        title: "Count in twos".into(),
+        hook: "Two, four, six. Counting gets faster when you count in pairs.".into(),
+        idea: vec![
+            "The dots come in pairs, one above the other, joined by a line. Instead of \
+             counting them one by one, go along the pairs: two, four, six, eight."
+                .into(),
+            "This is the first time counting speeds up. Each pair is two, so each step adds \
+             two instead of one, and the number of pairs doubled is the total. It is the \
+             ground the two times table stands on, and the same move behind even numbers and \
+             counting by fives and tens later. If you ever lose track, touch every dot and \
+             count by ones \u{2014} you get the same answer, which is exactly why twos is a \
+             shortcut and not a new thing to learn."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Each pair is two, so count two, four, six \u{2014} a faster way to reach \
+                   the same total."
             .into(),
     }
 }
