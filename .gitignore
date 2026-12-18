@@ -34,3 +34,4 @@ Thumbs.db
 /deploy/own/.env.local
 /deploy/daily.log
 /deploy/STUCK
+/deploy/daily.lock

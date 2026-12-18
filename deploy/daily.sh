@@ -58,6 +58,37 @@ STUCK="$ROOT/deploy/STUCK"
 say() { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*" | tee -a "$LOG"; }
 die() { say "STOPPED: $*"; exit 1; }
 
+# ---------------------------------------------------------------------------
+# One run at a time.
+# ---------------------------------------------------------------------------
+# On 2026-12-17 two of these loops ran at once for an hour. Stopping the
+# scheduled task killed the task and the `claude` child, but NOT this script --
+# so the loop simply noted a failed pass and started another, while a second
+# run I had started deliberately worked the same repository. Both edited the
+# same files and both would have reached `git push` and `ship.sh`. Nothing
+# broke, which is luck rather than design.
+#
+# Task Scheduler's own guard is now `StopExisting`, but that only governs runs
+# IT starts; a hand-run `bash deploy/daily.sh` goes straight past it. Hence a
+# lock here as well.
+#
+# A dead process must not be able to block tomorrow, which is the other half of
+# what went wrong that night: the 20:18 run froze when the laptop slept, the
+# task stayed "Running" for eight hours, and the 05:43 trigger was ignored
+# because the policy was then `IgnoreNew`. A whole day produced nothing. So the
+# lock holds a PID and is only honoured while that PID is actually alive.
+LOCK="$ROOT/deploy/daily.lock"
+if [ -e "$LOCK" ]; then
+  OTHER="$(cat "$LOCK" 2>/dev/null)"
+  if [ -n "$OTHER" ] && kill -0 "$OTHER" 2>/dev/null; then
+    say "a run is already going (pid $OTHER) -- not starting a second"
+    exit 0
+  fi
+  say "clearing a stale lock left by pid ${OTHER:-unknown}"
+fi
+printf '%s\n' "$$" > "$LOCK"
+trap 'rm -f "$LOCK"' EXIT INT TERM
+
 say "=== daily run starting ==="
 
 # ---------------------------------------------------------------------------
