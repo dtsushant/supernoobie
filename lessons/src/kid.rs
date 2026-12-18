@@ -62,6 +62,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, compare),
     (2, sharing),
     (2, money),
+    (2, balance),
     (3, tens_and_ones),
     (3, nearest_ten),
     (3, below_zero),
@@ -2590,6 +2591,116 @@ fn reading_a_chart(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Taller means more. Read a bar's top for its count, the gap between two for \
                    the difference, and all of them added for the total."
+            .into(),
+    }
+}
+
+/// The equals sign means BALANCE, not "the answer goes here" -- the single most
+/// misread mark in primary mathematics, and the one that quietly breaks algebra
+/// years later. A child drilled only on `3 + 4 = ?` comes to read `=` as an
+/// instruction to write the total on the right, and then `3 + 4 = 5 + 2` looks
+/// wrong to them, and `do the same to both sides` never makes sense.
+///
+/// The figure is a see-saw drawn as two bars: the two sides of the sentence, as
+/// two lengths that have to match. When they are the same length the sentence is
+/// true; a missing number is whatever makes the short side reach the long one,
+/// which is visible as the gap between the bar tops rather than something to
+/// compute. The neighbour this leans on is `compare`, where a length already
+/// stood in for an amount; here two lengths standing equal stands in for `=`.
+fn balance(s: &mut Seed) -> Lesson {
+    // One distinct target total per round, so no two rounds balance to the same
+    // amount -- which keeps the figures and the questions apart. See `Seed::spread`.
+    let targets = s.spread(6, 14, 6);
+    let mut rounds = Vec::new();
+    for i in 0..6 {
+        let t = targets[i];
+        let a = s.between(1, t - 1);
+        let b = t - a;
+        if i == 3 {
+            // The round that confronts the misconception head on: a true-or-not
+            // check, where reading `=` as "the answer" gives the wrong verdict.
+            // Deciding balance from the seed keeps it deterministic.
+            let off = if s.coin() { 0 } else { s.pick(&[-2i64, -1, 1, 2]) };
+            let r = (t + off).max(2);
+            let c = s.between(1, r - 1);
+            let d = r - c;
+            let balanced = r == t;
+            rounds.push(Round::worded(
+                s,
+                format!("Is {a} + {b} the same as {c} + {d}?"),
+                Some(Visual::Bars {
+                    bars: vec![
+                        Bar { label: format!("{a} + {b}"), value: t as f64, tone: Tone::Subject },
+                        Bar { label: format!("{c} + {d}"), value: r as f64, tone: Tone::Other },
+                    ],
+                }),
+                if balanced { "yes" } else { "no" },
+                if balanced { &["no"] } else { &["yes"] },
+                if balanced {
+                    format!(
+                        "Yes. Both sides come to {t}, so the see-saw balances -- {a} + {b} = {t} \
+                         and {c} + {d} = {t}, the same amount split two ways. That is the whole \
+                         meaning of the equals sign: the two sides match. Neither one is 'the \
+                         answer' to the other."
+                    )
+                } else {
+                    format!(
+                        "No. The left side is {t} and the right side is {r}, so they are not the \
+                         same and the see-saw tips to the heavier end. You are only allowed to \
+                         write the equals sign when both sides really are the same, which is a \
+                         promise, not a full stop."
+                    )
+                },
+            ));
+        } else {
+            // Make the short side reach the long one: the missing addend that
+            // balances. The known part of the right side is `c`; the box is the
+            // gap up to `t`, which is the difference between the two bar tops.
+            let c = s.between(1, t - 1);
+            let box_ = t - c;
+            rounds.push(Round::numeric(
+                s,
+                format!("{a} + {b} is the same as {c} and how many more?"),
+                Some(Visual::Bars {
+                    bars: vec![
+                        Bar { label: format!("{a} + {b}"), value: t as f64, tone: Tone::Subject },
+                        Bar { label: format!("{c} + ?"), value: c as f64, tone: Tone::Other },
+                    ],
+                }),
+                box_,
+                &[c, t, box_ + 1],
+                format!(
+                    "{box_}. The left side is {a} + {b} = {t}, so the right side has to reach {t} \
+                     too. It is only at {c} so far, and the gap up to {t} is {box_}: {c} + {box_} \
+                     = {t}. Look at the bars -- the missing number is exactly how far the short \
+                     one falls behind the long one."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "balance".into(),
+        title: "Both sides balance".into(),
+        hook: "The equals sign is a see-saw, not an arrow to the answer. Both sides have to match."
+            .into(),
+        idea: vec![
+            "The equals sign is the most misread mark in mathematics. It does not mean 'the \
+             answer goes here'. It means 'the same amount sits on both sides', like a see-saw \
+             that only balances when the two ends weigh the same."
+                .into(),
+            "So 3 + 4 = 5 + 2 is a perfectly good sentence, and there is no 'answer' hiding in \
+             it -- both sides are 7. The bars show it: when the two sides are the same length the \
+             see-saw is level, and to fill in a missing number you make the short side reach the \
+             long one."
+                .into(),
+            "Reading equals as balance is what makes algebra possible later. 'Do the same thing \
+             to both sides' only means something once you believe the two sides were equal to \
+             begin with. A child who gets this now meets a whole subject already friendly."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Equals means the same on both sides, not 'the answer next'. Balance the \
+                   see-saw: the missing number is whatever makes the short side reach the long one."
             .into(),
     }
 }
