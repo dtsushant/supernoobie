@@ -51,6 +51,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, pieces),
     (1, hops),
     (1, count_in_twos),
+    (1, count_back),
     (2, bonds_to_ten),
     (2, doubles),
     (2, arrays),
@@ -2225,6 +2226,84 @@ fn count_in_twos(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Each pair is two, so count two, four, six \u{2014} a faster way to reach \
                    the same total."
+            .into(),
+    }
+}
+
+/// Counting backwards -- saying the numbers in reverse, five four three two one.
+/// The count song runs one way for most children long before it runs the other,
+/// and counting DOWN is the skill a rocket countdown, a take-away and every "one
+/// less" quietly stand on. Distinct from `one_more_one_less`, which takes a
+/// single step back and names the one neighbour; this walks the whole way down,
+/// which is the harder thing -- reciting the sequence in reverse rather than
+/// naming a single number before.
+///
+/// The figure is the whole question: a short run of the number line with the
+/// last three numbers written in and the next step down left blank. A non-reader
+/// puts a finger on the smallest number written and hops one stone to the LEFT,
+/// landing on the answer -- so the round is winnable by looking and counting,
+/// the level-1 promise. Each round starts from a different top number, so no two
+/// rounds share a figure or an answer.
+fn count_back(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct tops from one shuffle, so every figure and every answer
+    // differ. Kept clear of zero -- the answer is three below the top, so the
+    // smallest answer is 2 -- because a four-year-old meets no negative here;
+    // that waits for `below_zero` at level 3. See `Seed::spread`.
+    let tops = s.spread(5, 12, 5);
+    for &top in tops.iter() {
+        let next = top - 3;
+        // Three numbers written in (top, top-1, top-2) and the next step down
+        // left as the bright gap. Position on the line is the number, so the
+        // blank sits one stone left of the smallest written number.
+        let marks = vec![
+            Mark { at: top as f64, label: top.to_string(), tone: Tone::Quiet },
+            Mark { at: (top - 1) as f64, label: (top - 1).to_string(), tone: Tone::Subject },
+            Mark { at: (top - 2) as f64, label: (top - 2).to_string(), tone: Tone::Subject },
+            Mark { at: next as f64, label: "?".into(), tone: Tone::Key },
+        ];
+        rounds.push(Round::numeric(
+            s,
+            "Count back. What is next?",
+            Some(Visual::Line {
+                from: (next - 1) as f64,
+                to: (top + 1) as f64,
+                step: 1.0,
+                marks,
+            }),
+            next,
+            // `top - 2` stood still instead of stepping down; `next - 1` took
+            // two steps instead of one. Both are the slips a child actually
+            // makes, and both stay clear of the answer.
+            &[top - 2, next - 1],
+            format!(
+                "{next}. Going down, the next number is the one just before {} when you \
+                 count -- hop one stone to the left on the line. Counting backwards is \
+                 harder than counting up, because the up-song is the one every child \
+                 learns first; practise it out loud and taking away stops being \
+                 frightening.",
+                top - 2
+            ),
+        ));
+    }
+    Lesson {
+        slug: "count-back".into(),
+        title: "Counting down".into(),
+        hook: "Five, four, three... say the numbers going down.".into(),
+        idea: vec![
+            "The last few numbers are written on the line and the next one down is left \
+             blank. Put a finger on the smallest number you can see and hop one stone to \
+             the left -- where it lands is the answer."
+                .into(),
+            "Counting backwards is its own skill, and a harder one. Nearly every child can \
+             sing one-two-three long before they can say five-four-three the other way. It \
+             is worth practising out loud, because counting down is what a rocket \
+             countdown, a take-away and every 'one less' are really made of."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Going down, each number is the one just before it -- one hop to the \
+                   left on the line."
             .into(),
     }
 }
