@@ -69,6 +69,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, multiply_by_ten),
     (3, reading_a_chart),
     (3, remainders),
+    (3, measuring),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -2591,6 +2592,116 @@ fn reading_a_chart(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Taller means more. Read a bar's top for its count, the gap between two for \
                    the difference, and all of them added for the total."
+            .into(),
+    }
+}
+
+/// Measuring with a ruler -- length is the GAP between two positions, not the
+/// number you stop on. The commonest measuring mistake a child makes is reading
+/// the end mark: it works only because most of the time the thing starts at
+/// zero, and the moment it starts anywhere else the habit gives the wrong
+/// answer. So this teaches measuring as the difference between two positions,
+/// end minus start, which is the honest definition and the one that keeps
+/// working. It fills the "measuring and units" gap the plan names, and leans on
+/// the number line `hops` already drew -- there a number was how far a point sat
+/// from zero; here a length is how far two points sit from each other.
+///
+/// The figure is a ruler (a `Line`) with the two ends of the thing marked. The
+/// answer is the gap between them, which a reader can count tick by tick, so no
+/// round is unwinnable. Reading the end mark instead of the gap is the mistake
+/// the lesson exists to catch, so on the rounds where the thing does not start
+/// at zero that end value is always offered as a wrong choice.
+fn measuring(s: &mut Seed) -> Lesson {
+    // One distinct length per round, so no two rounds measure the same size --
+    // which keeps every answer distinct. See `Seed::spread`.
+    let lens = s.spread(2, 9, 6);
+    let mut rounds = Vec::new();
+    for i in 0..6 {
+        let len = lens[i];
+        // The first two things start at 0 (length happens to equal the end mark
+        // -- the easy case, and the reason the end-reading habit forms); the
+        // rest start partway along, where that habit fails.
+        let start = if i < 2 { 0 } else { s.between(1, 3) };
+        let end = start + len;
+        let zero_mark =
+            Mark { at: start as f64, label: start.to_string(), tone: if start == 0 { Tone::Quiet } else { Tone::Other } };
+        let end_mark = Mark { at: end as f64, label: end.to_string(), tone: Tone::Subject };
+        let fig = Some(Visual::Line {
+            from: 0.0,
+            to: (end + 1) as f64,
+            step: 1.0,
+            marks: vec![zero_mark, end_mark],
+        });
+        if i == 5 {
+            // Slide the thing to start at 0: its length cannot change. Length
+            // belongs to the object, not to where it sits -- which is why the
+            // end-reading shortcut is allowed, once you move the start to zero.
+            rounds.push(Round::numeric(
+                s,
+                format!("It lies from {start} to {end}. Slide it to start at 0 -- where does it end?"),
+                fig,
+                len,
+                &[end, start, (len - 1).max(1)],
+                format!(
+                    "{len}. Sliding it along does not change how long it is: it was {end} - \
+                     {start} = {len} before, so starting at 0 it must end at {len}. Length belongs \
+                     to the thing, not to where it lies on the ruler -- which is exactly why you \
+                     may always shift something to 0 and then just read the end."
+                ),
+            ));
+        } else if start == 0 {
+            rounds.push(Round::numeric(
+                s,
+                format!("A pencil lies from 0 to {end}. How many units long?"),
+                fig,
+                len,
+                &[end + 1, (len - 1).max(1), end + 2],
+                format!(
+                    "{len}. It starts at 0, so the end mark lands right on {end} and the length is \
+                     {end}. This is the easy case -- and it is exactly why the next kind catches \
+                     people: they learn to read the end number and forget that it only works when \
+                     the thing starts from zero."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("A ribbon lies from {start} to {end}. How many units long?"),
+                fig,
+                len,
+                &[end, start, (len + 1)],
+                format!(
+                    "{len}. Do not read the end -- it starts at {start}, not 0. The length is the \
+                     GAP from {start} to {end}, and measuring a gap is a subtraction: {end} - \
+                     {start} = {len}. A ruler measures the distance between two marks, and that \
+                     distance is the same wherever along the ruler you lay the thing."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "measuring".into(),
+        title: "Measuring with a ruler".into(),
+        hook: "Lay it on the ruler. Its length is the gap between its ends -- not the number it \
+               stops on."
+            .into(),
+        idea: vec![
+            "A ruler measures length by counting equal units from one mark to the next. Lay a \
+             pencil along it and its length is how many of those units it covers."
+                .into(),
+            "Here is the trap. Length is the GAP between where a thing starts and where it ends, \
+             not the number at the end. Start it at 0 and the end number happens to be the length \
+             -- but start it at 3 and end it at 8, and the length is 8 - 3 = 5, not 8. Measuring \
+             is really subtracting two positions."
+                .into(),
+            "And length belongs to the object, not to the ruler: slide it along and it stays the \
+             same size. That is why you can always shift a thing to start at 0 and simply read the \
+             end -- a fair shortcut, once you know why it works."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Length is the gap between the two ends -- end minus start -- not the number you \
+                   stop on. Slide a thing to 0 and the end mark is its length."
             .into(),
     }
 }
