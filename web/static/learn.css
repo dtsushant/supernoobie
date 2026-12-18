@@ -279,6 +279,14 @@ figure.fig svg { display: block; width: 100%; height: auto; }
   transition: border-color 0.12s ease, background 0.12s ease;
   font-variant-numeric: tabular-nums;
   font-size: 1.02rem;
+  /* The answer button is the one thing a four-year-old actually presses, so it
+     has to clear the 44px floor rule 9 sets -- the same floor `.say` and the
+     explore tiles already honour. Padding alone left it near 42px; the explicit
+     minimum guarantees it, and flex-centring keeps the number sitting in the
+     middle of a taller button rather than drifting to the top. */
+  min-height: 44px;
+  display: flex;
+  align-items: center;
 }
 .choice:hover:not(:disabled) { border-color: var(--subject); }
 .choice:focus-visible { outline: 2px solid var(--subject); outline-offset: 2px; }
@@ -390,7 +398,14 @@ figure.fig svg { display: block; width: 100%; height: auto; }
   padding: 0.6rem 1.05rem;
   cursor: pointer;
   text-decoration: none;
-  display: inline-block;
+  /* next, finish, go again, back: the taps that carry a child on through and
+     out of a lesson. They were ~38px tall -- below the 44px floor rule 9 sets
+     for a four-year-old's finger -- so they get the same minimum the answer
+     buttons and `.say` do, with the label centred in the taller box. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
 }
 .btn:hover { border-color: var(--subject); }
 .btn.primary { background: var(--subject); border-color: var(--subject); color: #fff; font-weight: 650; }
