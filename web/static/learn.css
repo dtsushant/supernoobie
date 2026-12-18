@@ -287,6 +287,20 @@ figure.fig svg { display: block; width: 100%; height: auto; }
 .choice.wrong { border-color: var(--wrong); background: color-mix(in srgb, var(--wrong) 14%, transparent); }
 .choice.dim { opacity: 0.45; }
 
+/* A quick, calm pop on the answer the child actually CHOSE, and only when it
+   was right -- visual reward for a reader who learns by looking, not another
+   sentence read aloud. A wrong pick stays perfectly still: rule 7 says no
+   punishment, and a shake would be one. The `.chosen` class is added in
+   learn.js to the clicked button, so the correct answer revealed after a miss
+   (which also gets `.right`) does not celebrate a mistake. Switched off whole
+   by the prefers-reduced-motion rule below. */
+.choice.right.chosen { animation: pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+@keyframes pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+
 /* ---- the why, which is the point ------------------------------------- */
 
 .why {
@@ -322,7 +336,15 @@ figure.fig svg { display: block; width: 100%; height: auto; }
   text-align: center;
   padding: 1.5rem 1rem;
 }
-.seal .mark { font-size: 2.6rem; line-height: 1; }
+/* The completion mark lands with a little bounce, so finishing FEELS like
+   finishing rather than just being the next screen. Once, on mount. Off under
+   prefers-reduced-motion. */
+.seal .mark { font-size: 2.6rem; line-height: 1; animation: land 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+@keyframes land {
+  0% { transform: scale(0.4); opacity: 0; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
 .seal h3 { margin: 0.6rem 0 0.4rem; font-size: 1.25rem; }
 .seal .take {
   color: var(--ink);

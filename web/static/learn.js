@@ -914,6 +914,10 @@ function lessonView() {
         else if (j === i) c.classList.add('wrong');
         else c.classList.add('dim');
       });
+      // Celebrate only the button the child actually chose, and only when it
+      // was right -- so the correct answer shown after a miss (also `.right`)
+      // does not pop as if the miss were a win. See `.choice.right.chosen`.
+      if (right) choices.children[i].classList.add('chosen');
       // **The explanation appears whether the answer was right or wrong.**
       // A lucky guess is exactly the moment somebody needs the reason, and a
       // page that only explains mistakes teaches nobody who is doing well.
