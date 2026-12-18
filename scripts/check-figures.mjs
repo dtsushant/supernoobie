@@ -185,6 +185,28 @@ for (let i = 0; i < days; i++) {
       const data = await res.json();
       seen.push(['kid', level, data.kid]);
       if (level === 1) seen.push(['grown', level, data.grown]);
+
+      // The "explore by topic" menu is a NEW figure surface: each tile carries
+      // a lesson's first picture, drawn by the same renderers but reached by a
+      // different path. A NaN there is exactly as invisible as one in a round,
+      // so it gets the same sweep. The kid menu follows the level; the grown
+      // menu does not, so it is inspected once (at level 1).
+      const icons = [...(data.kidMenu || [])];
+      if (level === 1) icons.push(...(data.grownMenu || []));
+      for (const t of icons) {
+        if (!t.icon) continue;
+        const kind = t.icon.kind;
+        seenKinds.set(kind, (seenKinds.get(kind) || 0) + 1);
+        const fig = drawFigure(t.icon);
+        if (!fig) {
+          console.error(`  NONE ${day}/a${attempt} menu:${t.slug}: ${kind} drew nothing`);
+          problems++;
+          continue;
+        }
+        drawn++;
+        inspect(fig, `${day}/a${attempt} menu:${t.slug} ${kind}`);
+        countLeaves(fig, shapes);
+      }
     }
     for (const [track, level, lesson] of seen) {
       const where = `${day}/a${attempt} ${track}/L${level}`;

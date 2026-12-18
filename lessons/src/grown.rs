@@ -46,7 +46,7 @@
 //! disease rates so the counts come out exact.
 
 use crate::day::{attempt_salt, slot, Seed};
-use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Visual};
+use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
 pub const POOL: usize = 15;
@@ -58,7 +58,37 @@ pub const POOL: usize = 15;
 /// `slot` that picks the lesson, so practising stays on the idea just read
 /// rather than jumping to another.
 pub fn lesson(day: i64, attempt: u32) -> Lesson {
-    let which = slot(day, POOL, 0x9A17_0002);
+    build(slot(day, POOL, 0x9A17_0002), day, attempt)
+}
+
+/// Every topic the grown-up pool can offer today, each with its first figure,
+/// for the "explore by topic" menu. The whole pool, since the grown-up track
+/// has no levels to narrow it.
+pub fn menu(day: i64) -> Vec<Topic> {
+    (0..POOL)
+        .map(|which| {
+            let l = build(which, day, 0);
+            Topic {
+                slug: l.slug.clone(),
+                title: l.title.clone(),
+                track: Track::Grown,
+                icon: l.rounds.first().and_then(|r| r.visual.clone()),
+            }
+        })
+        .collect()
+}
+
+/// Serve one grown-up topic by slug. `None` if no grown lesson owns it, so the
+/// caller can fall through to the kid pool. Keyed on the pool index, so a
+/// chosen topic matches the day it would have been served on.
+pub fn by_slug(slug: &str, day: i64, attempt: u32) -> Option<Lesson> {
+    (0..POOL).find_map(|which| {
+        (build(which, day, 0).slug == slug).then(|| build(which, day, attempt))
+    })
+}
+
+/// Build the grown-up lesson at a pool index, on a day, on an attempt.
+fn build(which: usize, day: i64, attempt: u32) -> Lesson {
     let mut s = Seed::new(
         (day as u64).wrapping_mul(0xD1B5_4A32) ^ (which as u64) << 8 ^ attempt_salt(attempt),
     );

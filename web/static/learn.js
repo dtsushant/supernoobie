@@ -687,6 +687,16 @@ function doors() {
     'div',
     {},
     h('div', { class: 'doors' }, card('kid', 'for a kid', '🧸'), card('grown', 'for a grown-up', '☕')),
+    // Explore by topic. A door picks the day's lesson; this opens the whole
+    // shelf as pictures, so nobody is stuck waiting for the date to bring an
+    // idea round. The picture on each button mirrors its door, so the one a
+    // non-reader wants is the one with the teddy on it.
+    h(
+      'div',
+      { class: 'explore-doors' },
+      h('button', { class: 'explore-link', onclick: () => openExplore('kid') }, '🧸 ', h('span', {}, 'explore kid topics')),
+      h('button', { class: 'explore-link', onclick: () => openExplore('grown') }, '☕ ', h('span', {}, 'explore grown-up topics'))
+    ),
     curio(),
     h(
       'p',
@@ -711,8 +721,14 @@ function curio() {
 }
 
 // A lesson in progress. Deliberately a plain object rather than anything
-// clever: a round index, what was answered, and that is the whole of it.
+// clever: a round index, what was answered, the lesson's slug (so "practise
+// more" re-rolls THIS lesson, whether it came from the date or was chosen from
+// the menu), and that is the whole of it.
 let run = null;
+
+// The picture menu, when it is open: 'kid' or 'grown', else null. Kept separate
+// from `run` because it is a place you are BEFORE a lesson, not during one.
+let explore = null;
 
 // Say the current round's prompt, if the voice is on for this track and there
 // is a round to read. The single place that decides "read the question", so
@@ -728,8 +744,11 @@ function go(track, spoken) {
   speech.hush();
   // `attempt` is "practise more": 0 is the day as loaded into DATA, and a
   // higher number is the same lesson re-rolled, fetched on demand by
-  // `practise()`. Entering a door always starts at the day itself.
-  run = { track, at: 0, marks: [], lesson: DATA[track], attempt: 0 };
+  // `practise()`. Entering a door always starts at the day itself. The slug is
+  // carried so practising re-rolls this exact lesson and not the day's pick,
+  // which matters once a lesson can be reached by topic rather than by date.
+  run = { track, at: 0, marks: [], lesson: DATA[track], attempt: 0, slug: DATA[track].slug };
+  explore = null;
   location.hash = `#${track}`;
   draw();
   // **The voice leads, but only once a tap has unlocked it.** When entering was
@@ -748,6 +767,117 @@ function jump(by) {
   const want = shiftDay(DAY, by);
   if (want > localDay()) return; // tomorrow has not happened yet
   location.search = `?day=${want}`;
+}
+
+// ---------------------------------------------------------------------------
+// explore by topic
+//
+// The random day is the front door, because the page has to be openable cold
+// after three weeks away. But a child who finished a lesson and wanted another
+// used to hit a dead end, and somebody who liked one idea had to wait for the
+// date to bring it round again. So every lesson a track knows is also a tile
+// you can tap -- and for the kid track the tile is a PICTURE, the lesson's own
+// first figure, because a four-year-old cannot read "Hopping along the line"
+// but knows the number line on sight.
+//
+// The menus arrive inside the day's JSON (`DATA.kidMenu`, `DATA.grownMenu`), so
+// opening the picture menu costs no extra request, and each tile names a lesson
+// the server will serve by `?topic=` for ever.
+// ---------------------------------------------------------------------------
+
+// Open the picture menu for a track. This is a tap, so it may lead straight to
+// a spoken lesson without tripping iOS's gesture rule.
+function openExplore(track) {
+  speech.hush();
+  run = null;
+  explore = track;
+  location.hash = `#explore-${track}`;
+  draw();
+  window.scrollTo({ top: 0 });
+}
+
+function leaveExplore() {
+  speech.hush();
+  explore = null;
+  location.hash = '';
+  draw();
+}
+
+// Enter a lesson chosen from the menu rather than by the date. Fetches that one
+// topic (the other track stays the day's) and drops the reader straight into
+// it. Being a tap, it carries the gesture the voice needs, so the first
+// question reads aloud at once -- the same rule every door and "go again"
+// follows.
+async function enterTopic(track, slug) {
+  speech.hush();
+  try {
+    const r = await fetch(`/learn/day.json?day=${encodeURIComponent(DAY)}&topic=${encodeURIComponent(slug)}`);
+    if (!r.ok) throw new Error(`server said ${r.status}`);
+    const data = await r.json();
+    const l = data[track];
+    if (!l || !l.rounds || !l.rounds.length) throw new Error('empty lesson');
+    run = { track, at: 0, marks: [], lesson: l, attempt: 0, slug: l.slug };
+  } catch (e) {
+    // The tile named a lesson the server would not serve (a stale link, or
+    // offline). Leaving the reader where they are beats a blank screen.
+    return;
+  }
+  explore = null;
+  location.hash = `#${track}`;
+  draw();
+  speakPrompt();
+}
+
+// The picture menu itself: one big tap target per topic, each carrying the
+// lesson's own first figure. `exclude` drops the lesson just finished, and
+// `limit` shows only the first few (for the end-of-lesson "what next", where a
+// full grid would bury the takeaway).
+function topicTiles(track, exclude, limit) {
+  let menu = (DATA[`${track}Menu`] || []).filter((t) => t.slug !== exclude);
+  if (limit) menu = menu.slice(0, limit);
+  return h(
+    'div',
+    { class: 'tiles' },
+    menu.map((t) =>
+      h(
+        'button',
+        {
+          class: 'tile',
+          type: 'button',
+          // The title is read out and shown to a screen reader, so a tile is
+          // never a mystery to somebody who cannot see the picture -- but to
+          // the child the picture leads and the word follows.
+          title: t.title,
+          'aria-label': t.title,
+          onclick: () => enterTopic(track, t.slug),
+        },
+        h('span', { class: 'tpic', 'aria-hidden': 'true' }, drawFigure(t.icon)),
+        h('span', { class: 'tname' }, t.title)
+      )
+    )
+  );
+}
+
+function exploreView(track) {
+  const kid = track === 'kid';
+  return h(
+    'div',
+    { class: 'sheet explore' },
+    h('h2', {}, kid ? 'Pick a picture' : 'Explore by topic'),
+    h(
+      'p',
+      { class: 'hk' },
+      kid
+        ? 'Every picture is a different thing to learn. Tap one — and come back for another whenever you like.'
+        : 'Every idea this track knows. Follow one now instead of waiting for the day to bring it round.'
+    ),
+    topicTiles(track, null, 0),
+    h(
+      'div',
+      { class: 'row', style: 'justify-content:center;margin-top:1.3rem' },
+      h('button', { class: 'btn', onclick: leaveExplore }, '← back')
+    )
+  );
 }
 
 function lessonView() {
@@ -894,7 +1024,32 @@ function finish() {
       h('button', { class: 'btn primary', onclick: practise }, 'practise more'),
       h('button', { class: 'btn', onclick: goAgain }, 'go again'),
       h('button', { class: 'btn', onclick: leave }, 'back')
-    )
+    ),
+    // **A next thing to learn, offered as a picture.** The four-year-old on
+    // 2026-12-17 finished and asked for more, and there was nothing -- a dead
+    // end at the exact moment a child wants to continue. "Practise more" above
+    // keeps him on this idea; this offers a NEW one, by picture, so following
+    // his curiosity does not need a grown-up to read him a menu. A handful here,
+    // and the whole shelf one tap further on.
+    moreToExplore()
+  );
+}
+
+// The "or learn something new" strip at the end of a lesson. Kept to a few
+// tiles so it invites rather than overwhelms, with the full picture menu one
+// tap away. Nothing to show if the track has only the lesson just done.
+function moreToExplore() {
+  const track = run.track;
+  const menu = (DATA[`${track}Menu`] || []).filter((t) => t.slug !== run.slug);
+  if (!menu.length) return null;
+  return h(
+    'div',
+    { class: 'more' },
+    h('p', { class: 'more-lead' }, track === 'kid' ? 'or learn something new' : 'or follow another idea'),
+    topicTiles(track, run.slug, 4),
+    menu.length > 4
+      ? h('button', { class: 'asLink', onclick: () => openExplore(track) }, 'see all topics →')
+      : null
   );
 }
 
@@ -903,18 +1058,25 @@ function finish() {
 // which is why the first question of the new set can be read straight away.
 async function practise() {
   const track = run.track;
+  const slug = run.slug;
   const next = (run.attempt || 0) + 1;
   speech.hush();
   try {
-    const r = await fetch(`/learn/day.json?day=${encodeURIComponent(DAY)}&attempt=${next}`);
+    // Carry the slug, so a lesson reached by topic re-rolls THAT lesson rather
+    // than jumping to the day's pick. For the day's own lesson the slug is the
+    // day's pick, so `&topic=` is a no-op there and the path is one.
+    const q =
+      `/learn/day.json?day=${encodeURIComponent(DAY)}&attempt=${next}` +
+      (slug ? `&topic=${encodeURIComponent(slug)}` : '');
+    const r = await fetch(q);
     if (!r.ok) throw new Error(`server said ${r.status}`);
     const data = await r.json();
     if (!data[track] || !data[track].rounds || !data[track].rounds.length) throw new Error('empty lesson');
-    run = { track, at: 0, marks: [], lesson: data[track], attempt: next };
+    run = { track, at: 0, marks: [], lesson: data[track], attempt: next, slug };
   } catch (e) {
     // Offline, or the fetch failed: replay what we already have rather than
     // leave a dead button. A fresh go at the same numbers still beats nothing.
-    run = { track, at: 0, marks: [], lesson: run.lesson, attempt: run.attempt };
+    run = { track, at: 0, marks: [], lesson: run.lesson, attempt: run.attempt, slug };
   }
   draw();
   speakPrompt();
@@ -924,7 +1086,7 @@ async function practise() {
 // practised attempt. The replay guarantee, as a deliberate choice.
 function goAgain() {
   speech.hush();
-  run = { track: run.track, at: 0, marks: [], lesson: run.lesson, attempt: run.attempt };
+  run = { track: run.track, at: 0, marks: [], lesson: run.lesson, attempt: run.attempt, slug: run.slug };
   draw();
   speakPrompt();
 }
@@ -939,7 +1101,7 @@ function leave() {
 function draw() {
   app.replaceChildren();
   app.append(masthead());
-  app.append(run ? lessonView() : doors());
+  app.append(run ? lessonView() : explore ? exploreView(explore) : doors());
 }
 
 function fail(msg) {
@@ -962,5 +1124,7 @@ function fail(msg) {
   }
   const want = location.hash.replace('#', '');
   if (want === 'kid' || want === 'grown') go(want);
-  else draw();
+  else if (want === 'explore-kid') explore = 'kid';
+  else if (want === 'explore-grown') explore = 'grown';
+  if (!run) draw();
 })();

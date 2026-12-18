@@ -25,7 +25,7 @@
 //! reading it for the first time. "A pair" rather than "a two-element subset".
 
 use crate::day::{attempt_salt, slot, Seed};
-use crate::{Bar, Lesson, Mark, Round, Tone, Visual};
+use crate::{Bar, Lesson, Mark, Round, Tone, Topic, Track, Visual};
 
 /// Every lesson the kid track knows, each with the level it is written for.
 ///
@@ -87,20 +87,66 @@ pub fn pool(level: u8) -> usize {
 /// it is folded into the number seed and kept out of the `slot` that picks the
 /// lesson.
 pub fn lesson(day: i64, level: u8, attempt: u32) -> Lesson {
+    let arms = arms_for(level);
+    // A salt distinct from the grown-up pool's, so the two tracks turn over on
+    // different days -- and distinct PER LEVEL, so stepping up does not land on
+    // the same position in a different pool.
+    let which = arms[slot(day, arms.len(), 0x4B1D_0001 ^ (level as u64) << 32)];
+    build(which, day, attempt)
+}
+
+/// The SHELF indices a level can draw from, falling back to the whole shelf for
+/// a level nobody wrote lessons for (reachable only by a hand-edited URL).
+fn arms_for(level: u8) -> Vec<usize> {
     let arms: Vec<usize> = SHELF
         .iter()
         .enumerate()
         .filter(|(_, (l, _))| *l == level)
         .map(|(i, _)| i)
         .collect();
-    let arms = if arms.is_empty() { (0..SHELF.len()).collect() } else { arms };
-    // A salt distinct from the grown-up pool's, so the two tracks turn over on
-    // different days -- and distinct PER LEVEL, so stepping up does not land on
-    // the same position in a different pool.
-    let which = arms[slot(day, arms.len(), 0x4B1D_0001 ^ (level as u64) << 32)];
+    if arms.is_empty() { (0..SHELF.len()).collect() } else { arms }
+}
+
+/// Build the lesson at a given SHELF index, on a day, on an attempt.
+///
+/// The seed is keyed on the SHELF index rather than the level, so a lesson
+/// served by name (`by_slug`, for "explore by topic") is byte-for-byte the one
+/// the date would have served when it came round -- the archive guarantee, held
+/// to for a chosen topic as well as the day's.
+fn build(which: usize, day: i64, attempt: u32) -> Lesson {
     let mut s =
         Seed::new((day as u64).wrapping_mul(0x9E37_79B9) ^ which as u64 ^ attempt_salt(attempt));
     SHELF[which].1(&mut s)
+}
+
+/// Every topic a level can offer today, each carrying its own first picture so
+/// a non-reader can recognise it. This is the kid half of "explore by topic".
+pub fn menu(day: i64, level: u8) -> Vec<Topic> {
+    arms_for(level)
+        .into_iter()
+        .map(|which| {
+            let l = build(which, day, 0);
+            Topic {
+                slug: l.slug.clone(),
+                title: l.title.clone(),
+                track: Track::Kid,
+                // The first round's figure. It is the picture the child taps,
+                // and it is the lesson's own, so the menu never promises a
+                // drawing the lesson does not then show.
+                icon: l.rounds.first().and_then(|r| r.visual.clone()),
+            }
+        })
+        .collect()
+}
+
+/// Serve one topic by its slug, so a reader (or a parent) who picked it from the
+/// menu gets that lesson rather than the day's. `None` for a slug no kid lesson
+/// owns, which lets the caller try the other track. The level is not needed:
+/// a slug names exactly one lesson, and `build` does not depend on the level.
+pub fn by_slug(slug: &str, day: i64, attempt: u32) -> Option<Lesson> {
+    (0..SHELF.len()).find_map(|which| {
+        (build(which, day, 0).slug == slug).then(|| build(which, day, attempt))
+    })
 }
 
 // ---------------------------------------------------------------------------

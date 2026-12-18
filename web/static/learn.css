@@ -399,3 +399,109 @@ button.streak {
 }
 button.streak:hover { border-color: var(--subject); }
 button.streak.aloud.on { border-color: var(--key); color: var(--key); }
+
+/* ---- explore by topic ------------------------------------------------
+ *
+ * The front door is the day's two lessons; this is the whole shelf, opened as
+ * pictures. For the kid track the picture leads and the word follows, because
+ * the reader is four and cannot read the word at all.
+ * --------------------------------------------------------------------- */
+
+/* The two ways in, under the doors. Quiet on purpose: they must not compete
+   with the day's two lessons, which are the point. */
+.explore-doors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  justify-content: center;
+  margin: 1.1rem 0 0;
+}
+.explore-link {
+  appearance: none;
+  font: inherit;
+  font-size: 0.9rem;
+  background: var(--panel-2);
+  border: 1px solid var(--edge);
+  color: var(--soft);
+  border-radius: 999px;
+  padding: 0.45rem 0.95rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+}
+.explore-link:hover { border-color: var(--subject); color: var(--ink); }
+.explore-link:focus-visible { outline: 2px solid var(--subject); outline-offset: 2px; }
+
+/* The picture grid. Tiles wide enough for a child's finger, square-ish so the
+   figure has room, and as many across as the phone allows. */
+.tiles {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+}
+
+.tile {
+  appearance: none;
+  font: inherit;
+  background: var(--panel-2);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 0.7rem 0.6rem 0.75rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  /* A tap target a four-year-old can hit; 44px is the floor, and a tile is
+     comfortably past it so the picture has room to be recognised. */
+  min-height: 7.5rem;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.tile:hover { transform: translateY(-2px); border-color: var(--subject); }
+.tile:focus-visible { outline: 2px solid var(--subject); outline-offset: 2px; }
+
+/* The figure, stripped of the boxed framing it wears inside a lesson -- here it
+   IS the button, so a second border around it would only add clutter. */
+.tile .tpic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 4.6rem;
+  overflow: hidden;
+}
+.tile figure.fig {
+  margin: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+}
+.tile figure.fig svg { width: 100%; height: 100%; }
+
+.tile .tname {
+  font-size: 0.82rem;
+  line-height: 1.2;
+  color: var(--soft);
+  text-align: center;
+}
+
+/* The "or learn something new" strip at the end of a lesson. */
+.more {
+  margin-top: 1.6rem;
+  border-top: 1px solid var(--edge);
+  padding-top: 1.2rem;
+}
+.more-lead {
+  font-size: 0.74rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--soft);
+  margin: 0 0 0.9rem;
+  text-align: center;
+}
+.more .asLink { display: block; margin: 1rem auto 0; text-align: center; }

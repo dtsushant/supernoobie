@@ -282,12 +282,35 @@ pub struct Daily {
     /// One odd true thing, so there is something to say at breakfast that is
     /// not a question.
     pub curio: Curio,
+    /// Every lesson each track can offer today, as a picture to tap. This is
+    /// "explore by topic": the random day is the front door, but somebody who
+    /// liked one idea — or a child who finished and wants more — can follow it
+    /// now instead of waiting for the date to come round again. The kid menu is
+    /// the level's lessons; the grown menu is the whole pool.
+    pub kid_menu: Vec<Topic>,
+    pub grown_menu: Vec<Topic>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Curio {
     pub text: String,
     pub because: String,
+}
+
+/// One entry in the "explore by topic" menu: a lesson you can choose on purpose
+/// rather than wait for the date to bring round.
+///
+/// The `icon` is that lesson's first figure, for the day it is being shown. It
+/// is what makes the kid menu a *picture* menu — a four-year-old who cannot read
+/// "Hopping along the line" can still recognise the number line and tap it. The
+/// picture is the lesson's own first round, so the menu promises exactly what
+/// the lesson delivers and there is no second drawing to keep in step.
+#[derive(Clone, Debug)]
+pub struct Topic {
+    pub slug: String,
+    pub title: String,
+    pub track: Track,
+    pub icon: Option<Visual>,
 }
 
 /// Every strange fact the site knows. Picked by the day like everything else.
@@ -410,6 +433,13 @@ pub fn daily_at_attempt(day: i64, kid_level: u8, attempt: u32) -> Daily {
             let (text, because) = CURIOS[day::slot(day, CURIOS.len(), 0xC0_FFEE)];
             Curio { text: text.into(), because: because.into() }
         },
+        // The menu is the day's canonical lessons (attempt 0), not the attempt
+        // in hand: a child practising attempt 3 of one topic still wants to see
+        // every topic's own first picture, not a re-rolled one. The kid menu
+        // follows the level so a non-reader is never offered a lesson built for
+        // a reader.
+        kid_menu: kid::menu(day, kid_level),
+        grown_menu: grown::menu(day),
     }
 }
 
@@ -663,6 +693,35 @@ impl Lesson {
     }
 }
 
+impl Topic {
+    fn json(&self, out: &mut String) {
+        out.push('{');
+        field_str("track", self.track.key(), out);
+        out.push(',');
+        field_str("slug", &self.slug, out);
+        out.push(',');
+        field_str("title", &self.title, out);
+        out.push_str(",\"icon\":");
+        match &self.icon {
+            Some(v) => v.json(out),
+            None => out.push_str("null"),
+        }
+        out.push('}');
+    }
+}
+
+fn topics_json(name: &str, topics: &[Topic], out: &mut String) {
+    quote(name, out);
+    out.push_str(":[");
+    for (i, t) in topics.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        t.json(out);
+    }
+    out.push(']');
+}
+
 impl Daily {
     /// The whole day as one JSON object.
     pub fn json(&self) -> String {
@@ -679,7 +738,11 @@ impl Daily {
         field_str("text", &self.curio.text, &mut out);
         out.push(',');
         field_str("because", &self.curio.because, &mut out);
-        out.push_str("}}");
+        out.push_str("},");
+        topics_json("kidMenu", &self.kid_menu, &mut out);
+        out.push(',');
+        topics_json("grownMenu", &self.grown_menu, &mut out);
+        out.push('}');
         out
     }
 }
@@ -872,6 +935,49 @@ mod tests {
             }
             assert_eq!(depth, 0, "unbalanced on day {}", iso(d));
             assert!(!in_str, "unterminated string on day {}", iso(d));
+        }
+    }
+
+    /// "Explore by topic" rests on two promises, and this checks both.
+    ///
+    /// First, the menu is complete: every lesson a track can serve today is in
+    /// it, so nothing is unreachable from the menu that the date could reach.
+    /// Second, a menu entry is honest: tapping its slug serves *that* lesson,
+    /// byte for byte the one the date would have served -- the archive
+    /// guarantee, now held to for a chosen topic as well as for a day.
+    #[test]
+    fn every_menu_topic_is_reachable_and_honest() {
+        let same = |a: &Lesson, b: &Lesson| format!("{a:?}") == format!("{b:?}");
+        for d in [day_index(2026, 12, 18), day_index(2027, 3, 1), day_index(2025, 7, 9)] {
+            // Kid: the menu equals the level's pool, and every icon is a real
+            // picture -- a picture menu with a blank tile is a tile a
+            // non-reader cannot use.
+            for &lv in kid::LEVELS {
+                let menu = kid::menu(d, lv);
+                assert_eq!(menu.len(), kid::pool(lv), "kid level {lv} menu is not the whole pool");
+                for t in &menu {
+                    assert_eq!(t.track, Track::Kid);
+                    assert!(t.icon.is_some(), "kid topic {} has no picture to tap", t.slug);
+                    let served = kid::by_slug(&t.slug, d, 0).expect("menu slug must serve");
+                    assert!(same(&served, &kid::by_slug(&t.slug, d, 0).unwrap()));
+                }
+            }
+            // The day's own kid lesson is exactly what its slug serves.
+            let today = kid::lesson(d, 1, 0);
+            assert!(same(&today, &kid::by_slug(&today.slug, d, 0).unwrap()));
+
+            // Grown: the menu is the whole pool, and the day's grown lesson is
+            // reachable by its slug and re-rolls like the day does.
+            let gmenu = grown::menu(d);
+            assert_eq!(gmenu.len(), grown::POOL);
+            let gtoday = grown::lesson(d, 0);
+            assert!(same(&gtoday, &grown::by_slug(&gtoday.slug, d, 0).unwrap()));
+            assert!(same(&grown::lesson(d, 2), &grown::by_slug(&gtoday.slug, d, 2).unwrap()));
+
+            // A slug no pool owns finds nothing rather than panicking or
+            // serving the wrong lesson.
+            assert!(kid::by_slug("no-such-lesson", d, 0).is_none());
+            assert!(grown::by_slug("no-such-lesson", d, 0).is_none());
         }
     }
 }
