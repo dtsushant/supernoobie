@@ -52,6 +52,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, hops),
     (1, count_in_twos),
     (1, count_back),
+    (1, teen_numbers),
     (2, bonds_to_ten),
     (2, doubles),
     (2, arrays),
@@ -2304,6 +2305,72 @@ fn count_back(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Going down, each number is the one just before it -- one hop to the \
                    left on the line."
+            .into(),
+    }
+}
+
+/// Teen numbers, met as what they actually are: a whole ten and a few more.
+///
+/// The jump from counting a heap to counting a teen quantity is the first time a
+/// child stops starting from one every single time and begins to trust a ten as
+/// one lump -- "ten ... eleven, twelve, thirteen" instead of "one, two, three"
+/// all the way up. It is the ground every later big number stands on, and it
+/// comes years before the place-value notation of `tens_and_ones`: here no digit
+/// secretly means ten, there is only a full ten you can see and count on from.
+///
+/// The figure is the whole question and needs no reading: a double ten-frame
+/// whose top two rows are always a solid, full ten, with the extra ones filled
+/// in below. A non-reader who does not yet trust the ten can still touch every
+/// dot and count by ones, landing on the same answer -- the level-1 promise that
+/// no round is ever unwinnable. Each round fills a different number of dots, so
+/// no two rounds share a figure or an answer.
+fn teen_numbers(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct extras from one shuffle, so no two rounds show the same
+    // number of dots -- which keeps every figure different and every answer (ten
+    // plus the extras) distinct. See `Seed::spread`.
+    let extras = s.spread(1, 9, 5);
+    for &e in extras.iter() {
+        let n = 10 + e;
+        rounds.push(Round::numeric(
+            s,
+            "How many?",
+            // A 4-by-5 grid: the top two rows are always a full ten, and the `e`
+            // extras fill in below. Row-major fill, so the ten is complete before
+            // a single extra appears -- the picture of "a ten, and some more".
+            Some(Visual::Dots { rows: 4, cols: 5, lit: n as u32, pair: false, struck: 0 }),
+            n,
+            // `e` -- counted only the loose extras and forgot the ten underneath
+            // them. `n + 1` -- a plain miscount, one too many. Both are the real
+            // slips a child makes, and both stay clear of the answer.
+            &[e, n + 1],
+            format!(
+                "{n}. The top two rows are a full ten -- do not count them one by one, just \
+                 say \"ten\" and carry straight on with the few below: ten ... {n}. That is \
+                 what every teen number is, a whole ten and some ones left over, and seeing \
+                 the ten as a single lump instead of ten separate dots is the very skill \
+                 that counting big numbers is built on."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "teen-numbers".into(),
+        title: "Ten and some more".into(),
+        hook: "Eleven is ten and one. Every teen number is a ten and a few more.".into(),
+        idea: vec![
+            "The top two rows make a full ten. Count that as \"ten\" in one go, without \
+             counting every dot, and then carry on with the extra ones below it."
+                .into(),
+            "This is the first time counting speeds up by trusting a ten: \"ten ... eleven, \
+             twelve, thirteen\", instead of starting again from one every single time. Every \
+             teen number is built the same way -- a whole ten and some ones left over -- and \
+             seeing the ten as one lump, rather than ten separate dots, is the ground that \
+             counting really big numbers, and place value later on, is all built on."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A teen number is a full ten and some more -- count the ten as one lump, \
+                   then count on."
             .into(),
     }
 }
