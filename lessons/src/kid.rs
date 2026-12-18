@@ -49,6 +49,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, take_away),
     (1, altogether),
     (1, pieces),
+    (1, hops),
     (2, bonds_to_ten),
     (2, doubles),
     (2, arrays),
@@ -2044,6 +2045,78 @@ fn pieces(s: &mut Seed) -> Lesson {
         ],
         rounds,
         takeaway: "A whole thing cut into equal pieces \u{2014} count the coloured ones.".into(),
+    }
+}
+
+/// Numbers live on a line, and a number is how far along you have hopped from
+/// zero. The first time an amount is a DISTANCE rather than a pile, and the only
+/// level-1 lesson that uses the number line \u{2014} the picture that `below_zero`,
+/// the ruler and the thermometer all grow out of later.
+///
+/// The figure is the whole question: a line of evenly spaced stones with a grey
+/// dot sitting on zero and a bright dot further along, and the answer is the
+/// number of HOPS between them \u{2014} which a four-year-old who cannot read gets
+/// by putting a finger on zero and jumping stone to stone, counting each jump.
+/// The tempting wrong answer is the number of STONES, which is always one more
+/// than the hops because zero is a stone you start on but never jump to; that
+/// off-by-one is the whole reason the number line is worth drawing, so it is
+/// always offered as a choice.
+fn hops(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct landing places from one shuffle, so no two rounds put the
+    // bright dot on the same stone -- which keeps every figure different and
+    // every answer (the hop count, which is just that place) distinct. See
+    // `Seed::spread`.
+    let places = s.spread(2, 8, 5);
+    for &n in places.iter() {
+        // The line runs one stone past the landing place, so the bright dot is
+        // never jammed against the end and there is always a stone beyond it to
+        // not hop to.
+        let top = n + 1;
+        let marks = vec![
+            Mark { at: 0.0, label: "0".into(), tone: Tone::Quiet },
+            Mark { at: n as f64, label: "?".into(), tone: Tone::Key },
+        ];
+        rounds.push(Round::numeric(
+            s,
+            "How many hops?",
+            Some(Visual::Line { from: 0.0, to: top as f64, step: 1.0, marks }),
+            n,
+            // `n + 1` counted the stones instead of the hops -- zero is a stone
+            // too, so there is always one more stone than hop. `(n - 1).max(1)`
+            // is a plain miscount. Both stay clear of the answer.
+            &[n + 1, (n - 1).max(1)],
+            format!(
+                "{n}. Put a finger on the grey zero and hop along to the bright dot, \
+                 counting each JUMP \u{2014} not each stone. There is always one more stone \
+                 than hop, because zero is a stone you start on but never jump to. And \
+                 where the bright dot lands IS its number: {n} is simply {n} hops from \
+                 zero. That is the whole of a number line \u{2014} a number is how far along \
+                 it sits."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "hops".into(),
+        title: "Hopping along the line".into(),
+        hook: "A number is how far along the line it sits. Count the hops.".into(),
+        idea: vec![
+            "A line of stones. A grey dot sits on zero and a bright dot sits further \
+             along. Put a finger on zero and hop stone to stone until you reach the \
+             bright one, counting each jump out loud."
+                .into(),
+            "This is a new idea, and a big one: a number as a PLACE, not a pile. Every \
+             number so far has been a heap of things to count. Here it is a spot on a \
+             line, and the number tells you how far from zero that spot is. Count the \
+             hops, not the stones \u{2014} zero is a stone you start on, so there is always \
+             one more stone than hop. The number line is the picture hiding inside a \
+             ruler, a thermometer and every measurement there will ever be."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A number is how far along the line it sits \u{2014} count the hops from \
+                   zero, not the stones."
+            .into(),
     }
 }
 
