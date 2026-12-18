@@ -67,6 +67,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, below_zero),
     (3, multiply_by_ten),
     (3, reading_a_chart),
+    (3, remainders),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -2589,6 +2590,127 @@ fn reading_a_chart(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Taller means more. Read a bar's top for its count, the gap between two for \
                    the difference, and all of them added for the total."
+            .into(),
+    }
+}
+
+/// Division that does not come out even -- the remainder, met as the handful
+/// that is left when a pile will not split into equal groups. The sequel to
+/// `sharing`, which only ever dealt piles that divided perfectly; this is the
+/// commoner case in real life, and the one that later forces fractions and
+/// decimals into existence.
+///
+/// The figure is the whole argument, and it works because the dots fill ROW BY
+/// ROW: a grid `g` wide, filled with `t` dots, lays out as some number of
+/// completely full rows and then one short row at the bottom. Each full row is
+/// one whole group of `g`; the short last row is the remainder -- the dots that
+/// could not finish another group. The quotient is "how many full rows" and the
+/// remainder is "how many stranded in the last one", both countable straight off
+/// the picture. Because a remainder is by definition smaller than a group, the
+/// last row is always genuinely short, so the picture can never be mistaken for
+/// an even division.
+///
+/// This teaches the "groups of a known size" meaning of division (how many
+/// threes in thirteen), which the row-by-row grid shows honestly; the "shared
+/// between so many people" meaning is named in the idea, because a grid cannot
+/// draw a leftover of that kind without a column-major fill the renderer only
+/// does for two rows.
+fn remainders(s: &mut Seed) -> Lesson {
+    // Every division-with-leftover worth drawing, one case per distinct total so
+    // no two rounds share a figure (the grid is sized by the total and the group)
+    // or ask the same thing. Group sizes and quotients are kept small enough that
+    // the grid is a handful of short rows a child can take in at a glance.
+    let mut cases: Vec<(i64, i64, i64, i64)> = Vec::new(); // (total, group, quotient, remainder)
+    for g in 2..=5i64 {
+        for q in 2..=5i64 {
+            for r in 1..g {
+                let t = q * g + r;
+                if !cases.iter().any(|c| c.0 == t) {
+                    cases.push((t, g, q, r));
+                }
+            }
+        }
+    }
+    let deal = s.order(cases.len());
+    let mut rounds = Vec::new();
+    for i in 0..6 {
+        let (t, g, q, r) = cases[deal[i]];
+        // `rows = q + 1`: q full rows of `g`, then one short row holding the `r`
+        // left over. Row-major fill makes the full rows complete before the
+        // short one begins, which is exactly the picture of "fill the groups,
+        // and see what is stranded".
+        let fig =
+            Some(Visual::Dots { rows: (q + 1) as u32, cols: g as u32, lit: t as u32, pair: false, struck: 0 });
+        match i {
+            // How many full groups -- count the full rows.
+            2 | 4 => rounds.push(Round::numeric(
+                s,
+                format!("Put {t} into groups of {g}. How many full groups?"),
+                fig,
+                q,
+                &[q + 1, g, (q - 1).max(1)],
+                format!(
+                    "{q}. Count the full rows \u{2014} each one is a complete group of {g}, and \
+                     there are {q} of them. The short last row does not count: it has only {r}, \
+                     fewer than the {g} a whole group needs. So {t} makes {q} groups of {g} with \
+                     {r} left over."
+                ),
+            )),
+            // Rebuild the total, so the remainder is seen as the bit added back
+            // after the even groups -- division undone is multiply-then-add.
+            5 => rounds.push(Round::numeric(
+                s,
+                format!("{q} groups of {g}, and {r} left over. How many in all?"),
+                fig,
+                t,
+                &[q * g, t + 1, q + g],
+                format!(
+                    "{t}. {q} full groups of {g} is {q} times {g}, which is {}, and then the {r} \
+                     left over join back on: {} + {r} = {t}. That is all a remainder is \u{2014} the \
+                     handful added back after the equal groups are made.",
+                    q * g,
+                    q * g
+                ),
+            )),
+            // How many left over -- the remainder itself, the short last row.
+            _ => rounds.push(Round::numeric(
+                s,
+                format!("Put {t} into groups of {g}. How many left over?"),
+                fig,
+                r,
+                &[g, q, r + 1],
+                format!(
+                    "{r}. The dots fill up row by row, and each full row is a group of {g}. {q} \
+                     rows fill completely \u{2014} the {q} full groups \u{2014} and the last row \
+                     holds only {r}, not enough to make another group of {g}. Those {r} are the \
+                     remainder: what is left when a number will not split evenly."
+                ),
+            )),
+        }
+    }
+    Lesson {
+        slug: "remainders".into(),
+        title: "What is left over".into(),
+        hook: "Share them out and a few are left over. That leftover has a name: the remainder."
+            .into(),
+        idea: vec![
+            "Not every number splits into equal groups. Try to make groups of the same size and \
+             sometimes a few are stranded at the end with nowhere to go \u{2014} too few to start \
+             another group. Those leftover ones are called the remainder."
+                .into(),
+            "The picture fills row by row, and each full row is one whole group. Count the full \
+             rows to get the number of groups, and whatever is left in the short last row is the \
+             remainder. It is always smaller than a group \u{2014} the moment it reached a full \
+             group it would start a new row instead of being left over."
+                .into(),
+            "This is the everyday kind of division. Seven sweets between two children is three \
+             each and one left over; that stubborn last sweet is the remainder, and it is exactly \
+             the leftover that fractions and decimals are invented later to share out."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A remainder is what is left when a number will not split evenly \u{2014} count \
+                   the full rows for the groups, and the short last row is the remainder."
             .into(),
     }
 }
