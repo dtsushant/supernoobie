@@ -79,6 +79,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, remainders),
     (3, measuring),
     (3, carrying),
+    (3, last_digit),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -1184,6 +1185,81 @@ fn carrying(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Ten or more loose ones? Tie ten into a new ten and carry it up \u{2014} one \
                    more ten, ten fewer ones, the same number. Carrying is borrowing undone."
+            .into(),
+    }
+}
+
+/// WHY the last digit alone decides odd or even. The level-2 `odd_and_even`
+/// lesson defines odd and even by pairing and calls the last-digit rule "just a
+/// shortcut"; this is the shortcut earned, and it is a place-value idea, which is
+/// why it sits at level 3 beside `tens_and_ones`. Every full ten splits cleanly
+/// into two fives, so no bundle of ten can ever leave a dot without a partner --
+/// only the loose ones can. So you never have to look past the last digit: the
+/// tens have already paired themselves up and cannot change the answer.
+fn last_digit(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct (tens, ones) pairs dealt from one shuffle, so every round asks a
+    // different number -- which makes every prompt, figure and answer distinct.
+    // The ones digit ranges over both parities, so the lesson shows the last
+    // digit swinging the answer while the tens never do. See `Seed::spread`.
+    let cases: Vec<(i64, i64)> =
+        (2..=5).flat_map(|t| (1..=8).map(move |o| (t, o))).collect();
+    let deal = s.order(cases.len());
+    for i in 0..6 {
+        let (t, o) = cases[deal[i]];
+        let n = 10 * t + o;
+        let even = o % 2 == 0;
+        rounds.push(Round::worded(
+            s,
+            format!("Is {n} odd or even?"),
+            // `t + 1` rows of ten: `t` full rows are the bundles that always
+            // pair up, and the last row holds the `o` loose ones that actually
+            // decide it. `lit = n`, so the picture is exactly `t` tens and `o`
+            // ones -- the same base-ten layout `tens_and_ones` draws.
+            Some(Visual::Dots {
+                rows: (t + 1) as u32,
+                cols: 10,
+                lit: n as u32,
+                pair: false,
+                struck: 0,
+            }),
+            if even { "even" } else { "odd" },
+            if even { &["odd"] } else { &["even"] },
+            format!(
+                "{}. Each of the {t} full tens splits into two fives, so no bundle of ten \
+                 ever leaves a dot without a partner \u{2014} only the {o} loose ones can. {o} \
+                 is {}, so {n} is too. That is why you never look past the last digit: the \
+                 tens have already paired themselves up.",
+                if even { "Even" } else { "Odd" },
+                if even { "even" } else { "odd" }
+            ),
+        ));
+    }
+    Lesson {
+        slug: "last-digit".into(),
+        title: "Only the last digit".into(),
+        hook: "To tell odd from even you ignore every digit but the last. Here is why that \
+               is allowed."
+            .into(),
+        idea: vec![
+            "Pairing up dots tells you odd or even: everybody has a partner, it is even; one \
+             is left over, it is odd. But you were also told a shortcut \u{2014} just look at \
+             the last digit \u{2014} and this is where that shortcut comes from."
+                .into(),
+            "A number drawn in tens is full rows of ten with the loose ones in the last row. \
+             Every full ten splits straight down the middle into two fives, so a bundle of ten \
+             can never be the odd one out: both halves match. The only dots that can be left \
+             without a partner are the loose ones."
+                .into(),
+            "So however many tens a number has \u{2014} ten, forty, nine hundred \u{2014} they \
+             pair themselves up and cannot change the answer. Only the ones digit can, which is \
+             exactly why 34 and 4 and 1,234 are all even, and 35 and 5 and 1,235 are all odd. \
+             The shortcut is not a trick; it is place value doing the work."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Every ten pairs up by itself, so only the last digit can leave one over \
+                   \u{2014} that is why you ignore all the other digits."
             .into(),
     }
 }
