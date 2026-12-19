@@ -3035,6 +3035,60 @@ mod tests {
         assert_eq!(slugs.len(), POOL, "a lesson is unreachable: {slugs:?}");
     }
 
+    /// Rule 10, made a rule rather than a resolution.
+    ///
+    /// On 2026-12-17 the owner answered a `determinant` round correctly and
+    /// still could not say where the idea came from, why it was worth learning,
+    /// or where it is used -- "a correct lesson that leaves 'why would anyone
+    /// learn this' unanswered has taught a trick, not an idea." So `determinant`
+    /// was rewritten as a proper reading section carrying four things no grown-up
+    /// lesson may skip -- what it is in plain language, where it came from, why it
+    /// is worth learning, where it is used -- and the rest of the pool was made to
+    /// copy that shape over the following sessions.
+    ///
+    /// That is content, and a test cannot read for sense: it cannot tell whether
+    /// a paragraph truly explains where an idea came from. What it CAN do is make
+    /// the specific regression that started all this impossible -- a grown-up
+    /// lesson that reverts to two thin paragraphs of "what it is and how to
+    /// compute it". Four parts need room: at least four paragraphs, and a reading
+    /// section's worth of prose rather than a quiz's rubric. The whole pool clears
+    /// this comfortably today (the thinnest is well past it); the floor exists so
+    /// that a future lesson written in a hurry cannot quietly fall back below the
+    /// bar the owner drew by hand.
+    #[test]
+    fn every_grown_lesson_is_a_reading_section_not_a_rubric() {
+        let start = day_index(2026, 12, 1);
+        // A window of POOL days from an arbitrary date straddles two shuffles
+        // and so misses some lessons -- see `the_whole_pool_is_reachable`, which
+        // sweeps a few cycles for the same reason. Do likewise and check each
+        // lesson once, the first day it turns up.
+        let mut checked: Vec<String> = Vec::new();
+        for d in start..start + 4 * POOL as i64 {
+            let l = lesson(d, 0);
+            if checked.contains(&l.slug) {
+                continue;
+            }
+            assert!(
+                l.idea.len() >= 4,
+                "{} has only {} idea paragraphs: rule 10 wants what it is, where it came \
+                 from, why to learn it, and where it is used -- that does not fit in fewer \
+                 than four",
+                l.slug,
+                l.idea.len()
+            );
+            let prose: usize = l.idea.iter().map(|p| p.chars().count()).sum();
+            assert!(
+                prose >= 600,
+                "{}'s reading section is only {prose} characters -- the owner asked for \
+                 substantial teaching, not a longer `why`. A grown-up lesson that short has \
+                 almost certainly dropped the origin, the motivation or the uses",
+                l.slug
+            );
+            checked.push(l.slug);
+        }
+        assert_eq!(checked.len(), POOL, "not every lesson was reached in one cycle");
+    }
+
     #[test]
     fn complex_numbers_read_the_way_a_person_writes_them() {
         assert_eq!(cx(0.0, 1.0), "i");
