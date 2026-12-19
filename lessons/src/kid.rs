@@ -55,6 +55,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, count_in_tens),
     (1, count_back),
     (1, teen_numbers),
+    (1, matching),
     (2, bonds_to_ten),
     (2, fact_families),
     (2, doubles),
@@ -1993,6 +1994,106 @@ fn partners(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Pair them up. Nobody left over is even; one left over is odd. It is \
                    never two."
+            .into(),
+    }
+}
+
+/// One-to-one matching -- comparing two groups by pairing them off, without
+/// counting either one. Give every cup a saucer: if some cups are left with no
+/// saucer, there are more cups, and the number left standing is exactly how many
+/// more. This is the root of both "the same" and "how many more", and a
+/// four-year-old can do it a year before they can subtract -- it is the
+/// one-to-one correspondence Piaget watched for, the step that makes the word
+/// "equal" mean something you can check rather than a thing you are told.
+///
+/// The figure is a top row, solid, and a bottom row of its partners. The grid
+/// fills row by row, so the top row is always full and the bottom runs out
+/// partway: the rightmost columns end up with a solid top and an empty, dashed
+/// bottom -- a top with nobody underneath. Count the empty circles and that is
+/// the answer, which a non-reader gets by touching each gap. One round of the
+/// five matches exactly, nothing left over, so the lesson also shows what "the
+/// same" looks like: two rows with every column full.
+fn matching(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct gaps, 0 through 4, in a shuffled order so the matched round
+    // is not always in the same place. Distinct gaps make every answer
+    // different -- which keeps any two rounds from being the same question --
+    // and make every figure different too: two rows can only coincide if they
+    // share both their width and their filled count, and a different gap forces
+    // one or the other to move.
+    let gaps = s.order(5); // the values 0..=4, shuffled
+    for &g in gaps.iter() {
+        let gap = g as i64;
+        // The smaller group is at least two, so neither row is a single lonely
+        // circle, and the "counted the whole top row" wrong answer (`big`) stays
+        // clear of the real one -- big is small + gap, which with small >= 2 is
+        // always at least two past the gap itself.
+        let small = s.between(2, 4);
+        let big = small + gap;
+        // Top row full (`big`); bottom row `small` filled and the rest dashed,
+        // the missing partners. Row-major fill, so the gaps sit at the end of
+        // the bottom row, directly under the unpartnered tops.
+        let fig = Visual::Dots {
+            rows: 2,
+            cols: big as u32,
+            lit: (big + small) as u32,
+            pair: false,
+            struck: 0,
+        };
+        if gap == 0 {
+            rounds.push(Round::numeric(
+                s,
+                "How many have no partner?",
+                Some(fig),
+                0,
+                &[1, big],
+                format!(
+                    "None \u{2014} every top circle has one underneath it, so the two rows \
+                     are the SAME number: {big} and {big}. That is what matching is for. \
+                     When nothing is left over the two groups are equal, and you knew it \
+                     without counting either row, only by checking that every one found a \
+                     partner."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                "How many have no partner?",
+                Some(fig),
+                gap,
+                &[gap + 1, big],
+                format!(
+                    "{gap}. Count the empty circles at the end \u{2014} those top ones found \
+                     nobody. So the top row has {gap} MORE than the bottom, and you can see \
+                     it by matching instead of counting: {big} against {small} leaves {gap} \
+                     standing alone. Matching is how you compare two piles a whole year \
+                     before you can take one number away from another."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "matching".into(),
+        title: "One each".into(),
+        hook: "Give everyone a partner. Who is left with nobody?".into(),
+        idea: vec![
+            "Two rows of circles, one above the other. Each one on top wants a partner \
+             underneath. Go along the columns together: top, bottom, top, bottom."
+                .into(),
+            "If everybody finds a partner, the two rows are the SAME number \u{2014} and you \
+             knew that without counting either of them. If some on top are left with nobody \
+             below, there are more on top, and the number left standing is exactly how many \
+             more."
+                .into(),
+            "This is matching, and it comes a whole year before taking away. A child who \
+             cannot yet work out eight take five can still line two rows up and SEE that \
+             three are left over. Same answer, found by looking instead of by sums \u{2014} \
+             and it is where 'equal', 'more' and 'fewer' first mean something real."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Pair two groups off. All partnered means the same number; any left over \
+                   means that side has more, by exactly the number left standing."
             .into(),
     }
 }
