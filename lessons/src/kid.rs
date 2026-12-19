@@ -70,6 +70,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, money),
     (2, balance),
     (3, tens_and_ones),
+    (3, borrowing),
     (3, nearest_ten),
     (3, below_zero),
     (3, multiply_by_ten),
@@ -914,6 +915,99 @@ fn tens_and_ones(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A digit's value comes from where it stands. Ten loose ones become one \
                    bundle."
+            .into(),
+    }
+}
+
+/// Subtraction that needs borrowing -- the thing children find hardest in
+/// column take-away, and the exact inverse of the carrying that `tens_and_ones`
+/// teaches. There, ten loose ones are TIED into a new bundle; here one bundle is
+/// BROKEN OPEN into ten loose ones, so there are enough to take from. It is the
+/// same bundling idea run backwards, and once a child sees that "borrowing" is
+/// just untying a bundle, the trick stops being a rule and becomes a thing they
+/// can watch happen.
+///
+/// The figure is the starting number drawn in base ten: full rows of ten are the
+/// bundles, and the part-filled last row is the loose ones. A reader can read
+/// the prompt (this is level 3, not level 1), so the picture is there to make
+/// the unbundling visible rather than to carry the whole question. The two
+/// distractors are the two mistakes children actually make: taking the smaller
+/// digit from the larger in the ones column regardless of which is on top, and
+/// unbundling the ten but forgetting to drop the tens by one.
+fn borrowing(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct (tens, ones) pairs dealt from one shuffle, so every round starts
+    // from a different number -- which makes every prompt, every figure and
+    // every answer distinct. The ones digit is small (1..=4) so a take-away of
+    // more than it always forces a borrow, which is the whole lesson. See
+    // `Seed::spread`.
+    let cases: Vec<(i64, i64)> =
+        (2..=5).flat_map(|t| (1..=4).map(move |o| (t, o))).collect();
+    let deal = s.order(cases.len());
+    for i in 0..6 {
+        let (t, o) = cases[deal[i]];
+        let n = 10 * t + o;
+        // Take away more than the loose ones, so a bundle has to be broken.
+        // Bounded at nine, so it stays a single-digit take-away and the borrow
+        // is of exactly one ten.
+        let k = o + s.between(1, 9 - o);
+        let r = n - k;
+        rounds.push(Round::numeric(
+            s,
+            format!("What is {n} take away {k}?"),
+            // `t + 1` rows of ten: `t` full rows are the bundles, and the last
+            // row holds the `o` loose ones with room beside them. `lit = n`, so
+            // the picture is exactly `t` tens and `o` ones.
+            Some(Visual::Dots {
+                rows: (t + 1) as u32,
+                cols: 10,
+                lit: n as u32,
+                pair: false,
+                struck: 0,
+            }),
+            r,
+            // `10*t + (k - o)` -- took the smaller ones digit from the larger
+            // without borrowing (the classic column-subtraction bug). `r + 10`
+            // -- broke the bundle open but forgot to drop the tens by one.
+            &[10 * t + (k - o), r + 10],
+            format!(
+                "{r}. You cannot take {k} from only {o} loose ones, so break one of the {t} \
+                 tens open into ten ones: now there are {} tens and {} ones. Take {k} from \
+                 {} to leave {}, and {} tens is {}, so {r}. Borrowing is nothing more than \
+                 untying one bundle \u{2014} {n} is still {n}, only rearranged so there is \
+                 enough to take from.",
+                t - 1,
+                10 + o,
+                10 + o,
+                10 + o - k,
+                t - 1,
+                10 * (t - 1)
+            ),
+        ));
+    }
+    Lesson {
+        slug: "borrowing".into(),
+        title: "Breaking a ten open".into(),
+        hook: "When there are not enough ones, untie a bundle. That is all borrowing is.".into(),
+        idea: vec![
+            "The starting number is drawn in tens: each full row of ten is a bundle, and the \
+             loose ones sit in the last row. To take some away, you take them from the loose \
+             ones \u{2014} but what if there are not enough?"
+                .into(),
+            "Then you break one bundle open. A ten untied becomes ten loose ones, so a number \
+             like forty-two can be seen as three tens and twelve ones instead of four tens and \
+             two \u{2014} the very same amount, just rearranged. Now there are plenty of ones \
+             to take from."
+                .into(),
+            "This is exactly carrying run backwards. Carrying ties ten loose ones INTO a bundle; \
+             borrowing breaks a bundle back into ten loose ones. Same idea, opposite direction \
+             \u{2014} and seeing them as one thing is what turns both tricks into something you \
+             can picture instead of a rule you hope you remembered."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Not enough ones? Break a ten into ten ones \u{2014} one fewer ten, ten more \
+                   ones, the same number. Borrowing is carrying undone."
             .into(),
     }
 }
