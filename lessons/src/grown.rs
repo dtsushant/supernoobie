@@ -29,6 +29,8 @@
 //!     gradient descent       feel the slope, step downhill, repeat — no formula
 //!     e                      the one base whose growth rate equals its amount
 //!     a triangular number    1 to n, folded into pairs that each make the same
+//!     Fibonacci              each term the last two added — a rule defined on
+//!                            itself, and the golden ratio hiding in the ratios
 //! ```
 //!
 //! ## Why these and not others
@@ -51,7 +53,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 17;
+pub const POOL: usize = 18;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -111,6 +113,7 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         13 => bell_curve(&mut s),
         14 => gradient_descent(&mut s),
         15 => triangular_numbers(&mut s),
+        16 => fibonacci(&mut s),
         _ => why_e(&mut s),
     }
 }
@@ -2916,6 +2919,117 @@ fn triangular_numbers(s: &mut Seed) -> Lesson {
                    so the sum is the average times the count. For 1 to n that is n(n+1)/2 -- \
                    the triangular numbers, which also count handshakes, edges and the work in \
                    a double loop."
+            .into(),
+    }
+}
+
+/// The Fibonacci sequence, met as what it actually is -- a recurrence, a rule
+/// that defines each term out of the two before it -- rather than a piece of
+/// numerology. The second lesson from the sequences corner, and a deliberate
+/// companion to `triangular_numbers`: that one had a closed formula you could
+/// jump straight to, this one has none worth using, so the only way forward is
+/// to build it up step by step, which is the whole idea of a recurrence.
+///
+/// The figure is the sequence growing: a staircase of bars showing the first
+/// few terms, each visibly the sum of the two to its left, with the next one
+/// asked for. The Bars renderer draws at most eight, so the window stays short,
+/// which is plenty -- the pattern is clear by the third bar.
+///
+/// The neighbour named is the golden ratio: divide each term by the one before
+/// and the ratios close in on it. Where it reaches: it is the plainest example
+/// of a thing defined in terms of itself, the same shape as recursion in code;
+/// it falls out of growth that adds a layer each season, which is why it shows
+/// in pinecones and sunflowers; and it is the worst case of Euclid's gcd, the
+/// input that makes that ancient algorithm take the most steps.
+fn fibonacci(s: &mut Seed) -> Lesson {
+    // The sequence, far enough to show six terms and ask the seventh.
+    let fib = [1i64, 1, 2, 3, 5, 8, 13];
+    let mut rounds = Vec::new();
+    // Distinct window-lengths from one shuffle, so every round shows a different
+    // number of bars and asks for a different term -- no two rounds the same.
+    // Two is the shortest window the rule can be stated over (1 and 1), six the
+    // most the Bars renderer will draw before the next term. See `Seed::spread`.
+    let ks = s.spread(2, 6, 5);
+    for &k in ks.iter() {
+        let k = k as usize;
+        let next = fib[k];
+        let last = fib[k - 1];
+        // The terms so far, as a growing staircase. The answer is the next step
+        // up, which the reader builds by adding the top two bars.
+        let bars = fib[..k]
+            .iter()
+            .map(|&t| Bar { label: t.to_string(), value: t as f64, tone: Tone::Subject })
+            .collect();
+        rounds.push(Round::numeric(
+            s,
+            "What is the next number?",
+            Some(Visual::Bars { bars }),
+            next,
+            // `last` took the last term and forgot to add the one before it;
+            // `next + last` ran on one step too far. Both are the real slips, and
+            // both stay clear of the answer for every window.
+            &[last, next + last],
+            format!(
+                "{next}. Add the last two: {} + {last} = {next}. That is the entire rule -- \
+                 every term is the sum of the two before it, and the sequence 1, 1, 2, 3, 5, \
+                 8, 13 is nothing but that rule applied over and over. There is no shortcut \
+                 formula worth using here; a term only exists once the two beneath it do, \
+                 which is exactly what makes this a recurrence -- a rule written in terms of \
+                 itself.",
+                fib[k - 2]
+            ),
+        ));
+    }
+    Lesson {
+        slug: "fibonacci".into(),
+        title: "Each number is the last two added".into(),
+        hook: "1, 1, 2, 3, 5, 8, 13 -- no pattern to spot, just a rule: add the last two."
+            .into(),
+        idea: vec![
+            "Start with the rule, because the rule is the whole thing. Write 1 and 1, then \
+             each new number is the sum of the two before it: 1+1 is 2, 1+2 is 3, 2+3 is 5, \
+             3+5 is 8, and on -- 1, 1, 2, 3, 5, 8, 13, 21. There is nothing to spot and \
+             nothing to memorise; if you know the last two numbers you can always make the \
+             next, and that is all there is to it."
+                .into(),
+            "A rule that defines each step out of the steps before it is called a \
+             recurrence, and this is the cleanest example there is. Unlike the triangular \
+             numbers, there is no tidy formula you would actually use to leap straight to \
+             the hundredth term -- you build it. That is not a weakness; it is the same shape \
+             as recursion in a computer program, where a thing is defined by a smaller copy \
+             of itself, and meeting it here in seven small numbers makes that idea concrete \
+             before it ever looks intimidating."
+                .into(),
+            "The name is Leonardo of Pisa, nicknamed Fibonacci, who wrote the sequence down \
+             in his Liber Abaci of 1202 as a toy puzzle about breeding rabbits. The rabbits \
+             did not matter; the same book did something that changed Europe, which was to \
+             argue for the Hindu-Arabic numerals -- the 0 to 9 and place value you are \
+             reading this in -- over Roman numerals. The sequence is the part with his name \
+             on it, but the numerals were the gift."
+                .into(),
+            "Here is the surprise, and the neighbour you may half-know. Divide each term by \
+             the one before it -- 2/1, 3/2, 5/3, 8/5, 13/8 -- and those ratios, 2, 1.5, \
+             1.667, 1.6, 1.625, close in on a single number, about 1.618, the golden ratio \
+             usually written with the Greek letter phi. It is the number equal to one plus \
+             its own reciprocal, and it is what the ratios of ANY add-the-last-two sequence \
+             settle on, whatever two numbers you start from."
+                .into(),
+            "And it is not mysticism that it appears in nature. Count the spirals on a \
+             pinecone, a pineapple or a sunflower head and they come in Fibonacci numbers -- \
+             not by magic but because growth that lays down one new part at a time, each \
+             turned from the last by the golden angle, packs the seeds most evenly, and that \
+             turning is the golden ratio at work. The same sequence is also the worst case \
+             of Euclid's two-thousand-year-old algorithm for the greatest common divisor: \
+             feed it two neighbouring Fibonacci numbers and it takes more steps than any \
+             other pair that size, which is the first thing anyone proved about how long an \
+             algorithm can run."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Each term is the last two added -- a rule defined on itself, which is what \
+                   a recurrence is. The ratios of neighbours close in on the golden ratio, \
+                   and that is why the sequence turns up wherever things grow a layer at a \
+                   time."
             .into(),
     }
 }
