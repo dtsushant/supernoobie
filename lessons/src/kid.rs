@@ -51,6 +51,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, pieces),
     (1, hops),
     (1, count_in_twos),
+    (1, count_in_fives),
     (1, count_back),
     (1, teen_numbers),
     (2, bonds_to_ten),
@@ -2231,6 +2232,68 @@ fn count_in_twos(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Each pair is two, so count two, four, six \u{2014} a faster way to reach \
                    the same total."
+            .into(),
+    }
+}
+
+/// Counting in fives -- five, ten, fifteen -- the skip-count behind telling the
+/// time, counting coins and tally marks, and the natural big brother to
+/// `count_in_twos`. Distinct from it in both the step and the picture: there
+/// each column was a PAIR worth two; here each ROW is a hand of five fingers
+/// worth five, so a non-reader counts "five, ten, fifteen" down the hands.
+///
+/// The figure is the whole question: `k` rows of five dots, every row a full
+/// hand, filled row by row. A child who does not yet trust fives can still
+/// touch every dot and count by ones, landing on the same total -- the level-1
+/// promise that no round is ever unwinnable.
+fn count_in_fives(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct hand-counts from one shuffle, so no two rounds show the same
+    // number of rows -- which makes every figure different and every answer
+    // (five times the rows) distinct. See `Seed::spread`.
+    let hands = s.spread(2, 6, 5);
+    for &k in hands.iter() {
+        let total = 5 * k;
+        rounds.push(Round::numeric(
+            s,
+            "Count in fives. How many?",
+            // `k` rows of five, filled row by row so every row is a complete
+            // hand of five -- the picture of "five, ten, fifteen".
+            Some(Visual::Dots { rows: k as u32, cols: 5, lit: total as u32, pair: false, struck: 0 }),
+            total,
+            // `k` counted the HANDS and forgot each is five; `total - 5` lost a
+            // whole hand along the way. Both are the real slips, and both stay
+            // clear of the answer.
+            &[k, total - 5],
+            format!(
+                "{total}. Go down the rows saying five, ten, fifteen \u{2014} each row is a \
+                 hand of five fingers, so each one adds five, not one. There are {k} hands, \
+                 and {k} fives make {total}. If you lose your place, touch every dot and \
+                 count by ones instead; you land on {total} either way, and that is the \
+                 whole point \u{2014} counting in fives is a faster way to do the same sum, \
+                 not a different one."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "count-in-fives".into(),
+        title: "Count in fives".into(),
+        hook: "Five, ten, fifteen. A hand at a time, counting gets faster still.".into(),
+        idea: vec![
+            "The dots come in rows of five, each row a whole hand of fingers. Instead of \
+             counting them one by one, go down the hands: five, ten, fifteen, twenty."
+                .into(),
+            "This is counting in fives, the big brother of counting in twos. Each hand is \
+             five, so each step adds five instead of one, and the number of hands counted \
+             in fives is the total. It is the counting hiding inside a clock face, a \
+             handful of coins and a row of tally marks \u{2014} and if you ever lose track, \
+             touch every dot and count by ones, because fives is only a shortcut to the \
+             same answer, never a different one."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Each hand is five, so count five, ten, fifteen \u{2014} a faster way to \
+                   reach the same total."
             .into(),
     }
 }
