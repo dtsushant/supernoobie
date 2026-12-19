@@ -61,6 +61,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, bonds_to_ten),
     (2, fact_families),
     (2, doubles),
+    (2, halving),
     (2, arrays),
     (2, odd_and_even),
     (2, halves),
@@ -380,6 +381,90 @@ fn doubles(s: &mut Seed) -> Lesson {
         ],
         rounds,
         takeaway: "Learn the doubles, and every pair of neighbours comes free.".into(),
+    }
+}
+
+/// Halving a number -- splitting it into two equal groups -- as the exact
+/// undoing of `doubles`. A child who knows double 6 is 12 is one short step from
+/// knowing half of 12 is 6, and the point of the lesson is to make that one step
+/// rather than treat halving as a separate fact to learn from scratch.
+///
+/// Distinct from `halves`, which is about fractions of a single whole (one slice
+/// out of three, and why 1/8 is smaller than 1/3). This is halving an AMOUNT of
+/// separate things -- share the pile fairly between two -- which is where
+/// doubling, sharing and even numbers all meet.
+///
+/// The figure makes the answer visible: the number split into two equal rows, so
+/// the answer is simply the length of one row and a child who cannot yet recall
+/// the fact can count along a row and be right. Only even numbers, because half
+/// of an odd number is not a whole thing to count -- the lesson that odd numbers
+/// will not split evenly lives in `partners` and `odd_and_even`.
+fn halving(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct half-values from one shuffle, so every round halves a different
+    // number: `h` is the answer and `n = 2h` the number halved, both distinct
+    // across rounds, which makes every prompt, figure and answer distinct. See
+    // `Seed::spread`.
+    let hs = s.spread(2, 10, 6);
+    for (i, &h) in hs.iter().enumerate() {
+        let n = 2 * h;
+        // Two equal rows of `h`, so halving is visibly "split into two fair
+        // rows" and the answer is the length of one row.
+        let fig = Visual::Dots { rows: 2, cols: h as u32, lit: n as u32, pair: false, struck: 0 };
+        if i == 5 {
+            // The link that is the whole point: halving is doubling backwards.
+            rounds.push(Round::numeric(
+                s,
+                format!("Double {h} is {n}. So what is half of {n}?"),
+                Some(fig),
+                h,
+                &[n, h + 1, (h - 1).max(1)],
+                format!(
+                    "{h}. Halving undoes doubling: you just told yourself double {h} is {n}, so \
+                     half of {n} must be {h} \u{2014} the two rows in the picture are the two \
+                     equal halves. Every doubling fact you know is a halving fact read \
+                     backwards, so learning one learns both."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("What is half of {n}?"),
+                Some(fig),
+                h,
+                &[n, h + 1, (h - 1).max(1)],
+                format!(
+                    "{h}. Half means split fairly into two equal groups \u{2014} the picture \
+                     shows {n} as two rows of {h}, so one half is {h}. Count along a single row \
+                     if you are not sure. Halving is sharing between two, and it is doubling \
+                     run backwards: double {h} is {n}, so half of {n} is {h}."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "halving".into(),
+        title: "Half of it".into(),
+        hook: "Split it fairly into two. Halving is doubling run backwards.".into(),
+        idea: vec![
+            "Halving a number means splitting it into two equal groups. The picture shows the \
+             number as two rows the same length, so half of it is the length of one row \u{2014} \
+             count along a single row and that is your answer."
+                .into(),
+            "The useful part: halving is doubling backwards. If you know double 6 is 12, then \
+             you already know half of 12 is 6 \u{2014} it is the same fact read the other way. So \
+             every double you have learned is a halving you get for free, and the other way \
+             round."
+                .into(),
+            "And it only comes out whole for even numbers. Half of an odd number leaves \
+             somebody holding a spare, which is exactly what makes a number odd \u{2014} so \
+             halving and odd-and-even are the same idea seen from two sides."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Half is a fair split into two equal rows \u{2014} and it is just doubling \
+                   backwards, so every double you know is a halving too."
+            .into(),
     }
 }
 
