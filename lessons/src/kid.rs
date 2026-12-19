@@ -57,6 +57,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, teen_numbers),
     (1, matching),
     (1, how_many_pairs),
+    (1, number_track),
     (2, bonds_to_ten),
     (2, fact_families),
     (2, doubles),
@@ -2441,6 +2442,94 @@ fn hops(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A number is how far along the line it sits \u{2014} count the hops from \
                    zero, not the stones."
+            .into(),
+    }
+}
+
+/// Numbers come in a fixed order, and every one has its own place in it -- so a
+/// number is known by its NEIGHBOURS, not only by counting all the way up to it
+/// from one. This is the first step past reciting the count song: a child can
+/// sing "one two three four five" in order and still not know, shown 3 4 _ 6 7,
+/// that the gap can only be five.
+///
+/// Distinct from `one_more_one_less`, which asks the successor of a single
+/// number drawn as dots; here the whole run sits on the line and the question is
+/// which number the empty place belongs to -- ordinal position, the idea the
+/// level-2 `patterns` lesson later generalises to jumps bigger than one. And
+/// distinct from `hops`, which reads the line as DISTANCE from zero; this reads
+/// it as ORDER, which number comes where.
+///
+/// The figure is the whole question and needs no reading: a short run of
+/// counting numbers sits along the line, each on its own tick, and one place is
+/// a bright "?" rather than a number. A non-reader runs a finger along the run
+/// -- "three, four, ...?" -- and the order itself says the answer. The two
+/// distractors are the numbers either side of the gap, both already drawn on the
+/// line, so a child who grabs a neighbour instead of the missing one is gently
+/// caught.
+fn number_track(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct missing numbers from one shuffle, so no two rounds hide the
+    // same number -- which makes every answer distinct and, since the hidden
+    // number is the one drawn as "?", every figure distinct too. The range keeps
+    // a neighbour on each side inside one to ten, so both distractors are real
+    // numbers. See `Seed::spread`.
+    let missing = s.spread(3, 8, 5);
+    // A gap position per round, shuffled, so the empty place is sometimes in the
+    // middle (which number goes BETWEEN) and sometimes at an end (which comes
+    // NEXT, or BEFORE) -- the same ordering asked from both sides.
+    let spots = s.order(5);
+    for i in 0..5 {
+        let m = missing[i];
+        // A window of five consecutive numbers with `m` at position `spots[i]`,
+        // slid back inside one to ten so the run never leaves the line.
+        let lo = (m - spots[i] as i64).clamp(1, 6);
+        let hi = lo + 4;
+        let marks: Vec<Mark> = (lo..=hi)
+            .map(|x| Mark {
+                at: x as f64,
+                label: if x == m { "?".into() } else { x.to_string() },
+                tone: if x == m { Tone::Key } else { Tone::Subject },
+            })
+            .collect();
+        rounds.push(Round::numeric(
+            s,
+            "Which number is missing?",
+            Some(Visual::Line { from: (lo - 1) as f64, to: (hi + 1) as f64, step: 1.0, marks }),
+            m,
+            // The two neighbours of the gap, both already on the line -- the
+            // mistake a child actually makes (grabbing the number next to the
+            // hole) rather than an arbitrary wrong one.
+            &[m - 1, m + 1],
+            format!(
+                "{m}. The counting numbers go in one fixed order along the line, and each has \
+                 its own place: {} comes just before {m} and {} just after, so the empty spot \
+                 can only be {m}. Knowing a number by the ones either side of it \u{2014} not by \
+                 counting all the way up from one \u{2014} is what the count song turns into.",
+                m - 1,
+                m + 1
+            ),
+        ));
+    }
+    Lesson {
+        slug: "number-track".into(),
+        title: "The missing number".into(),
+        hook: "The counting numbers go in order. Which one fell out?".into(),
+        idea: vec![
+            "A row of counting numbers sits along the line, in order, and one place is an \
+             empty question mark. Run a finger along them \u{2014} three, four, and then? \u{2014} \
+             and the order itself tells you which number belongs in the gap."
+                .into(),
+            "This is a real step past reciting \"one two three four five\". A child can sing the \
+             numbers in order and still not know, shown 3 4 _ 6 7, that only five fits the gap. \
+             Knowing a number by its NEIGHBOURS \u{2014} what comes just before and just after, \
+             without counting up from one every time \u{2014} is where the count song finally \
+             becomes counting, and it is what a ruler, a clock face and every number line lean \
+             on."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Every counting number has a fixed place in the order \u{2014} known by the \
+                   one just before it and the one just after, not by starting again from one."
             .into(),
     }
 }
