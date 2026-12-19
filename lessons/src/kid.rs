@@ -56,6 +56,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, count_back),
     (1, teen_numbers),
     (1, matching),
+    (1, how_many_pairs),
     (2, bonds_to_ten),
     (2, fact_families),
     (2, doubles),
@@ -1523,6 +1524,73 @@ fn below_zero(s: &mut Seed) -> Lesson {
 // what to say next, out loud, while pointing. That is the only part of these
 // lessons a four-year-old will not get from the page itself, and it is
 // probably the part that does the teaching.
+
+/// How many pairs -- counting a pile in twos, which is the other way to read a
+/// group and the first taste of division. `partners` asks the same two-row
+/// picture how many are left ALONE, a question about odd and even; this asks how
+/// many PAIRS there are, a question about grouping. A child who can count 2, 4,
+/// 6, 8 up has not yet met the reverse question -- how many twos is eight? -- and
+/// that reverse is where sharing and the times tables are both heading.
+///
+/// The figure stacks the dots two to a column, so a pair is a column and the
+/// answer is how many columns there are: countable by running a finger along
+/// the top row. Only even piles, so every dot has a partner and no column is
+/// half-empty. The tempting wrong answer is the whole count -- all the dots
+/// rather than the stacks -- which is the exact confusion the lesson is for, so
+/// it is always on offer.
+fn how_many_pairs(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct pair-counts 2..=6 in a shuffled order, so every round shows a
+    // different number of columns and asks for a different answer -- no two
+    // rounds the same, and every figure different because the width is the
+    // answer. Two is the fewest pairs worth grouping; six keeps the pile under
+    // a dozen dots.
+    for &k in s.order(5).iter() {
+        let pairs = k as i64 + 2; // 2..=6
+        let n = 2 * pairs;
+        rounds.push(Round::numeric(
+            s,
+            "How many pairs?",
+            // Two rows, filled column by column, so each column is one pair and
+            // counting the columns is counting the pairs.
+            Some(Visual::Dots { rows: 2, cols: pairs as u32, lit: n as u32, pair: true, struck: 0 }),
+            pairs,
+            // The whole count (`n`) is the "counted every dot, not the stacks"
+            // slip; one column too many is the other.
+            &[n, pairs + 1],
+            format!(
+                "{pairs}. Count the STACKS, not the dots \u{2014} run a finger along the top \
+                 and there are {pairs} columns, each one a pair. So {pairs} twos make {n}, and \
+                 that is the same as counting 2, 4, 6 up to {n}, only read backwards: not \
+                 'what do the twos add to' but 'how many twos is {n}'. That backwards question \
+                 is what sharing and the two times table both grow out of."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "how-many-pairs".into(),
+        title: "How many pairs?".into(),
+        hook: "Stack them in twos and count the stacks, not the dots.".into(),
+        idea: vec![
+            "The dots stand in twos, one above the other. Count the columns, not the dots: \
+             each column is one pair."
+                .into(),
+            "This is counting in twos read backwards. Going up is easy \u{2014} 2, 4, 6, 8 \u{2014} \
+             but the useful question is the other one: how many twos is eight? Four, because \
+             there are four stacks. A child who can only count the twos UP has only half of it."
+                .into(),
+            "And this is where division starts, long before the sign. 'How many twos in \
+             eight' is eight shared into twos, and it is also what the two times table \
+             answers from the other end. Grouping a pile into equal stacks and counting the \
+             stacks is one idea standing behind all three."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A pile counted in twos is a row of stacks. How many stacks is how many \
+                   pairs \u{2014} and that is counting in twos, asked backwards."
+            .into(),
+    }
+}
 
 /// How many. The first question in mathematics, and the one everything else
 /// is built on.
