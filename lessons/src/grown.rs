@@ -28,6 +28,7 @@
 //!     the bell curve         a counting shape — most ways to land in the middle
 //!     gradient descent       feel the slope, step downhill, repeat — no formula
 //!     e                      the one base whose growth rate equals its amount
+//!     a triangular number    1 to n, folded into pairs that each make the same
 //! ```
 //!
 //! ## Why these and not others
@@ -50,7 +51,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 16;
+pub const POOL: usize = 17;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -109,6 +110,7 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         12 => matrix_composition(&mut s),
         13 => bell_curve(&mut s),
         14 => gradient_descent(&mut s),
+        15 => triangular_numbers(&mut s),
         _ => why_e(&mut s),
     }
 }
@@ -2805,6 +2807,115 @@ fn gradient_descent(s: &mut Seed) -> Lesson {
         takeaway: "To minimise something you cannot solve, follow its slope downhill in steps \
                    proportional to the steepness. The steps shrink to nothing as you near the \
                    bottom -- unless they are too big, in which case you never arrive at all."
+            .into(),
+    }
+}
+
+/// Triangular numbers: why 1 + 2 + ... + n is n(n+1)/2, met as the pairing trick
+/// rather than a formula handed down. The first grown-up lesson from the
+/// "sequences and series" corner the pool was missing, and it carries a proof in
+/// one sentence -- fold the row and every pair makes the same total -- which is
+/// as much the "geometry and proof" gap as the series one.
+///
+/// The figure is the sum made visible: a staircase of bars 1, 2, ..., n, whose
+/// total length IS the answer. The Bars renderer draws at most eight, so n stays
+/// in 4..=8 -- which also keeps the answer a tidy whole number and the staircase
+/// readable rather than a smear.
+///
+/// The neighbour named is the plain average, the same one `expected_value`
+/// leans on: the mean of 1..n is the middle value (n+1)/2, and a sum is just the
+/// average times how many there are. It also reaches forward to `big_o` -- the
+/// same n(n+1)/2 is how many times a `for i { for j < i }` double loop runs, the
+/// triangle of work behind an O(n^2) -- and to `bell_curve`, since these are the
+/// second diagonal of Pascal's triangle.
+fn triangular_numbers(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct row-counts from one shuffle, so no two rounds sum the same
+    // staircase or share an answer. Capped at eight because the Bars renderer
+    // draws no more, and started at four so the pairing has something to pair.
+    // See `Seed::spread`.
+    let ns = s.spread(4, 8, 5);
+    for &n in ns.iter() {
+        let total = n * (n + 1) / 2;
+        // The staircase: a bar of each height 1..=n, so the figure's whole
+        // length is the sum being asked for and can be read off by eye.
+        let bars = (1..=n)
+            .map(|k| Bar { label: k.to_string(), value: k as f64, tone: Tone::Subject })
+            .collect();
+        rounds.push(Round::numeric(
+            s,
+            format!("1 + 2 + ... + {n} = ?"),
+            Some(Visual::Bars { bars }),
+            total,
+            // `n * (n + 1)` forgot to halve -- the commonest slip, and the whole
+            // point of the pairing. `n * n` is the square somebody reaches for
+            // when they half-remember "n-something". Both stay clear of the
+            // answer for every n in range.
+            &[n * (n + 1), n * n],
+            format!(
+                "{total}. Do not add them one at a time -- fold the row. Pair the 1 with the \
+                 {n}, the 2 with the {}, and so on inward: every pair sums to {}, and there \
+                 are {n} numbers, so {} pairs. That is {} \u{00d7} {} = {} counted as {n} \
+                 lots of {} and halved -- n(n+1)/2. The staircase of bars says the same \
+                 thing: tip a second copy upside down on top and the two make a clean \
+                 {n}-by-{} rectangle, which is why you halve it.",
+                n - 1,
+                n + 1,
+                n,
+                n,
+                n + 1,
+                n * (n + 1),
+                n + 1,
+                n + 1
+            ),
+        ));
+    }
+    Lesson {
+        slug: "triangular-numbers".into(),
+        title: "Adding 1 to n, all at once".into(),
+        hook: "1 + 2 + ... + 100 in seconds, with no adding -- just fold the row in half.".into(),
+        idea: vec![
+            "Start with what the number is. Add up the first few counting numbers -- \
+             1 + 2 + 3 + 4 = 10 -- and you get a triangular number, so called because \
+             that many dots stack into a neat triangle: one on top, then two, then three. \
+             The question is how to add the whole row 1 + 2 + ... + n without grinding \
+             through it a term at a time."
+                .into(),
+            "The trick is to fold the row in half. Write 1, 2, 3, ..., n, then pair the \
+             smallest with the largest: 1 with n, 2 with (n-1), 3 with (n-2). Every pair \
+             adds to the same thing, n+1 -- as one end climbs the other drops to match -- \
+             and there are n numbers, so n/2 such pairs. The total is therefore n/2 copies \
+             of (n+1), which is the formula n(n+1)/2. It is not a rule to memorise; it is \
+             just the pairing, written down."
+                .into(),
+            "That is also where the story usually starts. The tale -- probably polished in \
+             the retelling -- is that a schoolmaster set the ten-year-old Carl Friedrich \
+             Gauss to add 1 to 100 to keep him quiet, and he wrote 5050 almost at once: \
+             fifty pairs, each making 101. Whether or not it happened quite like that, the \
+             pairing is real and it closes the sum for any n in one line."
+                .into(),
+            "The neighbour you already know is the plain average. The numbers 1 to n are \
+             evenly spaced, so their average is just the middle value, (n+1)/2 -- and a sum \
+             is nothing but the average times how many there are: (n+1)/2 \u{00d7} n, the \
+             same n(n+1)/2. Any evenly spaced run adds up the same way, average times count, \
+             which is the whole of what an arithmetic series is. Learn this one and you can \
+             add 7 + 10 + 13 + ... just as fast."
+                .into(),
+            "And it turns up far from sums. It counts handshakes: n people each shake the \
+             other n-1 hands, but every shake was counted twice, so there are n(n-1)/2 of \
+             them -- a triangular number -- which is also the number of edges joining n dots \
+             on a complete graph. It is how many times a double loop 'for i, for j below i' \
+             runs, the triangle of work that makes such code O(n^2) -- the big-O lesson's \
+             n^2 wearing its exact coefficient. And these same numbers are the second \
+             diagonal of Pascal's triangle, so the counting lesson and the bell curve are \
+             looking at the same row from a different side."
+                .into(),
+        ],
+        rounds,
+        takeaway: "To add an evenly spaced run, pair the ends: each pair is the same total, \
+                   so the sum is the average times the count. For 1 to n that is n(n+1)/2 -- \
+                   the triangular numbers, which also count handshakes, edges and the work in \
+                   a double loop."
             .into(),
     }
 }
