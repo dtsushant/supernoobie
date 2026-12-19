@@ -52,6 +52,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, hops),
     (1, count_in_twos),
     (1, count_in_fives),
+    (1, count_in_tens),
     (1, count_back),
     (1, teen_numbers),
     (2, bonds_to_ten),
@@ -2395,6 +2396,75 @@ fn count_in_fives(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Each hand is five, so count five, ten, fifteen \u{2014} a faster way to \
                    reach the same total."
+            .into(),
+    }
+}
+
+/// Counting in tens -- ten, twenty, thirty -- the last and biggest step of the
+/// skip-count family, and the one that reaches all the way to a hundred without
+/// ever counting past ten. `count_in_twos` joined dots in pairs and
+/// `count_in_fives` gathered them into hands; here each ROW is a full ten, so a
+/// non-reader counts "ten, twenty, thirty" down the rows and lands on a big
+/// number by taking only a few steps.
+///
+/// Distinct from both its little brothers in step and picture, and distinct from
+/// `teen_numbers` -- which trusts ONE ten and counts the ones on top of it --
+/// and from `multiply_by_ten` at level 3, which needs reading and names the
+/// place-value rule. Here there is no notation and no rule: only whole tens you
+/// can see, counted. It is the counting that place value will later stand on,
+/// met years before the digits that write it down.
+///
+/// The figure is the whole question: `k` rows of ten dots, every row a complete
+/// ten, filled row by row. A child who does not yet trust the ten can still
+/// touch every dot and count by ones, landing on the same total -- the level-1
+/// promise that no round is ever unwinnable.
+fn count_in_tens(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct ten-counts from one shuffle, so no two rounds show the same
+    // number of rows -- which makes every figure different and every answer
+    // (ten times the rows) distinct. See `Seed::spread`.
+    let tens = s.spread(2, 6, 5);
+    for &k in tens.iter() {
+        let total = 10 * k;
+        rounds.push(Round::numeric(
+            s,
+            "Count in tens. How many?",
+            // `k` rows of ten, filled row by row so every row is a complete
+            // ten -- the picture of "ten, twenty, thirty".
+            Some(Visual::Dots { rows: k as u32, cols: 10, lit: total as u32, pair: false, struck: 0 }),
+            total,
+            // `k` counted the ROWS and forgot each is ten; `total - 10` lost a
+            // whole ten along the way. Both are the real slips, and both stay
+            // clear of the answer.
+            &[k, total - 10],
+            format!(
+                "{total}. Go down the rows saying ten, twenty, thirty \u{2014} each row is a \
+                 full ten, so each one adds ten, not one. There are {k} rows, and {k} tens \
+                 make {total}. If you lose your place, touch every dot and count by ones \
+                 instead; you land on {total} either way, and that is the whole point \u{2014} \
+                 counting in tens is a faster way to do the same sum, not a different one."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "count-in-tens".into(),
+        title: "Count in tens".into(),
+        hook: "Ten, twenty, thirty. A whole row at a time, counting flies.".into(),
+        idea: vec![
+            "The dots come in rows of ten, each row a complete ten. Instead of counting \
+             them one by one, go down the rows: ten, twenty, thirty, forty."
+                .into(),
+            "This is counting in tens, the biggest brother of counting in twos and fives. \
+             Each row is ten, so each step adds ten instead of one, and a few steps reach a \
+             big number \u{2014} counting in tens is how you get all the way to a hundred \
+             without ever counting past ten. It is the counting that place value is built \
+             on later, and if you ever lose track, touch every dot and count by ones, \
+             because tens is only a shortcut to the same answer, never a different one."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Each row is ten, so count ten, twenty, thirty \u{2014} a few steps reach a \
+                   long way."
             .into(),
     }
 }
