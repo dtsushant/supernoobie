@@ -73,6 +73,13 @@ function load() {
       // across rather than coerced.
       aloud_kid: raw.aloud_kid,
       aloud_grown: raw.aloud_grown,
+      // The kid track's level, and the rolling run of answers that moves it.
+      // Carried across here because `save()` writes the whole object back, so a
+      // field `load()` forgot would be dropped on the next write. See
+      // `kidLevel` for what they mean and why only the kid track has them.
+      lvl_kid: raw.lvl_kid,
+      up: raw.up | 0,
+      down: raw.down | 0,
     };
   } catch (e) {
     // A corrupt or unavailable store (private browsing refuses it in some
@@ -114,6 +121,58 @@ function recordDone(day, track, score, total) {
   s.xp += score * 10 + (score === total ? 25 : 0);
   save(s);
   return { streak: s.streak, grew, xp: s.xp, both: (s.done[day] || []).length >= 2 };
+}
+
+// ---------------------------------------------------------------------------
+// the level, and the run of answers that moves it
+//
+// Only the KID track has levels today: level 1 is for a four- to six-year-old
+// who cannot read, and levels 2 and 3 are the reader's end of primary. The dial
+// moves itself -- three right in a row steps up, three wrong steps down -- and
+// it does so with NO announcement, because a four-year-old cannot read a "level
+// up!" banner and pressure is the one thing this page refuses to add. The
+// grown-up track has no levels yet, so this is deliberately kid-only: a
+// grown-up's answers must never nudge the child's level.
+//
+// The level shapes which lesson the DATE serves and which lessons the picture
+// menu offers. It is read once, at boot, and sent as `&level=`; a step takes
+// effect on the next lesson the date brings round, not under the child's hands
+// mid-lesson. That delay is the point -- nothing shifts while a round is open,
+// which is the same no-surprise rule the whole page is built on.
+// ---------------------------------------------------------------------------
+
+const MAX_LEVEL = 3;
+const RUN_TO_STEP = 3;
+
+// The kid track's level right now, always a sane 1..3 whatever the store holds.
+function kidLevel() {
+  const s = load();
+  return Math.min(MAX_LEVEL, Math.max(1, s.lvl_kid || 1));
+}
+
+// Record one answered round on the kid track and move the level if a run of
+// three has built up. Returns nothing on purpose: the new level is picked up by
+// the next fetch, so the lesson in hand never changes underfoot. A right answer
+// grows the "up" run and clears the "down" one, and the reverse for a wrong
+// one; reaching three in either direction steps the level and resets both.
+function noteKidAnswer(right) {
+  const s = load();
+  let up = right ? (s.up | 0) + 1 : 0;
+  let down = right ? 0 : (s.down | 0) + 1;
+  let lvl = Math.min(MAX_LEVEL, Math.max(1, s.lvl_kid || 1));
+  if (up >= RUN_TO_STEP) {
+    lvl = Math.min(MAX_LEVEL, lvl + 1);
+    up = 0;
+    down = 0;
+  } else if (down >= RUN_TO_STEP) {
+    lvl = Math.max(1, lvl - 1);
+    up = 0;
+    down = 0;
+  }
+  s.up = up;
+  s.down = down;
+  s.lvl_kid = lvl;
+  save(s);
 }
 
 // ---------------------------------------------------------------------------
@@ -908,6 +967,10 @@ function lessonView() {
       if (run.marks[run.at] !== undefined) return;
       const right = i === r.answer;
       run.marks[run.at] = right;
+      // Move the kid track's level on a run of three, quietly. Only the kid
+      // track has levels, so a grown-up's answers leave it alone; the new level
+      // is read at the next fetch, never mid-lesson.
+      if (run.track === 'kid') noteKidAnswer(right);
       [...choices.children].forEach((c, j) => {
         c.disabled = true;
         if (j === r.answer) c.classList.add('right');
@@ -1121,7 +1184,10 @@ function fail(msg) {
   const asked = new URLSearchParams(location.search).get('day');
   DAY = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : localDay();
   try {
-    const r = await fetch(`/learn/day.json?day=${encodeURIComponent(DAY)}`);
+    // The kid lesson is served at the reader's own level, which the browser
+    // remembers and the date respects; the grown-up lesson ignores it. A step
+    // taken last session shows up here, on the next day's pick, quietly.
+    const r = await fetch(`/learn/day.json?day=${encodeURIComponent(DAY)}&level=${kidLevel()}`);
     if (!r.ok) throw new Error(`server said ${r.status}`);
     DATA = await r.json();
     DAY = DATA.day || DAY;
