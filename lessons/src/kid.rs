@@ -78,6 +78,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, reading_a_chart),
     (3, remainders),
     (3, measuring),
+    (3, carrying),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -1093,6 +1094,96 @@ fn borrowing(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Not enough ones? Break a ten into ten ones \u{2014} one fewer ten, ten more \
                    ones, the same number. Borrowing is carrying undone."
+            .into(),
+    }
+}
+
+/// Addition that needs carrying -- the exact inverse of `borrowing`, and the
+/// other half of what `tens_and_ones` sets up. When the loose ones add up to ten
+/// or more, ten of them are TIED into a new bundle, which moves up to the tens
+/// column and leaves the leftover ones behind. Borrowing breaks a bundle open;
+/// carrying ties one shut. They are one idea run in opposite directions, and a
+/// child who sees that stops meeting "carry the one" as a rule to memorise and
+/// starts watching a bundle get made.
+///
+/// The figure is the starting number drawn in base ten: full rows of ten are the
+/// bundles, the part-filled last row is the loose ones. A reader can read the
+/// prompt (this is level 3, not level 1), so the picture is there to make the
+/// new bundle visible rather than to carry the whole question. The ones digit is
+/// large (5..=8) and the amount added always pushes the loose ones past ten, so
+/// a carry is forced every round -- that is the whole lesson.
+fn carrying(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct (tens, ones) pairs dealt from one shuffle, so every round starts
+    // from a different number -- which makes every prompt, every figure and
+    // every answer distinct. The ones digit is big (5..=8) so a single-digit
+    // add easily tips it past ten and forces a carry. See `Seed::spread`.
+    let cases: Vec<(i64, i64)> =
+        (2..=5).flat_map(|t| (5..=8).map(move |o| (t, o))).collect();
+    let deal = s.order(cases.len());
+    for i in 0..6 {
+        let (t, o) = cases[deal[i]];
+        let n = 10 * t + o;
+        // Add enough loose ones to overflow ten, but keep it a single-digit
+        // add, so exactly one new ten is tied. `10 - o` is the least that tips
+        // past ten; up to nine is as big as a single digit goes.
+        let k = s.between(10 - o, 9);
+        let r = n + k;
+        let extra = o + k - 10;
+        rounds.push(Round::numeric(
+            s,
+            format!("What is {n} add {k}?"),
+            // `t + 1` rows of ten: `t` full rows are the bundles, and the last
+            // row holds the `o` loose ones with room beside them. `lit = n`, so
+            // the picture is exactly `t` tens and `o` ones, before the carry.
+            Some(Visual::Dots {
+                rows: (t + 1) as u32,
+                cols: 10,
+                lit: n as u32,
+                pair: false,
+                struck: 0,
+            }),
+            r,
+            // `r - 10` -- added the ones right but forgot to carry the new ten
+            // up (the classic carrying slip). `r + 10` -- carried, but also left
+            // a whole ten behind in the ones. Both are off by exactly one
+            // bundle, the thing the lesson is about.
+            &[r - 10, r + 10],
+            format!(
+                "{r}. {o} loose ones and {k} more makes {}, which is too many to be loose \
+                 \u{2014} so tie ten of them into a new bundle and keep {extra} left over. \
+                 That new ten joins the {t} already there: {} tens and {extra} ones is {r}. \
+                 Carrying is nothing more than tying a bundle \u{2014} the exact opposite of \
+                 breaking one open to borrow.",
+                o + k,
+                t + 1
+            ),
+        ));
+    }
+    Lesson {
+        slug: "carrying".into(),
+        title: "Tying a new ten".into(),
+        hook: "When the ones spill past ten, tie ten of them into a bundle. That is carrying."
+            .into(),
+        idea: vec![
+            "The starting number is drawn in tens: each full row of ten is a bundle, and the \
+             loose ones sit in the last row. To add some more, you drop them in with the loose \
+             ones \u{2014} but what if that makes ten or more?"
+                .into(),
+            "Then you tie a new bundle. Ten loose ones become one ten, which moves up to join \
+             the other tens, and only the leftover ones stay loose. A sum like twenty-seven and \
+             five is seen as three whole tens and two ones, the very same amount, just \
+             rearranged so nothing loose is left sitting at ten or more."
+                .into(),
+            "This is exactly borrowing run forwards. Borrowing breaks one bundle back into ten \
+             loose ones; carrying ties ten loose ones INTO a bundle. Same idea, opposite \
+             direction \u{2014} and seeing them as one thing is what turns both tricks into \
+             something you can picture instead of a rule you hope you remembered."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Ten or more loose ones? Tie ten into a new ten and carry it up \u{2014} one \
+                   more ten, ten fewer ones, the same number. Carrying is borrowing undone."
             .into(),
     }
 }
