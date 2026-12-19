@@ -27,6 +27,7 @@
 //!     a matrix product       one motion after another, read right to left
 //!     the bell curve         a counting shape — most ways to land in the middle
 //!     gradient descent       feel the slope, step downhill, repeat — no formula
+//!     e                      the one base whose growth rate equals its amount
 //! ```
 //!
 //! ## Why these and not others
@@ -49,7 +50,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 15;
+pub const POOL: usize = 16;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -107,7 +108,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         11 => pigeonhole(&mut s),
         12 => matrix_composition(&mut s),
         13 => bell_curve(&mut s),
-        _ => gradient_descent(&mut s),
+        14 => gradient_descent(&mut s),
+        _ => why_e(&mut s),
     }
 }
 
@@ -2803,6 +2805,190 @@ fn gradient_descent(s: &mut Seed) -> Lesson {
         takeaway: "To minimise something you cannot solve, follow its slope downhill in steps \
                    proportional to the steepness. The steps shrink to nothing as you near the \
                    bottom -- unless they are too big, in which case you never arrive at all."
+            .into(),
+    }
+}
+
+/// `e`, as the one base whose growth rate equals the amount present -- the
+/// number hiding inside every process that grows or decays in proportion to its
+/// own size. The neighbour the reader half-knows is the derivative: e is the
+/// base that makes `eˣ` its own derivative, so the slope of the curve equals its
+/// height at every point, and that is exactly what the figure shows.
+///
+/// The figure is `the_derivative`'s, reused on purpose: the curve `y = eˣ` with
+/// a short tangent laid against it. Here the point is not how to find the slope
+/// but that the slope you read off IS the height of the curve beneath it --
+/// draw it at any x and the triangle's rise matches the curve's level. Each
+/// round lays the tangent at a different place, so no two figures are the same.
+///
+/// The rounds are worded rather than numeric, like `the_derivative`'s stationary
+/// round: `eˣ` is irrational everywhere, so a numeric answer would be the
+/// `6.4823` this track refuses. What is whole and checkable is the IDEA -- which
+/// function is its own derivative, what continuous compounding tends to, where
+/// proportional change shows up -- so that is what is asked.
+fn why_e(s: &mut Seed) -> Lesson {
+    // The curve y = e^x, sampled once and shared by every round. Over this
+    // window e^x runs from about 0.14 to about 9, so the picture is tall enough
+    // to read a slope off and never off the canvas.
+    let span_lo = -2.0;
+    let span_hi = 2.2;
+    let curve: Vec<(f64, f64)> =
+        (0..=80).map(|k| { let x = span_lo + (span_hi - span_lo) * k as f64 / 80.0; (x, x.exp()) }).collect();
+
+    // A tangent at x = a, drawn as a short segment so the eye compares it with
+    // the curve, not the axes. Its slope is e^a -- which is also the height of
+    // the curve at a, and that coincidence is the whole lesson.
+    let tangent_fig = |a: f64| -> Visual {
+        let h = a.exp();
+        let d = 0.9;
+        Visual::Graph {
+            pts: curve.clone(),
+            segs: vec![Seg {
+                from: (a - d, h - h * d),
+                to: (a + d, h + h * d),
+                label: "slope = height".into(),
+                tone: Tone::Key,
+            }],
+            dots: vec![Dot { at: (a, h), label: format!("x = {a}"), tone: Tone::Subject }],
+            xlabel: "x".into(),
+            ylabel: "eˣ".into(),
+        }
+    };
+    // The bare curve with a point marked, for the rounds that are about where e
+    // comes from rather than about the slope.
+    let point_fig = |a: f64| -> Visual {
+        Visual::Graph {
+            pts: curve.clone(),
+            segs: vec![],
+            dots: vec![Dot { at: (a, a.exp()), label: format!("x = {a}"), tone: Tone::Subject }],
+            xlabel: "x".into(),
+            ylabel: "eˣ".into(),
+        }
+    };
+
+    // Distinct tangent points, so the two slope rounds draw different figures.
+    let spots = s.spread(0, 2, 2);
+    let mut rounds = Vec::new();
+
+    // 1. Read the slope off the tangent -- it is the curve's own height.
+    rounds.push(Round::worded(
+        s,
+        "Read the tangent's steepness off the picture. What does it equal?",
+        Some(tangent_fig(spots[0] as f64)),
+        "the height of the curve here",
+        &["1, everywhere", "0, everywhere", "the x-value"],
+        "The height. This is the one curve whose steepness, at every point, is exactly how \
+         high it already is -- lay the tangent anywhere and its rise matches the level of the \
+         curve beneath it. A thing whose rate of growth equals its current size is growing \
+         exponentially, and e is the base that makes that literally true.",
+    ));
+
+    // 2. So e^x is its own derivative -- name the neighbour.
+    rounds.push(Round::worded(
+        s,
+        "Because its slope always equals its height, eˣ is its own...?",
+        Some(tangent_fig(spots[1] as f64)),
+        "derivative",
+        &["inverse", "logarithm", "reciprocal"],
+        "Derivative. Differentiate eˣ and you get eˣ back, untouched -- it is the only function \
+         (bar multiples of it) that does this, which is why it is the natural solution to \
+         'the rate of change is proportional to the amount', the commonest equation in all of \
+         science. Every other base grows too, but picks up an awkward constant; e is the one \
+         that makes the constant 1.",
+    ));
+
+    // 3. Where it comes from: continuous compounding.
+    rounds.push(Round::worded(
+        s,
+        "£1 at 100% a year, compounded in ever-finer slices, tends towards £...?",
+        Some(point_fig(1.0)),
+        "about 2.72",
+        &["exactly 2", "exactly 3", "infinity"],
+        "About 2.72, which is e. A year at 100% paid once doubles your pound; paid as two lots \
+         of 50% it makes 2.25; monthly, 2.61; by the instant, it piles up to 2.71828... and no \
+         further. Bernoulli hit this ceiling chasing compound interest in 1683, and Euler later \
+         named the number e -- it is what 'as often as possible' converges to, not infinity.",
+    ));
+
+    // 4. Where it shows up: proportional decay.
+    rounds.push(Round::worded(
+        s,
+        "A hot drink loses heat fastest at the moment it is...?",
+        Some(point_fig(0.0)),
+        "hottest",
+        &["coldest", "lukewarm", "always the same rate"],
+        "Hottest. The bigger the gap to room temperature, the faster heat leaves -- the rate is \
+         proportional to the amount left, so the gap shrinks by the same FRACTION each minute, \
+         not the same number of degrees. That is exponential decay, an e curve read backwards, \
+         and the same shape governs radioactivity, a draining capacitor and a drug clearing the \
+         blood. Newton wrote the cooling law in 1701.",
+    ));
+
+    // 5. Pin the number, apart from its famous cousins.
+    rounds.push(Round::worded(
+        s,
+        "e is about 2.718. Which of these is a DIFFERENT famous constant?",
+        Some(point_fig(2.0)),
+        "3.14159, which is π",
+        &["2.71828, the same number", "a rounding of e", "just e written longer"],
+        "π ≈ 3.14159 is the circle constant and has nothing to do with e's growth -- they are \
+         different numbers that turn up in different places. e ≈ 2.71828 is the growth constant; \
+         the golden ratio φ ≈ 1.618 is a third. They get confused because all three are endless, \
+         non-repeating decimals, but each answers its own question, and e's question is 'what \
+         does proportional growth settle on?'.",
+    ));
+
+    Lesson {
+        slug: "why-e".into(),
+        title: "Why e keeps turning up".into(),
+        hook: "Before it is a button on the calculator, e is the one number that describes \
+               anything growing at a rate set by its own size."
+            .into(),
+        idea: vec![
+            // What it is, in plain language.
+            "e is a number, about 2.718, and like π it never ends and never repeats. But where π \
+             is about circles, e is about GROWTH: it is the one base for which the curve y = eˣ \
+             rises, at every single point, exactly as steeply as it is tall. Slope equals height, \
+             everywhere. That one sentence is the whole of e; the rest is consequences."
+                .into(),
+            "Why that matters: a quantity whose rate of change equals its current size is the \
+             definition of growing (or shrinking) in PROPORTION to itself, and that describes an \
+             enormous share of the world -- money earning interest on the interest, a population \
+             breeding in proportion to its numbers, anything where 'more of it makes more of it'. \
+             All of them are the same curve, and e is the number at its heart."
+                .into(),
+            // Where it came from.
+            "Where it came from: compound interest, around 1683. Jacob Bernoulli asked what happens \
+             to £1 at 100% a year if you compound it more and more often -- twice a year, monthly, \
+             daily, by the second. Each refinement earns a little interest-on-the-interest sooner, \
+             so the total climbs: 2, then 2.25, then 2.61, then 2.71... but it does not run away. It \
+             piles up against a ceiling of 2.71828..., and that ceiling is e. Euler gave it the \
+             letter and proved most of what we know about it in the 1700s."
+                .into(),
+            // Why it is worth learning, with the neighbour named.
+            "Why it is worth learning, and where it meets the DERIVATIVE you may already know: eˣ is \
+             the unique function (up to a scale factor) that is its own derivative. Differentiate \
+             it and nothing changes. That is not a curiosity -- it is why e is unavoidable, because \
+             the simplest and most common differential equation in all of science, 'the rate of \
+             change is proportional to the amount present', is solved by an e curve and by nothing \
+             else. Any other base would work too but drag along an ugly constant; e is precisely \
+             the base that makes that constant 1, which is what 'natural' means in natural logarithm."
+                .into(),
+            // Where it is actually used.
+            "Where it actually turns up: radioactive half-lives, a capacitor discharging, a hot drink \
+             cooling, a drug clearing the bloodstream, continuously compounded returns, the bell \
+             curve's eˣ² -- all exponential, all e. And through Euler's formula e^(iθ) it reaches \
+             the complex-rotation lesson too: the same number that governs growth along a line \
+             governs turning around a circle, once the exponent is allowed to be imaginary. A \
+             number that started as a banker's rounding error ties interest, decay, probability and \
+             rotation into one knot."
+                .into(),
+        ],
+        rounds,
+        takeaway: "e ≈ 2.718 is the base whose curve is as steep as it is tall at every point, so \
+                   eˣ is its own derivative. That makes it the natural language of anything that \
+                   grows or decays in proportion to its own size -- interest, populations, cooling, \
+                   radioactivity -- and Euler's formula carries it on to rotation as well."
             .into(),
     }
 }
