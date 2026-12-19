@@ -55,6 +55,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, count_back),
     (1, teen_numbers),
     (2, bonds_to_ten),
+    (2, fact_families),
     (2, doubles),
     (2, arrays),
     (2, odd_and_even),
@@ -202,6 +203,106 @@ fn bonds_to_ten(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Pairs that make ten are the stepping stones. Everything crosses by \
                    stepping on ten first."
+            .into(),
+    }
+}
+
+/// Fact families -- that one split of a whole is really four facts at once:
+/// `a` and `b` make the whole, `b` and `a` make it too, and taking either part
+/// away leaves the other. The thing a child is missing when they can add but
+/// get stuck taking away is that subtraction is not a separate skill -- it is
+/// finding the part of a split you cannot see. Distinct from `bonds_to_ten`,
+/// which drills the nine specific pairs that make ten; this is the general
+/// relationship between a whole and its two parts, and the inverse that falls
+/// out of it, for any whole.
+///
+/// The figure: a row of `whole` circles, `a` of them filled. The filled ones
+/// are one part, the empty ones the other, and the whole row is the whole -- so
+/// all four facts are readable off the one picture by counting the filled, the
+/// empty, or the lot.
+fn fact_families(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct (whole, a) splits dealt from one shuffle, so no two rounds show
+    // the same picture or ask the same thing. Each part is at least two, so
+    // neither the filled nor the empty group is ever a single lonely circle.
+    // See `Seed::spread`.
+    let cases: Vec<(i64, i64)> =
+        (6..=12).flat_map(|w| (2..=w - 2).map(move |a| (w, a))).collect();
+    let deal = s.order(cases.len());
+    for i in 0..5 {
+        let (whole, a) = cases[deal[i]];
+        let b = whole - a;
+        let fig =
+            Visual::Dots { rows: 1, cols: whole as u32, lit: a as u32, pair: false, struck: 0 };
+        if i == 3 {
+            // The inverse, said as taking away.
+            rounds.push(Round::numeric(
+                s,
+                format!("{whole} take away {a}. How many left?"),
+                Some(fig),
+                b,
+                &[a, whole, b + 1],
+                format!(
+                    "{b}. The {a} filled circles are one part; cover them and the {b} empty ones \
+                     are what is left. Taking a part from the whole always leaves the OTHER part \u{2014} \
+                     so {whole} take away {a} is {b}, which is the very same picture as {a} and {b} \
+                     make {whole}, just read with one part hidden."
+                ),
+            ));
+        } else if i == 4 {
+            // Swapping the two parts round.
+            rounds.push(Round::numeric(
+                s,
+                format!("{a} and {b} make {whole}. What do {b} and {a} make?"),
+                Some(fig),
+                whole,
+                &[whole + 1, whole - 1, a],
+                format!(
+                    "{whole}, the same. Swapping the two parts round changes nothing about how \
+                     many there are altogether \u{2014} the filled and empty circles are the same \
+                     circles whichever you count first. So {a} and {b}, and {b} and {a}, are one \
+                     fact and not two."
+                ),
+            ));
+        } else {
+            // The missing part -- subtraction before the word.
+            rounds.push(Round::numeric(
+                s,
+                format!("{whole} is {a} and how many more?"),
+                Some(fig),
+                b,
+                &[a, whole, b + 1],
+                format!(
+                    "{b}. Count the empty circles. The whole row is {whole}, {a} are filled, so \
+                     the rest must be {b} \u{2014} and finding a missing part like this IS taking \
+                     away: {whole} take away {a} is {b}. A child who can see the other part can \
+                     already subtract, before a minus sign means anything."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "fact-families".into(),
+        title: "One picture, four facts".into(),
+        hook: "Split a pile into two and you have not learned one fact but four.".into(),
+        idea: vec![
+            "A row of circles, some filled and some empty. The filled ones are one part, the \
+             empty ones the other, and the whole row is the whole. That is a split, and every \
+             split carries four facts at once."
+                .into(),
+            "Say the whole is seven, with three filled and four empty. Then three and four make \
+             seven, and four and three make seven, and seven take away three leaves four, and \
+             seven take away four leaves three. Four facts, one picture \u{2014} and the two \
+             take-aways are not new, they are the adding read with one part hidden."
+                .into(),
+            "This is the thing a child is missing when they can add but get stuck taking away: \
+             subtraction is not a separate skill, it is finding the part you cannot see. Learn \
+             the split and the taking-away comes with it."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A whole split into two parts is four facts at once \u{2014} two ways to add \
+                   and two to take away \u{2014} and taking away is just finding the part you hid."
             .into(),
     }
 }
