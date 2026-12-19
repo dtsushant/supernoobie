@@ -31,6 +31,8 @@
 //!     a triangular number    1 to n, folded into pairs that each make the same
 //!     Fibonacci              each term the last two added — a rule defined on
 //!                            itself, and the golden ratio hiding in the ratios
+//!     Pythagoras             the square on the slope equals the two on the
+//!                            sides — which is what distance itself is
 //! ```
 //!
 //! ## Why these and not others
@@ -53,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 18;
+pub const POOL: usize = 19;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -114,7 +116,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         14 => gradient_descent(&mut s),
         15 => triangular_numbers(&mut s),
         16 => fibonacci(&mut s),
-        _ => why_e(&mut s),
+        17 => why_e(&mut s),
+        _ => pythagoras(&mut s),
     }
 }
 
@@ -465,18 +468,35 @@ fn the_derivative(s: &mut Seed) -> Lesson {
 fn dot_product(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
     // Dealt from one shuffle, not drawn afresh each round: independent draws
-    // agree with themselves often enough to repeat a question. See
+    // agree with themselves often enough to repeat a question. The earlier fix
+    // shuffled only a's x-component and drew the other three fresh, which was
+    // not enough -- the rule-8 key the tests build STRIPS SIGNS, so two rounds
+    // read as the same question whenever their four components agree in
+    // MAGNITUDE, whatever the signs or the dot product. (It surfaced the day the
+    // pool grew and the day-shuffle lined up a = (1, -2), b = (0, -2) against
+    // a = (-1, -2), b = (0, -2): same magnitudes, same "broadly agree", one
+    // repeated round.) So the pool is keyed on magnitudes and dealt distinct;
+    // signs are added afterwards, which keeps the directions -- and the dot
+    // product's sign, the whole point of the angle rounds -- varied. Both axes
+    // of each vector cannot be zero, because ax and bx start at one. See
     // `Seed::spread`.
-    let axs = s.spread(-4, 4, 5);
+    let mags: Vec<(i64, i64, i64, i64)> = (1..=4)
+        .flat_map(|axm| {
+            (0..=4).flat_map(move |aym| {
+                (1..=4).flat_map(move |bxm| (0..=4).map(move |bym| (axm, aym, bxm, bym)))
+            })
+        })
+        .collect();
+    let deal = s.order(mags.len());
     for i in 0..5 {
-        let ax = axs[i] as f64;
-        let ay = s.between(-4, 4) as f64;
-        let bx = s.between(-4, 4) as f64;
-        let by = s.between(-4, 4) as f64;
-        // Nothing interesting to say about a zero vector, and "the angle
-        // between" is undefined for one.
-        let (ax, ay) = if ax == 0.0 && ay == 0.0 { (3.0, 1.0) } else { (ax, ay) };
-        let (bx, by) = if bx == 0.0 && by == 0.0 { (1.0, 3.0) } else { (bx, by) };
+        let (axm, aym, bxm, bym) = mags[deal[i]];
+        // A sign for each component, kept at +1 where the magnitude is zero so a
+        // "-0" never reaches a label.
+        let sign = |m: i64, s: &mut Seed| if m == 0 { 1 } else { s.pick(&[-1i64, 1]) };
+        let ax = (axm * sign(axm, s)) as f64;
+        let ay = (aym * sign(aym, s)) as f64;
+        let bx = (bxm * sign(bxm, s)) as f64;
+        let by = (bym * sign(bym, s)) as f64;
         let d = ax * bx + ay * by;
         let plane = Visual::Plane {
             span: 5.0,
@@ -2831,6 +2851,197 @@ fn gradient_descent(s: &mut Seed) -> Lesson {
 /// same n(n+1)/2 is how many times a `for i { for j < i }` double loop runs, the
 /// triangle of work behind an O(n^2) -- and to `bell_curve`, since these are the
 /// second diagonal of Pascal's triangle.
+/// Pythagoras' theorem, met as a statement about AREAS rather than a formula to
+/// plug numbers into -- the square drawn on the longest side of a right triangle
+/// has exactly the same area as the two squares on the shorter sides added. It
+/// is the grown-up track's first piece of geometry and its first proof, and it
+/// fills a gap the pool had: all algebra, calculus and probability, no shape.
+///
+/// The figure is the right triangle itself, drawn on squared paper with the two
+/// legs along the grid and the hypotenuse across them, the right angle shaded.
+/// Every round uses an integer Pythagorean triple -- (3,4,5), (5,12,13) and
+/// their kin -- so the slope comes out whole and the answer can be checked in
+/// the head, which is the whole track's rule.
+///
+/// The neighbour named is the dot product, already a lesson: the length of a
+/// vector is the square root of the vector dotted with itself, so |v|^2 = v . v
+/// is Pythagoras wearing algebra's clothes. Where it reaches: it is not really
+/// about triangles at all but about DISTANCE -- the straight-line distance
+/// between two points is the hypotenuse of the triangle their coordinates make,
+/// so the distance formula IS this theorem, and it is how a screen, a map or a
+/// physics engine measures how far anything is from anything.
+fn pythagoras(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Integer triples, deal five distinct ones from one shuffle so no two rounds
+    // draw the same triangle or share an answer. Legs are kept to sixteen so the
+    // triangle fills the grid without the span running away. Each is a genuine
+    // right triangle: 3^2 + 4^2 = 5^2 and so on.
+    let pool: [(i64, i64, i64); 6] =
+        [(3, 4, 5), (6, 8, 10), (9, 12, 15), (5, 12, 13), (8, 15, 17), (12, 16, 20)];
+    let deal = s.order(pool.len());
+    // The right triangle: horizontal leg `a`, vertical leg `b`, hypotenuse
+    // across. The shaded fill is the triangle itself, so the figure reads as a
+    // shape with an area and not just three lines.
+    let tri = |a: i64, b: i64, al: String, bl: String, cl: String, ct: Tone| Visual::Plane {
+        span: (a.max(b) as f64) + 1.0,
+        arrows: vec![
+            Arrow { from: (0.0, 0.0), to: (a as f64, 0.0), label: al, tone: Tone::Subject },
+            Arrow { from: (a as f64, 0.0), to: (a as f64, b as f64), label: bl, tone: Tone::Other },
+            Arrow { from: (0.0, 0.0), to: (a as f64, b as f64), label: cl, tone: ct },
+        ],
+        dots: vec![],
+        fill: vec![
+            Dot { at: (0.0, 0.0), label: String::new(), tone: Tone::Quiet },
+            Dot { at: (a as f64, 0.0), label: String::new(), tone: Tone::Quiet },
+            Dot { at: (a as f64, b as f64), label: String::new(), tone: Tone::Quiet },
+        ],
+    };
+    for i in 0..5 {
+        let (a, b, c) = pool[deal[i]];
+        let (a2, b2, c2) = (a * a, b * b, c * c);
+        match i {
+            // The square on the slope, as an area -- the theorem said straight.
+            2 => rounds.push(Round::numeric(
+                s,
+                format!("The squares on the sides are {a2} and {b2}. The square on the slope?"),
+                Some(tri(a, b, format!("{a}"), format!("{b}"), "?".into(), Tone::Key)),
+                c2,
+                // Squaring the sum of the sides instead of summing the squares;
+                // mistaking the slope's LENGTH for its square; and one off.
+                &[(a + b) * (a + b), c, c2 + 1],
+                format!(
+                    "{c2}. That IS the theorem: the square on the longest side equals the two \
+                     squares on the other sides added, so {a2} + {b2} = {c2}. Not the sides \
+                     added and squared -- {a} + {b} all squared would be {}, which double-counts \
+                     the corner. It is the AREAS that add, which is why the picture is squares \
+                     and not just lengths.",
+                    (a + b) * (a + b)
+                ),
+            )),
+            // A missing leg: the theorem run backwards, which is subtraction.
+            3 => rounds.push(Round::numeric(
+                s,
+                format!("The slope is {c} and one side is {a}. The other side?"),
+                Some(tri(a, b, format!("{a}"), "?".into(), format!("{c}"), Tone::Subject)),
+                b,
+                // Subtracting the sides instead of the squares -- the commonest
+                // slip -- then the known side, then one off.
+                &[c - a, a, b + 1],
+                format!(
+                    "{b}. Run it backwards: the square on the slope is {c2}, take off the square \
+                     on the known side, {a2}, and {c2} - {a2} = {b2} is left -- so the side is \
+                     the root of {b2}, which is {b}. Note it is NOT {c} - {a} = {}; you take the \
+                     squares away from each other, never the sides. Lengths do not subtract that \
+                     way, areas do.",
+                    c - a
+                ),
+            )),
+            // Distance between two points -- the theorem's real job, recast in
+            // coordinates, which is the bridge to everything it is used for.
+            4 => rounds.push(Round::numeric(
+                s,
+                format!("A point is {a} across and {b} up. How far away is it?"),
+                Some(Visual::Plane {
+                    span: (a.max(b) as f64) + 1.0,
+                    arrows: vec![
+                        Arrow { from: (0.0, 0.0), to: (a as f64, 0.0), label: format!("{a}"), tone: Tone::Subject },
+                        Arrow { from: (a as f64, 0.0), to: (a as f64, b as f64), label: format!("{b}"), tone: Tone::Other },
+                        Arrow { from: (0.0, 0.0), to: (a as f64, b as f64), label: "?".into(), tone: Tone::Key },
+                    ],
+                    dots: vec![Dot { at: (a as f64, b as f64), label: format!("({a}, {b})"), tone: Tone::Key }],
+                    fill: vec![],
+                }),
+                c,
+                // Adding the two moves as if the path were straight along the
+                // grid; the longer leg alone; one off.
+                &[a + b, b, c + 1],
+                format!(
+                    "{c}. Going {a} across and {b} up makes a right triangle whose slope is the \
+                     straight-line distance, so it is {c} -- not {} as the crow would have to \
+                     fly if it followed the streets. This is the distance formula exactly: the \
+                     distance between two points is the square root of the across-gap squared \
+                     plus the up-gap squared. Pythagoras is really a statement about how far \
+                     apart things are.",
+                    a + b
+                ),
+            )),
+            // The hypotenuse from the two legs -- the plain forward question.
+            _ => rounds.push(Round::numeric(
+                s,
+                format!("The two sides are {a} and {b}. How long is the slope?"),
+                Some(tri(a, b, format!("{a}"), format!("{b}"), "?".into(), Tone::Key)),
+                c,
+                // Adding the legs -- the mistake the whole theorem exists to
+                // correct -- the longer leg, and one off.
+                &[a + b, b, c + 1],
+                format!(
+                    "{c}. The slope is never the two sides added: {a} + {b} would be {}, and the \
+                     slope is shorter than going along both sides. Square each side and add -- \
+                     {a2} + {b2} = {c2} -- then take the square root, and {c2} is {c} squared, so \
+                     the slope is {c}. Squaring is what stops you being able to just add the \
+                     lengths.",
+                    a + b
+                ),
+            )),
+        }
+    }
+    Lesson {
+        slug: "pythagoras".into(),
+        title: "The square on the slope".into(),
+        hook: "a^2 + b^2 = c^2 is not a formula to plug into -- it is three squares, and \
+               two of them fill the third."
+            .into(),
+        idea: vec![
+            "Start with the picture, because the picture is the theorem. Take a right-angled \
+             triangle -- one corner a perfect square corner -- and draw a square outwards on \
+             each of its three sides. Pythagoras' theorem says the big square, the one on the \
+             longest side, has exactly the same area as the other two squares added together. \
+             That is all it says. The famous a^2 + b^2 = c^2 is just that sentence written \
+             short: a^2 is the area of the square on side a, and the areas add."
+                .into(),
+            "It is one of the oldest things in mathematics. It carries the name of Pythagoras \
+             and his school, around 550 BC, but the Babylonians had tables of these triangles \
+             a thousand years earlier, and Egyptian rope-stretchers made a right angle on \
+             purpose by knotting a loop into twelve equal parts and pulling it taut as a \
+             3-4-5 triangle. People knew the 3-4-5 fact as a building trick long before anyone \
+             proved it held for every right triangle."
+                .into(),
+            "Why learn it, honestly? Because it is what distance IS. The theorem looks like a \
+             fact about triangles, but its real content is that the two directions you can \
+             move -- across and up -- combine into a single straight-line distance, and it \
+             tells you exactly how. Every time something has to know how far apart two points \
+             are, this is the machine underneath, and there is no cheaper or more honest way \
+             to get a straight-line distance out of sideways and upways amounts."
+                .into(),
+            "So where it turns up is: everywhere there are coordinates. The distance between \
+             two points on a map or a screen is the square root of the across-gap squared plus \
+             the up-gap squared -- the distance formula, which is this theorem with the \
+             triangle's corner slid to one of the points. The length of a vector is the same \
+             sum under a root. The neighbour you may already know is the dot product: the \
+             length of a vector v is the square root of v dotted with itself, so |v|^2 = v . v \
+             is Pythagoras in disguise, and the two lessons are one idea. Add a third squared \
+             term and it measures distance in 3D space, which is how a game or a physics engine \
+             knows how far your character is from a wall."
+                .into(),
+            "And there is a proof you can see in one glance, which is worth more than the \
+             formula. Take four copies of the triangle and pack them into a big square with \
+             the slopes facing inward: the hole left in the middle is a square on the slope, \
+             area c^2. Now slide the same four triangles into the corners instead, and the \
+             empty space splits into two squares, one of area a^2 and one of area b^2. Same \
+             big square, same four triangles removed, so the leftover area has not changed -- \
+             c^2 where it was one hole, a^2 + b^2 where it was two. That is not a calculation; \
+             it is just noticing that moving the pieces did not change what was left."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Draw squares on the three sides of a right triangle and the two smaller \
+                   ones fill the largest: a^2 + b^2 = c^2. Read as areas it is a theorem about \
+                   distance -- the straight-line gap between two points -- and it is the same \
+                   fact as |v|^2 = v . v."
+            .into(),
+    }
+}
+
 fn triangular_numbers(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
     // Distinct row-counts from one shuffle, so no two rounds sum the same
