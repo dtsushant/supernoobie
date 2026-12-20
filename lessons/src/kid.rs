@@ -85,6 +85,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, counting_on),
     (3, middle),
     (3, adding_nine),
+    (3, fraction_of),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4191,6 +4192,106 @@ fn grouping(s: &mut Seed) -> Lesson {
                    (grouping). Grouping is just taking the same group away until none are left."
             .into(),
         rounds,
+    }
+}
+
+/// A fraction of an AMOUNT -- "a third of twelve" -- which is a splitting job
+/// and is exactly division, as opposed to `halves`/`fractions` (a slice of one
+/// shape) and `halving` (only ever the half). The bottom number says how many
+/// equal groups to cut the pile into; take one and you have a unit fraction;
+/// take several and the top number says how many. A third of twelve is twelve
+/// cut three ways, which is 12 / 3 -- so a fraction of a number is division in
+/// different clothes, and that is the connection a child usually never meets.
+///
+/// The pile is drawn as `den` equal rows with the taken groups shaded, so the
+/// answer is simply the shaded dots -- a child who cannot do it counts them.
+/// Sits at level 3 beside `grouping` and `tens_and_ones`: it rests on knowing a
+/// pile can be split into equal groups, which `sharing` and `grouping` build.
+fn fraction_of(s: &mut Seed) -> Lesson {
+    // Distinct (groups, size) pairs dealt from one shuffle, so every round cuts
+    // a different pile. The group size is at least two, so no group is a single
+    // lonely dot. See `Seed::spread`.
+    let cases: Vec<(i64, i64)> =
+        (2..=5).flat_map(|d| (2..=6).map(move |e| (d, e))).collect();
+    let deal = s.order(cases.len());
+    let word = |d: i64| match d {
+        2 => "half",
+        3 => "third",
+        4 => "quarter",
+        5 => "fifth",
+        _ => "part",
+    };
+    let mut rounds = Vec::new();
+    for i in 0..4 {
+        let (den, each) = cases[deal[i]];
+        let total = den * each;
+        rounds.push(Round::numeric(
+            s,
+            format!("What is a {} of {total}?", word(den)),
+            // `den` rows of `each`, with the first row shaded -- one group out
+            // of `den`, which is the answer.
+            Some(Visual::Dots { rows: den as u32, cols: each as u32, lit: each as u32, pair: false, struck: 0 }),
+            each,
+            // The whole pile (took everything), and a miscount either side.
+            &[total, each + 1, each - 1],
+            format!(
+                "{each}. A {} means cut {total} into {den} equal groups and take one \u{2014} the \
+                 picture is {den} rows of {each}, with one row shaded, and that row is {each}. The \
+                 bottom number {den} is how many groups you make, so a {} of {total} is simply \
+                 {total} \u{f7} {den}: a fraction of an amount is division. And the more groups \
+                 you cut into the smaller each one is, just like slices of a cake.",
+                word(den),
+                word(den)
+            ),
+        ));
+    }
+    // One non-unit fraction, to show the TOP number doing its job. Guaranteed to
+    // find a pile cut into three or more groups, so "two thirds" and friends
+    // make sense; it may reuse a pile a unit round used, which is a different
+    // question (different answer, different shading) and not a repeat.
+    let (den, each) = deal.iter().map(|&k| cases[k]).find(|(d, _)| *d >= 3).unwrap();
+    let total = den * each;
+    let ans = 2 * each;
+    rounds.push(Round::numeric(
+        s,
+        format!("What is two {}s of {total}?", word(den)),
+        // The same `den` rows, now with TWO shaded -- two groups out of `den`.
+        Some(Visual::Dots { rows: den as u32, cols: each as u32, lit: ans as u32, pair: false, struck: 0 }),
+        ans,
+        // One group only (forgot the top number), the whole pile, and a miscount.
+        &[each, total, ans + 1],
+        format!(
+            "{ans}. 'Two {}s' makes the same {den} equal groups and keeps TWO of them: one group \
+             is {each}, so two are {ans} \u{2014} the two shaded rows. The bottom number {den} \
+             makes the groups; the top number 2 says how many to take. That is the whole of what \
+             a fraction says, whether you are cutting a cake or counting out a pile.",
+            word(den)
+        ),
+    ));
+    Lesson {
+        slug: "fraction-of".into(),
+        title: "A share of an amount".into(),
+        hook: "Half of 12 is 6. But what is a third of 12? Cut into three, take one.".into(),
+        idea: vec![
+            "A fraction of an amount is a splitting job. 'A third of 12' means cut 12 into three \
+             equal groups and take one group \u{2014} and one group of twelve-split-three-ways is \
+             four. Notice what that is: 12 shared three ways is 12 \u{f7} 3. A unit fraction of a \
+             number is just division, which is why finding a third is no harder than sharing \
+             between three."
+                .into(),
+            "The top number says how many of those groups to keep. 'Two thirds of 12' makes the \
+             same three groups of four and keeps two of them, which is eight. So a fraction reads \
+             the same way whether it is a slice of one cake (as in `fractions`) or a share of a \
+             countable pile: the bottom number is how many equal groups, the top is how many you \
+             take. And the cake's trap survives the move \u{2014} a third of 12 is 4 but a quarter \
+             of 12 is only 3, because more groups means smaller groups, even though 4 is the \
+             bigger bottom number."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A fraction of an amount: the bottom says how many equal groups to cut into, the \
+                   top how many to take. A unit fraction is just division you can see."
+            .into(),
     }
 }
 
