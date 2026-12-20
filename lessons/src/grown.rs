@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 20;
+pub const POOL: usize = 21;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -118,7 +118,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         16 => fibonacci(&mut s),
         17 => why_e(&mut s),
         18 => pythagoras(&mut s),
-        _ => bits(&mut s),
+        19 => bits(&mut s),
+        _ => primes_endless(&mut s),
     }
 }
 
@@ -3583,6 +3584,172 @@ fn bits(s: &mut Seed) -> Lesson {
                    apart 2^k things and finding one of n needs log\u{2082}n questions, always \
                    rounded up to the next whole question. It is the logarithm, read base two, \
                    and the reason everything digital has a size."
+            .into(),
+    }
+}
+
+/// `[2, 3, 5]` as the text "2, 3, 5", for a prompt that lists a few primes.
+fn join(xs: &[i64]) -> String {
+    xs.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ")
+}
+
+/// Euclid's proof that the primes never run out -- the grown-up track's first
+/// pure PROOF, which is a whole missing area the pools have been short on.
+///
+/// The thing worth carrying away is not the fact but the MOVE: assume there are
+/// only finitely many, multiply them all and add one, and the number you get is
+/// one above a multiple of every prime you have -- so none of them divides it,
+/// and its prime factors must be new. The famous subtlety, which this lesson is
+/// careful never to fudge, is that that number need not itself be prime; it only
+/// has to have a prime factor outside the list. Small lists (2, 3, 5, 7) are
+/// chosen because there the number happens to be prime and the dots stay
+/// countable, but the `why` and idea state the general claim exactly.
+fn primes_endless(s: &mut Seed) -> Lesson {
+    // The first k primes, for a handful of small k. N = (their product) + 1 is
+    // genuinely prime for every one of these, so "its new prime factor is itself"
+    // is honest here -- and 30031 = 59 x 509, the first k where N is composite,
+    // is handled in prose rather than asked, so no round ever claims N is always
+    // prime. Dealt distinct per round so no two rounds build the same N.
+    let cases: [(&[i64], i64); 4] = [
+        (&[2, 3], 7),
+        (&[2, 3, 5], 31),
+        (&[2, 3, 5, 7], 211),
+        (&[2, 3, 5, 7, 11], 2311),
+    ];
+    // Round 1 is always the smallest list, so its N (7) is small enough to show
+    // as a countable row of dots and to make a readable menu picture. The three
+    // larger lists feed the later rounds, shuffled so two re-rolls differ.
+    let big: Vec<usize> = s.order(3).iter().map(|&i| i + 1).collect();
+    let mut rounds = Vec::new();
+
+    // Round 1: the construction, with the answer countable as dots so "one above
+    // a multiple of everything" is something you can see rather than take on faith.
+    let (list1, n1) = cases[0];
+    let prod1: i64 = list1.iter().product();
+    rounds.push(Round::numeric(
+        s,
+        format!(
+            "Pretend {} are ALL the primes. Multiply them and add one: what is N?",
+            join(list1)
+        ),
+        Some(Visual::Dots {
+            rows: 1,
+            cols: n1 as u32,
+            lit: n1 as u32,
+            pair: false,
+            struck: 0,
+        }),
+        n1,
+        &[prod1, n1 + 1],
+        format!(
+            "N = {prod1} + 1 = {n1}. The point of the +1 is that N now sits exactly one above a \
+             multiple of every prime on the list, so dividing N by any of them leaves remainder \
+             1. N has been built on purpose to dodge all of them."
+        ),
+    ));
+
+    // Round 2: the remainder, which is the whole mechanism in one number.
+    let (list2, n2) = cases[big[0]];
+    let p2 = list2[list2.len() - 1];
+    rounds.push(Round::numeric(
+        s,
+        format!("N = {n2} was built from {}. What is {n2} divided by {p2}, as a remainder?", join(list2)),
+        None,
+        1,
+        &[0, p2 - 1],
+        format!(
+            "Remainder 1. {n2} is a multiple of {p2} plus one -- that is how it was made -- so {p2} \
+             cannot divide it evenly. The same is true of every other prime on the list, which is \
+             the point: N escapes all of them at once."
+        ),
+    ));
+
+    // Round 3: so how many listed primes divide N? None -- a count, so it stays
+    // numeric and the answer is unarguable.
+    let (list3, n3) = cases[big[1]];
+    rounds.push(Round::numeric(
+        s,
+        format!("Of the primes {}, how many divide N = {n3}?", join(list3)),
+        None,
+        0,
+        &[1, list3.len() as i64],
+        format!(
+            "None -- zero of them. Every prime on the list leaves remainder 1 when it divides \
+             {n3}, so not one of them goes in evenly. Whatever {n3} breaks down into, those \
+             factors are not on the list we started with."
+        ),
+    ));
+
+    // Round 4: the inference. Worded, because the lesson IS this sentence, and
+    // the common wrong idea (that N must itself be prime) is offered and refused.
+    rounds.push(Round::worded(
+        s,
+        "N is divisible by none of the known primes. So N must...",
+        None,
+        "have a prime factor not on the list",
+        &["itself always be prime", "be a perfect square"],
+        "A new prime, necessarily. Every whole number is a product of primes; N's prime factors \
+         cannot be any on the list (those all leave remainder 1), so at least one is brand new. \
+         Note it need NOT be that N is prime -- for 2x3x5x7x11x13 + 1 = 30031 = 59 x 509, N is \
+         composite -- but its factors 59 and 509 are still new primes, and that is all the proof \
+         needs.",
+    ));
+
+    // Round 5: the conclusion, generalised to any finite list.
+    rounds.push(Round::worded(
+        s,
+        "This works for ANY finite list of primes. So the primes are...",
+        None,
+        "infinitely many",
+        &["exactly 168 of them", "unknown in number"],
+        "Endless. Hand over any finite list, however long, and the same construction manufactures \
+         a prime you missed -- so no finite list can be complete, and there is no largest prime. \
+         That is a proof by contradiction: we assumed 'finitely many' and the assumption built \
+         its own counterexample.",
+    ));
+
+    Lesson {
+        slug: "primes-endless".into(),
+        title: "The primes never run out".into(),
+        hook: "There is no largest prime -- and a line of schoolboy arithmetic proves it.".into(),
+        idea: vec![
+            "Start with what a prime is and what is being claimed. The primes -- 2, 3, 5, 7, 11, \
+             13, ... -- are the multiplicative atoms: every whole number above 1 is a product of \
+             primes in exactly one way, so they are the periodic table of arithmetic. The claim \
+             here is that this table has no last entry. However far out you go, there is always \
+             another prime, and the gaps between them never close the list off."
+                .into(),
+            "The proof is one move, and it is the thing to remember. Suppose the primes DID run \
+             out, so you could write them all on a card: p1, p2, up to pn. Multiply the whole card \
+             together and add one -- call it N = p1 x p2 x ... x pn + 1. Now N is one more than a \
+             multiple of every prime on the card, so dividing N by any of them leaves remainder 1: \
+             none of them divides N. But N, like every number, is built from primes -- so N's prime \
+             factors are primes that were NOT on the card. The card was supposed to be complete, \
+             and it wasn't. The assumption destroyed itself."
+                .into(),
+            "Where it came from: Euclid, around 300 BC, in Book IX of the Elements -- one of the \
+             oldest arguments in mathematics still taught verbatim, because nobody has found a \
+             cleaner one in twenty-three centuries. It is worth meeting the famous trap, too: N is \
+             not always prime. 2x3x5x7x11x13 + 1 = 30031 looks prime and is actually 59 x 509 -- \
+             but 59 and 509 are new primes all the same, so the proof survives intact. Euclid only \
+             ever claimed N has a new prime FACTOR, never that N is prime; the careless retelling \
+             claims the latter and is wrong."
+                .into(),
+            "Why it is worth learning, and where it is used. First, it is the model proof by \
+             contradiction -- the same shape as the proof that root 2 is irrational, the neighbour \
+             you have probably met: assume the opposite of what you want, follow it honestly, and \
+             watch it collapse. Learn the move here on friendly numbers and you own it everywhere. \
+             Second, the endlessness of primes is load-bearing: RSA, the encryption behind https \
+             and online payments, works by picking two enormous primes and multiplying them, and \
+             it only has somewhere to pick FROM because the primes never thin out to nothing. A \
+             fact proved by a child's arithmetic in 300 BC is what lets you buy something safely \
+             today."
+                .into(),
+        ],
+        rounds,
+        takeaway: "To prove the primes are endless, assume they aren't, multiply your whole list \
+                   and add one: the result dodges every prime you had, so a new one must exist. \
+                   The number need not be prime -- only its factors need be new."
             .into(),
     }
 }
