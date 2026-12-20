@@ -92,6 +92,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, hundreds),
     (3, area),
     (3, perimeter),
+    (3, square_numbers),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4848,6 +4849,103 @@ fn perimeter(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Perimeter is the distance round the edge: add up every side, or for a rectangle \
                    take 2 \u{00d7} (across + down). It is not the area \u{2014} edge, not inside."
+            .into(),
+    }
+}
+
+/// Square numbers -- why "squared" is called squared. A number multiplied by
+/// ITSELF makes a figure that is a genuine square, n rows of n, and the whole
+/// lesson leans on the picture: the answer is the count of a square of dots,
+/// visible to anybody who will count it. It builds on `arrays` and `area` (a
+/// square IS a rectangle with equal sides) and meets head on the mistake every
+/// child makes once -- that 4 squared means 4 doubled.
+fn square_numbers(s: &mut Seed) -> Lesson {
+    // n from 2 to 7, squares 4, 9, 16, 25, 36, 49 -- all distinct, so the six
+    // rounds have six different answers and none can repeat. See `well_formed`.
+    let ns: &[i64] = &[2, 3, 4, 5, 6, 7];
+    let deal = s.order(ns.len());
+    let mut rounds = Vec::new();
+    for i in 0..6 {
+        let n = ns[deal[i]];
+        let sq = n * n;
+        // A full n-by-n block: the square the word is named after.
+        let fig = Some(Visual::Dots { rows: n as u32, cols: n as u32, lit: (n * n) as u32, pair: false, struck: 0 });
+        // The real mistakes: DOUBLING instead of squaring (the big one -- 4
+        // squared read as 8), one row too few, and the next square up. Any that
+        // collide are dropped and padded in `Round::numeric`.
+        let wrong = [2 * n, n * n - n, (n + 1) * (n + 1)];
+        if i == 2 {
+            // The round that says squaring is not doubling, in as many words,
+            // because that is the one error worth spending a round to kill.
+            rounds.push(Round::numeric(
+                s,
+                format!("{n} squared is {n} times {n} \u{2014} NOT {n} + {n}. How many dots?"),
+                fig,
+                sq,
+                &wrong,
+                format!(
+                    "{sq}. This is the trap: squaring is not doubling. Doubling {n} is {n} + {n} = {}, \
+                     just two rows. Squaring {n} is {n} rows OF {n}, the whole block \u{2014} {n} \
+                     \u{00d7} {n} = {sq}. The bigger the number, the further apart the two answers \
+                     grow, so it is worth getting straight now.",
+                    2 * n
+                ),
+            ));
+        } else if i == 5 {
+            // The connection to area: a square number is literally the area of
+            // a square, which is where the word comes from.
+            rounds.push(Round::numeric(
+                s,
+                format!("A square {n} across and {n} down. How many little squares fill it?"),
+                fig,
+                sq,
+                &wrong,
+                format!(
+                    "{sq}. That is why we say '{n} SQUARED': the answer is the AREA of a square with \
+                     side {n} (`area` again), {n} rows of {n} = {sq}. The number and the shape are the \
+                     same thing \u{2014} a square number is exactly the number of tiles that tile a \
+                     perfect square, which no other kind of number does."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("{n} rows of {n}. How many dots in the square?"),
+                fig,
+                sq,
+                &wrong,
+                format!(
+                    "{sq}. Count a row \u{2014} that is {n} \u{2014} and there are {n} rows just like \
+                     it, so it is {n} \u{00d7} {n} = {sq}. Because the rows and the columns match, the \
+                     dots make a perfect square, and a number you reach this way is called a SQUARE \
+                     number."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "square-numbers".into(),
+        title: "Why squared means squared".into(),
+        hook: "Multiply a number by itself and the dots make a real square. That is the whole idea.".into(),
+        idea: vec![
+            "A square number is what you get when you multiply a number by ITSELF: 1, 4, 9, 16, 25, \
+             36. They are called square because the dots really do make a square \u{2014} 3 rows of \
+             3, 5 rows of 5 \u{2014} with the rows and the columns the same length."
+                .into(),
+            "The one thing to keep straight: squaring is not doubling. Doubling 5 is 5 + 5 = 10, two \
+             rows. Squaring 5 is 5 \u{00d7} 5 = 25, five rows of five. They happen to agree at 2 (2 + \
+             2 and 2 \u{00d7} 2 are both 4) and then race apart for ever after \u{2014} which is \
+             exactly why that coincidence is such a good trap."
+                .into(),
+            "This is `area` wearing a different hat. The area of a square with side 4 is 4 \u{00d7} 4 = \
+             16, and '4 squared' means the very same sum \u{2014} that is where the word comes from. So \
+             a square number is the count of tiles that fill a perfect square exactly, which is a thing \
+             no other number can do: you cannot lay 15 tiles into a full square, but you can lay 16."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A square number is a number times itself \u{2014} n rows of n, a real square of \
+                   dots. It is the area of a square, and it is never the same as doubling."
             .into(),
     }
 }
