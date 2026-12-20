@@ -87,6 +87,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, middle),
     (3, adding_nine),
     (3, fraction_of),
+    (3, hundreds),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4363,6 +4364,87 @@ fn make_ten(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "To cross ten, fill ten first: give the bigger number just enough to reach ten, \
                    then add what is left. Ten-and-a-bit is easy."
+            .into(),
+    }
+}
+
+/// Counting in hundreds, and the third place that opens up when you do. Ten ones
+/// make a ten and ten tens make a hundred, so counting in hundreds is the same
+/// 1, 2, 3 moved one seat along: 100, 200, 300. What a child takes from it is
+/// PLACE VALUE -- that a digit is worth whatever its seat says, which is why a
+/// whole-hundred hop bumps the hundreds digit and leaves the tens and ones alone,
+/// exactly as `adding_nine`'s ten-jump bumps the tens and leaves the ones.
+///
+/// Distinct from `count_in_tens`, which hops by ten a row at a time for a child
+/// still inside the first hundred: this is the hundreds seat and three-digit
+/// numbers, the step up into them. The hops are drawn on the line, so the answer
+/// is countable and nothing rests on already reading a three-digit number.
+fn hundreds(s: &mut Seed) -> Lesson {
+    // Six distinct hundreds-counts from one shuffle, so no two rounds hop
+    // between the same pair of hundreds. See `Seed::spread`.
+    let hs = s.spread(2, 8, 6);
+    let mut rounds = Vec::new();
+    for (i, &h) in hs.iter().enumerate() {
+        let start = h * 100;
+        let (a, b, c) = (start, start + 100, start + 200);
+        // Three consecutive hundreds on the line; which of the three is the "?"
+        // rotates, so the child counts on, fills a gap, then counts back rather
+        // than making six of the identical hop.
+        let (ask, given1, given2, prompt) = match i % 3 {
+            0 => (c, a, b, format!("Counting in hundreds: {a}, {b}, then what?")),
+            1 => (b, a, c, format!("Which hundred is missing: {a}, ?, {c}?")),
+            _ => (a, b, c, format!("Count back in hundreds from {b}: what is before?")),
+        };
+        let marks = vec![
+            Mark { at: given1 as f64, label: given1.to_string(), tone: Tone::Subject },
+            Mark { at: given2 as f64, label: given2.to_string(), tone: Tone::Other },
+            Mark { at: ask as f64, label: "?".into(), tone: Tone::Key },
+        ];
+        rounds.push(Round::numeric(
+            s,
+            prompt,
+            Some(Visual::Line {
+                from: (start - 100) as f64,
+                to: (start + 300) as f64,
+                step: 100.0,
+                marks,
+            }),
+            ask,
+            // The hundred either side (a hop too far or not far enough) and the
+            // "moved a ten, not a hundred" slip -- the real near-misses, all
+            // clear of the answer.
+            &[ask + 100, ask - 100, ask + 10],
+            format!(
+                "{ask}. Counting in hundreds goes 100, 200, 300 \u{2014} the very same 1, 2, 3 you \
+                 already know, just moved one seat along to the hundreds. A whole hundred-hop \
+                 bumps only the hundreds digit and leaves the tens and ones sitting at zero, which \
+                 is why the jumps on the line are so big and even. That is place value: a digit is \
+                 worth whatever its seat says, so the first digit of a three-figure number counts \
+                 for the most."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "hundreds".into(),
+        title: "Into the hundreds".into(),
+        hook: "100, 200, 300 is just 1, 2, 3 moved up a seat. Count in hundreds.".into(),
+        idea: vec![
+            "Ten ones make a ten, and ten tens make a hundred \u{2014} a hundred is a square of ten \
+             rows of ten. Once you can count in tens, counting in hundreds is the same thing one \
+             step bigger: 100, 200, 300, 400. It is the 1, 2, 3, 4 you already know with two zeros \
+             stuck on the end, because each hop is a whole hundred at once."
+                .into(),
+            "That is where three-digit numbers come from, and where PLACE VALUE starts to earn its \
+             name. A number like 352 has three seats \u{2014} 3 in the hundreds, 5 in the tens, 2 \
+             in the ones \u{2014} and the seat a digit sits in is what says how much it is worth. \
+             The 3 in 352 is worth three hundred, far more than the 2, even though 3 and 2 are \
+             next-door numbers. Jumping on a whole hundred changes only the hundreds seat, the same \
+             way adding a ten (`adding_nine`) changes only the tens and leaves the ones alone."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Counting in hundreds is counting 1, 2, 3 in a bigger seat \u{2014} a hundred-hop \
+                   changes only the hundreds digit. That seat is what place value means."
             .into(),
     }
 }
