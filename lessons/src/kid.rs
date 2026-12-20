@@ -72,6 +72,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, balance),
     (2, difference),
     (2, grouping),
+    (2, make_ten),
     (3, tens_and_ones),
     (3, borrowing),
     (3, nearest_ten),
@@ -4291,6 +4292,77 @@ fn fraction_of(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A fraction of an amount: the bottom says how many equal groups to cut into, the \
                    top how many to take. A unit fraction is just division you can see."
+            .into(),
+    }
+}
+
+/// Bridging through ten -- the central mental-addition strategy. Crossing ten
+/// is the hard part of adding, so you get to ten first: to add 8 and 5, give the
+/// 8 the two it needs to make ten, then add the three left over. You never add
+/// anything harder than "ten and a bit".
+///
+/// Distinct from its neighbours. `bonds_to_ten` drills the pairs that make ten;
+/// this USES them, as the size of the first step. `counting_on` hops the whole
+/// second number one stone at a time; this breaks that number AT ten instead,
+/// because "ten and three" is a sum the eyes already know. The figure is a
+/// double ten-frame holding the answer, so the first row filling to ten and the
+/// rest spilling over is the strategy made visible, and a child counts the lit
+/// dots.
+fn make_ten(s: &mut Seed) -> Lesson {
+    // Distinct (a, b) pairs dealt from one shuffle, so every round adds a
+    // different pair. `a` is the number taken up to ten (6..=9), `b` the one
+    // split, never larger than `a`, and the pair always crosses ten so the
+    // bridge is always needed. See `Seed::spread`.
+    let cases: Vec<(i64, i64)> = (6..=9)
+        .flat_map(|a| (2..=9).map(move |b| (a, b)))
+        .filter(|(a, b)| b <= a && a + b >= 11)
+        .collect();
+    let deal = s.order(cases.len());
+    let mut rounds = Vec::new();
+    for i in 0..5 {
+        let (a, b) = cases[deal[i]];
+        let sum = a + b;
+        let need = 10 - a; // what `a` needs to reach ten
+        let left = sum - 10; // what is left of `b` after filling the ten
+        rounds.push(Round::numeric(
+            s,
+            format!("What is {a} + {b}?"),
+            // A double ten-frame holding the answer: the first row of ten fills,
+            // the rest spill into the second row -- a ten and a bit.
+            Some(Visual::Dots { rows: 2, cols: 10, lit: sum as u32, pair: false, struck: 0 }),
+            sum,
+            // Stopped at ten (forgot the leftover), and a miscount above.
+            &[10, sum + 1],
+            format!(
+                "{sum}. {a} needs just {need} more to reach ten, so split the {b} into {need} and \
+                 {left}: the {need} finishes the ten, and ten and {left} is {sum}. See it in the \
+                 frame \u{2014} the first row fills right up to ten, and only {left} spills into \
+                 the second. You never cross ten the hard way; you land ON ten, and then it is \
+                 only ten-and-a-bit."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "make-ten".into(),
+        title: "Make ten on the way".into(),
+        hook: "8 + 5? Give the 8 two to make ten, then the three left over. Thirteen.".into(),
+        idea: vec![
+            "Crossing ten is the hard part of adding, and there is a trick that turns it easy: \
+             get to ten first. To add 8 and 5, notice 8 needs only 2 to reach ten \u{2014} so \
+             split the 5 into 2 and 3. The 2 finishes the ten, and ten and the leftover 3 is 13. \
+             You never have to add anything harder than a ten and a few."
+                .into(),
+            "This is why the pairs that make ten (`bonds_to_ten`) are worth knowing by heart: \
+             they tell you at a glance how far each number is from ten, which is the size of that \
+             first step. It is a different route from counting on (`counting_on`): instead of \
+             hopping the whole second number one stone at a time, you break it at ten, because \
+             'ten and three' is a sum your eyes already read without counting. Every hard-looking \
+             addition across ten hides an easy ten-and-a-bit once you make the ten."
+                .into(),
+        ],
+        rounds,
+        takeaway: "To cross ten, fill ten first: give the bigger number just enough to reach ten, \
+                   then add what is left. Ten-and-a-bit is easy."
             .into(),
     }
 }
