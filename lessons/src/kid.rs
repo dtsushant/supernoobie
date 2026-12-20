@@ -89,6 +89,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, adding_nine),
     (3, fraction_of),
     (3, hundreds),
+    (3, area),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4533,6 +4534,132 @@ fn hundreds(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Counting in hundreds is counting 1, 2, 3 in a bigger seat \u{2014} a hundred-hop \
                    changes only the hundreds digit. That seat is what place value means."
+            .into(),
+    }
+}
+
+/// Area, as the thing you can count: how many little squares it takes to cover a
+/// shape. The track's first measurement of SPACE rather than of a line
+/// (`measuring`) or a line of amounts. It is deliberately the same rectangle of
+/// dots as `arrays`, because that is the point -- a times table and an area are
+/// one act of counting equal rows, and seeing that is worth more than being told
+/// "area = length x width" as a formula. The square neighbour it leans on is
+/// `arrays`; the idea it starts is square units, which is where real measuring
+/// of surfaces and, later, integration all begin.
+fn area(s: &mut Seed) -> Lesson {
+    // Each rectangle has a DIFFERENT area, so the six rounds have six different
+    // answers and no two can read as the same question -- see `well_formed`.
+    // (w, h) is w squares across and h rows down; the areas are
+    // 6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 24, 25 -- all distinct, so dealing
+    // any six of them gives six distinct answers.
+    let cases: &[(i64, i64)] = &[
+        (2, 3),
+        (2, 4),
+        (3, 3),
+        (2, 5),
+        (3, 4),
+        (2, 7),
+        (3, 5),
+        (4, 4),
+        (3, 6),
+        (4, 5),
+        (4, 6),
+        (5, 5),
+    ];
+    let deal = s.order(cases.len());
+    let mut rounds = Vec::new();
+    for i in 0..6 {
+        let (w, h) = cases[deal[i]];
+        let area = w * h;
+        let fig = Some(Visual::Dots {
+            rows: h as u32,
+            cols: w as u32,
+            lit: area as u32,
+            pair: false,
+            struck: 0,
+        });
+        // The classic area mistakes make the truest distractors: ADDING the
+        // sides instead of multiplying, counting the PERIMETER (the distance
+        // round the edge) instead of the squares inside, and one row short.
+        // Any that collide with the answer or each other are dropped and padded
+        // in `Round::numeric`, so `4 x 4` losing its 2(w+h) = 16 twin is safe.
+        let wrong = [w + h, 2 * (w + h), area - w];
+        if i == 4 {
+            // The shortcut round: the squares come in equal rows, so you may
+            // multiply instead of counting -- which is the whole reason a
+            // rectangle's area IS length times width.
+            rounds.push(Round::numeric(
+                s,
+                format!("{w} in a row, {h} rows. Don't count \u{2014} work it out."),
+                fig,
+                area,
+                &wrong,
+                format!(
+                    "{area}. You could count all {area} squares, but you do not have to: there are \
+                     {w} in every row and {h} rows, so {w} \u{00d7} {h} = {area}. Multiplying is \
+                     just a quick way to count squares that come in equal rows \u{2014} and that is \
+                     exactly why a rectangle's area is 'across times down'."
+                ),
+            ));
+        } else if i == 5 {
+            // The round that makes area its own idea and not a second times
+            // table: the same squares can be pushed into a different rectangle,
+            // and the amount of covering does not change. The figure stays this
+            // rectangle; the point lives in the reason.
+            rounds.push(Round::numeric(
+                s,
+                format!("How many squares cover this {w} by {h}?"),
+                fig,
+                area,
+                &wrong,
+                format!(
+                    "{area}. Here it is {w} across and {h} down, {w} \u{00d7} {h} = {area} squares \
+                     \u{2014} but those same {area} squares would also sit as a different rectangle, \
+                     pushed into a new shape with the very same covering. Area counts the squares \
+                     INSIDE, not the length of the edge: change the outline, keep the squares, and \
+                     the area is unchanged."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("{w} squares across, {h} rows down. How many cover it?"),
+                fig,
+                area,
+                &wrong,
+                format!(
+                    "{area}. Count one row \u{2014} that is {w} squares \u{2014} and there are {h} \
+                     rows just like it, so it is {w} taken {h} times: {w} \u{00d7} {h} = {area}. \
+                     That count of little squares is the AREA, the amount of flat space the \
+                     rectangle covers, measured in square units you can see."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "area".into(),
+        title: "Area is counting squares".into(),
+        hook: "How much space does it cover? Lay little squares on it and count them.".into(),
+        idea: vec![
+            "Area is how much flat space a shape covers. You measure it by laying equal little \
+             squares over the shape and counting them \u{2014} that many SQUARE UNITS is its area. \
+             It is the same move as measuring a length by counting equal steps along a ruler \
+             (`measuring`), only now the steps cover a surface instead of a line."
+                .into(),
+            "For a rectangle you need not count one square at a time. They come in equal rows, so \
+             the area is just how many are in a row times how many rows \u{2014} across times down. \
+             That is the `arrays` rectangle again: a times table and an area are one act of \
+             counting equal rows, which is why the same picture answers both."
+                .into(),
+            "And here is the part worth keeping: the SAME number of squares can be pushed into \
+             different rectangles. Twelve squares make a 3-by-4 or a 2-by-6 \u{2014} same area, \
+             different shape. Area counts the squares that fill a shape, not the length of its \
+             edge, so two shapes that look nothing alike can cover exactly the same amount."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Area is the number of unit squares that cover a shape. For a rectangle it is \
+                   across times down \u{2014} and the same squares can make different rectangles."
             .into(),
     }
 }
