@@ -91,6 +91,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, fraction_of),
     (3, hundreds),
     (3, area),
+    (3, perimeter),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4746,6 +4747,107 @@ fn area(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Area is the number of unit squares that cover a shape. For a rectangle it is \
                    across times down \u{2014} and the same squares can make different rectangles."
+            .into(),
+    }
+}
+
+/// Perimeter -- the distance all the way round the edge. The partner of `area`,
+/// and written to stand against it: area counts the squares INSIDE, perimeter
+/// counts the steps AROUND. The `area` lesson already uses the perimeter as a
+/// wrong answer and warns against it; this is the lesson that makes it the right
+/// answer, so a child learns the two are different measurements of the same box.
+fn perimeter(s: &mut Seed) -> Lesson {
+    // Six rectangles whose half-perimeters w+h are 5, 6, 7, 8, 9, 10 -- so the
+    // perimeters 2(w+h) are 10, 12, 14, 16, 18, 20, all distinct, and no two
+    // rounds can read as the same question. See `well_formed`.
+    let cases: &[(i64, i64)] = &[(2, 3), (2, 4), (3, 4), (3, 5), (4, 5), (4, 6)];
+    let deal = s.order(cases.len());
+    let mut rounds = Vec::new();
+    for i in 0..6 {
+        let (w, h) = cases[deal[i]];
+        let per = 2 * (w + h);
+        let area = w * h;
+        // All the squares filled, so the rectangle reads as one solid block and
+        // the edge to be counted is its outline.
+        let fig = Some(Visual::Dots { rows: h as u32, cols: w as u32, lit: (w * h) as u32, pair: false, struck: 0 });
+        // The true mistakes: counting the squares INSIDE (that is the area, the
+        // other lesson), going round only ONE of each side (w + h, half the
+        // way), and forgetting that the four corner squares each sit on TWO
+        // sides. Collisions are dropped and padded in `Round::numeric`.
+        let wrong = [area, w + h, per - 2];
+        if i == 3 {
+            // The round that holds area and perimeter up side by side, because
+            // the whole point is that they are different numbers for the same
+            // box -- the confusion the `area` lesson flagged, met head on.
+            rounds.push(Round::numeric(
+                s,
+                format!("This box covers {area} squares. How far is it all the way ROUND the edge?"),
+                fig,
+                per,
+                &wrong,
+                format!(
+                    "{per} steps. Careful \u{2014} {area} is the AREA, the squares filling it in. The \
+                     perimeter is the walk around the OUTSIDE: {w} along the top, {w} along the \
+                     bottom, {h} up each side, which is {w} + {w} + {h} + {h} = {per}. Same box, two \
+                     different measurements: one counts inside, one counts the edge."
+                ),
+            ));
+        } else if i == 5 {
+            // The shortcut, which is where 2 x (length + width) comes from.
+            rounds.push(Round::numeric(
+                s,
+                format!("{w} across and {h} down. What is the distance round the edge?"),
+                fig,
+                per,
+                &wrong,
+                format!(
+                    "{per}. You could count every step round the outside, but you need not: there is \
+                     a top and a bottom of {w} each, and two sides of {h} each, so it is {w} + {w} + \
+                     {h} + {h} = {per}. That is the same as 2 \u{00d7} ({w} + {h}) \u{2014} two of 'one \
+                     long side plus one short side' \u{2014} which is the quick way to find any \
+                     rectangle's perimeter."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("How many steps to walk all the way round this {w} by {h} box?"),
+                fig,
+                per,
+                &wrong,
+                format!(
+                    "{per} steps. Start at a corner and count the squares along each edge: {w} across \
+                     the top, {h} down the side, {w} back along the bottom, {h} up the other side. \
+                     {w} + {h} + {w} + {h} = {per}. The perimeter is that whole trip round the OUTSIDE \
+                     \u{2014} it says nothing about how many squares are inside."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "perimeter".into(),
+        title: "All the way round".into(),
+        hook: "How far is it round the edge of a shape? Walk it, counting your steps.".into(),
+        idea: vec![
+            "The perimeter is the distance all the way round the outside of a shape \u{2014} the \
+             length of the fence you would need to go round a field. You find it by counting the \
+             steps along every edge and adding them up, back to where you started."
+                .into(),
+            "This is the twin of `area`, and the two are forever being muddled, so hold them apart: \
+             AREA is the squares that fill a shape IN; PERIMETER is the walk round its EDGE. A box \
+             can cover 12 squares and have a perimeter of 14 \u{2014} two different numbers measuring \
+             two different things about the very same box."
+                .into(),
+            "For a rectangle there is a shortcut. It has two long sides the same and two short sides \
+             the same, so the perimeter is one of each, doubled: 2 \u{00d7} (across + down). And here \
+             is the surprise worth keeping \u{2014} shapes with the SAME perimeter can hold very \
+             different areas, which is why a long thin field and a square one can need the same fence \
+             yet grow wildly different amounts of grass."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Perimeter is the distance round the edge: add up every side, or for a rectangle \
+                   take 2 \u{00d7} (across + down). It is not the area \u{2014} edge, not inside."
             .into(),
     }
 }
