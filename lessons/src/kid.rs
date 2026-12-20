@@ -70,6 +70,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, sharing),
     (2, money),
     (2, balance),
+    (2, difference),
     (3, tens_and_ones),
     (3, borrowing),
     (3, nearest_ten),
@@ -82,6 +83,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, last_digit),
     (3, counting_on),
     (3, middle),
+    (3, adding_nine),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -3937,6 +3939,171 @@ fn middle(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "The middle of two numbers is the same distance from each \u{2014} walk in from \
                    both ends, or add them and halve. That halving is the average."
+            .into(),
+    }
+}
+
+/// Subtraction as the DISTANCE between two numbers, found by counting UP from
+/// the smaller -- the second meaning of take-away, and often the easier one.
+/// "Fifteen take away thirteen" sounds like work; "how far from thirteen to
+/// fifteen" is plainly two. Both are 15 - 13, and seeing that subtraction
+/// answers "how far apart?" as well as "how many left?" is what makes
+/// change-from-a-pound and "how many more until..." feel like one question.
+///
+/// Distinct from its neighbours on the line: `counting_on` adds by hopping from
+/// a single marked start; `middle` marks both ends and asks the point between.
+/// Here both ends are marked and the question is the GAP itself. The answer is
+/// countable -- stand on the near end and count the hops to the far one -- so
+/// nothing rests on already knowing the take-away fact the lesson is building.
+fn difference(s: &mut Seed) -> Lesson {
+    // Five distinct gaps from one shuffle, so no two rounds answer the same
+    // number. The near end is spaced out per round (a stride of seven dwarfs the
+    // small wobble), so every pair of ends is distinct and every start positive.
+    // See `Seed::spread`.
+    let gaps = s.spread(2, 8, 5);
+    let mut rounds = Vec::new();
+    for (i, &gap) in gaps.iter().enumerate() {
+        let lo = 3 + (i as i64) * 7 + gap % 3;
+        let hi = lo + gap;
+        rounds.push(Round::numeric(
+            s,
+            format!("How far from {lo} to {hi}?"),
+            Some(Visual::Line {
+                from: (lo - 1) as f64,
+                to: (hi + 1) as f64,
+                step: 1.0,
+                // Both ends bright and labelled; the gap between is what the
+                // child counts, so nothing in between is marked for them.
+                marks: vec![
+                    Mark { at: lo as f64, label: lo.to_string(), tone: Tone::Subject },
+                    Mark { at: hi as f64, label: hi.to_string(), tone: Tone::Other },
+                ],
+            }),
+            gap,
+            // One hop too many and one too few -- the fence-post slip of counting
+            // the stone you start on, which is the mistake this lesson exists to
+            // head off. Both stay clear of the answer.
+            &[gap + 1, gap - 1],
+            format!(
+                "{gap}. Do not take {lo} away stone by stone \u{2014} stand on {lo} and count \
+                 the hops up to {hi}, and there are {gap}. That gap IS {hi} take away {lo}, so \
+                 subtraction answers 'how far apart?' every bit as much as 'how many left?'. \
+                 Count the JUMPS between the stones, not the stones themselves, or you will be \
+                 one out. Counting up from the smaller is usually the easier way to find it."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "difference".into(),
+        title: "How far apart".into(),
+        hook: "15 take away 13 sounds hard. How far from 13 to 15? Two. Same sum.".into(),
+        idea: vec![
+            "Take-away has two meanings and school usually teaches only the first. One is 'start \
+             with a pile and remove some' \u{2014} that is counting back. The other is 'how far \
+             apart are these two numbers', and you find THAT by counting UP from the smaller to \
+             the bigger. Both are the same subtraction: the gap from 13 to 15 is 2, and that is \
+             exactly 15 take away 13."
+                .into(),
+            "Counting up is often far easier than counting back, which is why a shopkeeper gives \
+             change that way \u{2014} from 13, hop to 15 is two. It is also where subtraction \
+             stops being only about getting smaller: 'how many more do I need', 'how many years \
+             until', 'how much taller' are all this same gap on the line, measured from the near \
+             end up. This is the mirror of `counting_on` \u{2014} there you hop forward to ADD, \
+             here you count the hops to find a DIFFERENCE."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Subtraction is the gap between two numbers, not only taking some away \u{2014} \
+                   count UP from the smaller and the hops are your answer."
+            .into(),
+    }
+}
+
+/// Adding nine (and its neighbours) by leaning on ten -- the first mental
+/// SHORTCUT a child meets, as opposed to a faster count. Nine is one less than
+/// ten, and a ten-jump is the easiest move on the whole line because it bumps
+/// the tens digit and leaves the ones alone. So to add nine you make the easy
+/// ten-jump and step one back; to add eight, step back two; to add eleven, step
+/// one forward. The ten does the work every time.
+///
+/// Distinct from `counting_on`, which hops the addend exactly, stone by stone.
+/// Here the point is ONE big easy hop of ten and then a nudge, which is why it
+/// sits at level 3 beside place value: the trick only makes sense once a
+/// ten-jump is known to leave the ones untouched. The start and the ten-landing
+/// are both marked, so the overshoot or undershoot is visible; the answer is
+/// left blank, because adjusting to it is the exercise.
+fn adding_nine(s: &mut Seed) -> Lesson {
+    // Five distinct starts from one shuffle, so no two rounds add to the same
+    // number. See `Seed::spread`.
+    let starts = s.spread(13, 48, 5);
+    // The addend per round: mostly nine and eight (a step back), and one eleven
+    // (a step forward) so the lean is seen to work both ways. Fixed, not drawn,
+    // so the step-forward mirror is always shown exactly once.
+    let addends = [9i64, 8, 9, 8, 11];
+    let mut rounds = Vec::new();
+    for (i, &start) in starts.iter().enumerate() {
+        let add = addends[i];
+        let ten = start + 10; // the easy jump always lands here
+        let answer = start + add;
+        let step = add - 10; // -1 for nine, -2 for eight, +1 for eleven
+        rounds.push(Round::numeric(
+            s,
+            format!("What is {start} add {add}?"),
+            Some(Visual::Line {
+                from: (start - 1) as f64,
+                to: (start + 12) as f64,
+                step: 1.0,
+                // The start the finger leaves, and the ten-landing it leans on;
+                // the true answer is left unmarked, found by nudging from the ten.
+                marks: vec![
+                    Mark { at: start as f64, label: start.to_string(), tone: Tone::Key },
+                    Mark { at: ten as f64, label: ten.to_string(), tone: Tone::Other },
+                ],
+            }),
+            answer,
+            // The ten-landing itself (leaned on ten but forgot to nudge) and the
+            // wrong-way nudge (stepped the difference the wrong side of ten).
+            &[ten, ten - step],
+            format!(
+                "{answer}. Adding {add} straight off is fiddly, so lean on ten: hop the easy ten \
+                 from {start} to {ten} \u{2014} that just bumps the tens and leaves the ones alone \
+                 \u{2014} then step {} to land on {answer}. It works because {add} is {} ten, so a \
+                 ten-jump and a tiny nudge always beat counting {add} stones one at a time.",
+                if step < 0 {
+                    format!("{} back", -step)
+                } else {
+                    format!("{step} forward")
+                },
+                if add < 10 {
+                    format!("{} short of", 10 - add)
+                } else {
+                    format!("{} past", add - 10)
+                },
+            ),
+        ));
+    }
+    Lesson {
+        slug: "adding-nine".into(),
+        title: "Lean on ten".into(),
+        hook: "Adding 9 is fiddly; adding 10 is easy. So add 10 and step one back.".into(),
+        idea: vec![
+            "A ten-jump is the easiest move on the number line: it bumps the tens digit up by one \
+             and leaves the ones exactly as they were, so 37 and 10 is 47 with no thinking. When \
+             you have to add nine, then, do not count nine stones \u{2014} make the easy ten-jump \
+             and step one back, because nine is just one short of ten. 37 and 9: jump to 47, step \
+             back to 46."
+                .into(),
+            "The same lean works for ten's neighbours. Add eight by jumping ten and stepping back \
+             two; add eleven by jumping ten and stepping one forward. The ten does the heavy \
+             lifting every time and you only ever shuffle a step or two to finish. This is \
+             `counting_on` grown up \u{2014} instead of many small hops you take one big easy hop \
+             you already know, then nudge \u{2014} and it is why the ten-jumps in `tens_and_ones` \
+             pay off far beyond writing numbers down."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Hard jumps hide next to easy ones. Add the ten, then step the little \
+                   difference \u{2014} back for nine, forward for eleven."
             .into(),
     }
 }
