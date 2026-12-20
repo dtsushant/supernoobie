@@ -71,6 +71,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, money),
     (2, balance),
     (2, difference),
+    (2, grouping),
     (3, tens_and_ones),
     (3, borrowing),
     (3, nearest_ten),
@@ -4105,6 +4106,91 @@ fn adding_nine(s: &mut Seed) -> Lesson {
         takeaway: "Hard jumps hide next to easy ones. Add the ten, then step the little \
                    difference \u{2014} back for nine, forward for eleven."
             .into(),
+    }
+}
+
+/// Division's OTHER question: not "share twelve between three" but "how many
+/// threes are in twelve". Partitive sharing (which `sharing` teaches) fixes the
+/// number of groups and asks the size of each; grouping fixes the size of each
+/// group and asks how many groups there are. Same 12 / 3 = 4, a different story
+/// -- and it is the grouping story that makes sense of "how many 50p coins in
+/// three pounds", that reads as repeated subtraction (keep taking a group away
+/// until none are left), and that leads straight on to remainders and fractions.
+///
+/// The total is laid out in rows of the group size, so the answer is simply the
+/// number of complete rows -- a child who cannot divide counts the groups and is
+/// right. Group size and number of groups are always different, so the last
+/// round can regroup the same pile a second way and the answer genuinely moves.
+fn grouping(s: &mut Seed) -> Lesson {
+    // Distinct (groups, size) pairs dealt from one shuffle, so every round shows
+    // a different pile and asks a different thing. Unequal on purpose: the last
+    // round regroups the SAME total, which is only a new question when the group
+    // size and the number of groups differ. See `Seed::spread`.
+    let cases: Vec<(i64, i64)> =
+        (2..=5).flat_map(|g| (2..=6).map(move |e| (g, e))).filter(|(g, e)| g != e).collect();
+    let deal = s.order(cases.len());
+    let mut rounds = Vec::new();
+    for i in 0..5 {
+        let (g, e) = cases[deal[i]];
+        let total = g * e;
+        if i == 4 {
+            // Regroup the same pile into groups of a different size, so the
+            // number of groups is seen to depend on the size you choose, not
+            // just on the pile.
+            rounds.push(Round::numeric(
+                s,
+                format!("{total} in groups of {e} is {g}. Now groups of {g}?"),
+                Some(Visual::Dots { rows: e as u32, cols: g as u32, lit: total as u32, pair: false, struck: 0 }),
+                e,
+                &[e + 1, e - 1, g],
+                format!(
+                    "{e}. It is the very same {total}, cut into groups of {g} this time, and that \
+                     makes {e} of them \u{2014} because {g} \u{d7} {e} = {total}. Choose a bigger \
+                     group and you get fewer groups; a smaller group, more of them. The pile never \
+                     moved; only the way you bundled it did."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("How many groups of {e} in {total}?"),
+                Some(Visual::Dots { rows: g as u32, cols: e as u32, lit: total as u32, pair: false, struck: 0 }),
+                g,
+                &[g + 1, g - 1, e],
+                format!(
+                    "{g}. Lay the {total} out in rows of {e} and count the rows: {g}. That is the \
+                     other face of dividing \u{2014} not 'share {total} out between some' but 'how \
+                     many {e}s fit into {total}'. It is really repeated taking-away: {total} take \
+                     {e}, and again, and again \u{2014} {g} times until none are left. And it \
+                     undoes timesing, because {g} \u{d7} {e} = {total}."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "grouping".into(),
+        title: "How many fit".into(),
+        hook: "12 shared between 3 is 4 each. 12 in threes is 4 groups. Same sum, other story."
+            .into(),
+        idea: vec![
+            "Dividing asks two different questions and they are easy to muddle. One is sharing: \
+             twelve sweets between three children, how many does each get? The other is grouping: \
+             twelve sweets into bags of three, how many bags? Both are twelve divided by three, \
+             both come to four \u{2014} but one four is sweets-per-child and the other is a number \
+             of bags."
+                .into(),
+            "Grouping is the one that feels like taking away. To find how many threes are in \
+             twelve you can just keep removing a group of three \u{2014} twelve, nine, six, three, \
+             none \u{2014} and count that you did it four times. That is why division and \
+             repeated subtraction are the same move, and it is the question hiding behind 'how \
+             many 50p coins make three pounds' and behind every remainder: group until you cannot \
+             make another whole group, and see what, if anything, is left."
+                .into(),
+        ],
+        takeaway: "Dividing has two questions: how many EACH (sharing) and how many GROUPS \
+                   (grouping). Grouping is just taking the same group away until none are left."
+            .into(),
+        rounds,
     }
 }
 
