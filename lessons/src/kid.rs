@@ -74,6 +74,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, grouping),
     (2, make_ten),
     (2, equal_fractions),
+    (2, compare_fractions),
     (3, tens_and_ones),
     (3, borrowing),
     (3, nearest_ten),
@@ -4453,6 +4454,91 @@ fn equal_fractions(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Multiply or divide the top and bottom by the same number and a fraction keeps \
                    its value \u{2014} 1/2, 2/4 and 3/6 are one amount wearing different clothes."
+            .into(),
+    }
+}
+
+/// Comparing fractions by SIZE, and the one thing about them that trips nearly
+/// every child: a bigger bottom number means a SMALLER piece. 1/4 is less than
+/// 1/2, not more, because cutting the same cake into more pieces makes each piece
+/// thinner. A child who has only ever seen bigger numbers mean more reads 1/8 as
+/// larger than 1/4 and is wrong for a reason nobody explained. The neighbour it
+/// leans on is `pieces`, where one cake first got cut into equal parts, and
+/// `equal_fractions`, which renamed a fraction; this one ORDERS them. The figure
+/// is a pie cut into the losing fraction's pieces, so the thin sliver is on the
+/// screen while the child picks the fatter one.
+fn compare_fractions(s: &mut Seed) -> Lesson {
+    // Every pair of distinct denominators worth drawing, dealt from one shuffle
+    // so no two rounds compare the same two cakes. Readable pies only, so the
+    // thin slice is still visibly a slice. See `Seed::spread` for why one deal.
+    let dens: &[i64] = &[2, 3, 4, 5, 6, 8];
+    let pairs: Vec<(i64, i64)> = dens
+        .iter()
+        .enumerate()
+        .flat_map(|(j, &a)| dens[j + 1..].iter().map(move |&b| (a, b)))
+        .collect();
+    let deal = s.order(pairs.len());
+    let mut rounds = Vec::new();
+    for i in 0..6 {
+        let (a, b) = pairs[deal[i]];
+        // a < b, so 1/a is the FATTER slice (fewer cuts) and 1/b the thinner.
+        // Half the rounds ask for the bigger slice and half for the smaller, so
+        // the answer is not simply "pick the little number" every time -- and so
+        // a child meets the rule from both ends.
+        let ask_bigger = i % 2 == 0;
+        // The answer, and the fraction whose pie is DRAWN -- always the one that
+        // is NOT the answer, so the picture is a help and not a giveaway.
+        let (right, shown) = if ask_bigger { (a, b) } else { (b, a) };
+        let fig = Some(Visual::Pie { total: shown as u32, shaded: 1 });
+        let which = if ask_bigger { "bigger" } else { "smaller" };
+        rounds.push(Round::worded(
+            s,
+            format!("Which is the {which} slice: 1/{a} or 1/{b}?"),
+            fig,
+            format!("1/{right}"),
+            &[&format!("1/{}", if ask_bigger { b } else { a }), "same size"],
+            if ask_bigger {
+                format!(
+                    "1/{a}. Both cakes are the same size, but 1/{a} is cut into fewer pieces, so \
+                     each piece is FATTER. The bigger the bottom number the more cuts you make, and \
+                     the more cuts, the thinner each slice -- 1/{b} is cut into {b} and is the \
+                     skinny sliver on the screen. A bigger bottom means a smaller piece, which is \
+                     the exact opposite of what the numbers look like."
+                )
+            } else {
+                format!(
+                    "1/{b}. The bottom number counts how many pieces you cut the cake into, and \
+                     {b} is more cuts than {a}, so each 1/{b} piece is thinner than a 1/{a} piece. \
+                     The picture shows a 1/{a} slice, the fatter one -- 1/{b} would be skinnier \
+                     still. More pieces, smaller each: a bigger bottom number means a smaller slice."
+                )
+            },
+        ));
+    }
+    Lesson {
+        slug: "compare-fractions".into(),
+        title: "The bigger the bottom, the smaller the piece".into(),
+        hook: "Is 1/4 bigger or smaller than 1/2? Cut the cake and look -- smaller.".into(),
+        idea: vec![
+            "A fraction like 1/4 means one piece of a cake cut into four equal pieces. The bottom \
+             number tells you how many pieces the WHOLE cake was cut into, and the top number how \
+             many of those pieces you took. For now the top is always one -- a single slice -- so \
+             all that changes between 1/2, 1/3, 1/4 and 1/8 is how many pieces the same cake was \
+             cut into."
+                .into(),
+            "Here is the part almost everybody gets wrong at first. With whole numbers, a bigger \
+             number means more. With the bottom of a fraction it is the OTHER way round: the bigger \
+             the bottom number, the MORE pieces you cut the cake into, and the more pieces, the \
+             SMALLER each one. So 1/8 is less than 1/4, and 1/4 is less than 1/2, even though 8 is \
+             more than 4 and 4 is more than 2. Look at the slices, not the numbers: more cuts, \
+             thinner slice. That is the whole lesson, and it is the thing that makes fractions feel \
+             backwards until you have seen the cake."
+                .into(),
+        ],
+        rounds,
+        takeaway: "The bottom number is how many pieces the cake was cut into -- more pieces means \
+                   each one is smaller. So a bigger bottom number means a SMALLER slice: 1/8 < 1/4 \
+                   < 1/2."
             .into(),
     }
 }
