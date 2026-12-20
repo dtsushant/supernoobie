@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 19;
+pub const POOL: usize = 20;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -117,7 +117,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         15 => triangular_numbers(&mut s),
         16 => fibonacci(&mut s),
         17 => why_e(&mut s),
-        _ => pythagoras(&mut s),
+        18 => pythagoras(&mut s),
+        _ => bits(&mut s),
     }
 }
 
@@ -3425,6 +3426,163 @@ fn why_e(s: &mut Seed) -> Lesson {
                    eˣ is its own derivative. That makes it the natural language of anything that \
                    grows or decays in proportion to its own size -- interest, populations, cooling, \
                    radioactivity -- and Euler's formula carries it on to rotation as well."
+            .into(),
+    }
+}
+
+/// A bit -- the amount of information in one yes/no answer, and why everything
+/// digital has a size. The pool is arithmetic, geometry and calculus heavy and
+/// had nothing from information theory at all; this is that missing area, and
+/// its whole machinery is the logarithm the reader already met, read base two.
+///
+/// Whole numbers throughout: k bits tell apart exactly 2^k things, and the
+/// questions needed to find one of n is the smallest k with 2^k >= n. The
+/// figure is a doubling ladder -- one more bit, twice as many outcomes -- with
+/// the bar for the round's own case picked out, the way `reading_a_chart` points
+/// at the bar it means.
+fn bits(s: &mut Seed) -> Lesson {
+    // Three distinct bit counts in 2..=5, so the ladder (which runs to 5 bits)
+    // can point at every forward case, and no two of these rounds ask the same
+    // power of two. See `Seed::spread`.
+    let ks = s.spread(2, 5, 3);
+    let (b1, b2, b3) = (ks[0], ks[1], ks[2]);
+    let pow = |k: i64| 1i64 << k; // 2^k, all on the ladder for k in 2..=5
+
+    // The doubling ladder: k bits distinguish 2^k things. `hi` is the OUTCOME
+    // count to pick out in the answer colour; a value off the ladder (the big
+    // backward cases) highlights nothing, which is right.
+    let ladder = |hi: i64| {
+        Visual::Bars {
+            bars: (1..=5)
+                .map(|k| Bar {
+                    label: format!("{k}"),
+                    value: pow(k) as f64,
+                    tone: if pow(k) == hi { Tone::Key } else { Tone::Subject },
+                })
+                .collect(),
+        }
+    };
+
+    let rounds = vec![
+        // Forward: k answers split the field in half k times, so 2^k survive.
+        Round::numeric(
+            s,
+            format!("You may ask {b1} yes/no questions. How many things can you tell apart?"),
+            Some(ladder(pow(b1))),
+            pow(b1),
+            // Added instead of doubled; one rung short; one rung long.
+            &[2 * b1, pow(b1 - 1), pow(b1 + 1)],
+            format!(
+                "{}. Each yes/no answer HALVES what is left, so {b1} of them cut the field in \
+                 half {b1} times -- and halving {b1} times means the start was 2 multiplied by \
+                 itself {b1} times, 2^{b1} = {}. Not {b1} times two: doubling, not adding, is \
+                 the whole difference between information and counting.",
+                pow(b1),
+                pow(b1)
+            ),
+        ),
+        // A second forward case, so the doubling is seen to be a rule, not a one-off.
+        Round::numeric(
+            s,
+            format!("And with {b2} yes/no questions?"),
+            Some(ladder(pow(b2))),
+            pow(b2),
+            &[2 * b2, pow(b2 - 1), pow(b2 + 1)],
+            format!(
+                "{}. One more bit than {b1} would DOUBLE the reach; one fewer would halve it. \
+                 That is the shape of the whole subject: information adds while possibilities \
+                 multiply, because a bit is a question and each question doubles the field you \
+                 can resolve. {b2} bits reach 2^{b2} = {}.",
+                pow(b2),
+                pow(b2)
+            ),
+        ),
+        // Backward, exact power: invert the doubling to read off the bit count.
+        Round::numeric(
+            s,
+            format!("How many yes/no questions pin down one of {} things?", pow(b3)),
+            Some(ladder(pow(b3))),
+            b3,
+            &[b3 - 1, b3 + 1, pow(b3) / 2],
+            format!(
+                "{b3}. Going backwards: how many times do you halve {} to reach a single \
+                 survivor? {b3} times, because {} = 2^{b3}. That count is the logarithm base two \
+                 -- bits ARE log\u{2082}, the logarithm lesson wearing its most practical hat -- \
+                 and it is the floor nothing clever can beat.",
+                pow(b3),
+                pow(b3)
+            ),
+        ),
+        // Backward, NOT a power: the smallest k with 2^k >= n. Rounding up is the
+        // whole point, and the usual stumble.
+        Round::numeric(
+            s,
+            "How many yes/no questions to find one of 1000 things?".to_string(),
+            Some(ladder(1000)),
+            10,
+            &[9, 100, 500],
+            "10. Nine bits reach 2\u{2079} = 512, which is too few, so you must round UP to ten: \
+             2\u{00B9}\u{2070} = 1024, comfortably past 1000. You never ask half a question, so \
+             the answer is always the next whole bit above the log -- which is why a thousand \
+             things, and a kilobyte, both sit at ten bits, and why file sizes climb in steps."
+                .to_string(),
+        ),
+        // The engine itself, in one line: each answer multiplies the resolvable
+        // field by two. Says in words what every other round did in numbers.
+        Round::numeric(
+            s,
+            "Each extra yes/no answer multiplies the things you can tell apart by how much?"
+                .to_string(),
+            Some(ladder(-1)),
+            2,
+            &[1, 10, 100],
+            "2. One more bit means one more halving of your uncertainty, which doubles the \
+             number of outcomes you can still separate -- the ladder in the figure, each rung \
+             twice the one below. Two is the base of the whole subject because a question has \
+             two answers; ask in threes and the base would be three.",
+        ),
+    ];
+
+    Lesson {
+        slug: "bits".into(),
+        title: "A bit is one yes/no answer".into(),
+        hook: "Twenty questions finds anyone on Earth. That is not luck -- it is a logarithm."
+            .into(),
+        idea: vec![
+            "A bit is the information in a single yes/no answer: the amount that halves how much \
+             you do not know. Ask one good question and the field of possibilities is cut in \
+             two; ask another and it halves again. So k bits tell apart 2^k things, and running \
+             it the other way, telling one of n things apart needs log\u{2082}n questions. That \
+             is the entire idea -- a unit for how much you have learned, measured in halvings."
+                .into(),
+            "It came from Claude Shannon's 1948 paper A Mathematical Theory of Communication, \
+             which more or less invented the subject in one go. Before it, 'information' was a \
+             vague word; Shannon gave it a unit -- the bit, short for binary digit, a name \
+             suggested by John Tukey -- and turned how much a message tells you into something \
+             you can add up and do arithmetic with. It is one of the few times a whole field \
+             of mathematics has a clear birthday."
+                .into(),
+            "It is worth learning because it is the floor under everything digital, and a floor \
+             no cleverness gets below. You cannot identify one of a million things with fewer \
+             than twenty yes/no answers, however you phrase them, because a million is just \
+             under 2\u{00B2}\u{2070}. That same count is why binary search takes about log\u{2082}n \
+             steps, why a password's strength is counted in bits, and why a file has a size at \
+             all: its contents, measured in halvings, cannot be squeezed below their information."
+                .into(),
+            "It is used wherever certainty is bought with questions. Compression (ZIP, Huffman \
+             coding) packs a file down toward its bit count and no further; a network's capacity \
+             is quoted in bits per second; search and sorting costs are log\u{2082}n because each \
+             comparison is one bit; entropy in physics and the 'surprise' a machine-learning \
+             model minimises are the same quantity again. The neighbour you already know is the \
+             logarithm -- a bit is nothing more exotic than log base two -- and the doubling \
+             lesson, run in reverse."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A bit is one yes/no answer, and it HALVES your uncertainty -- so k bits tell \
+                   apart 2^k things and finding one of n needs log\u{2082}n questions, always \
+                   rounded up to the next whole question. It is the logarithm, read base two, \
+                   and the reason everything digital has a size."
             .into(),
     }
 }
