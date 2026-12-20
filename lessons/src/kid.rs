@@ -81,6 +81,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, carrying),
     (3, last_digit),
     (3, counting_on),
+    (3, middle),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -3857,6 +3858,85 @@ fn counting_on(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Counting on beats counting all \u{2014} start your finger on the bigger number \
                    and hop the smaller one forward."
+            .into(),
+    }
+}
+
+/// The middle of two numbers -- the first average, met as a place on the line
+/// rather than a formula. Walk in from both ends and they meet at the point the
+/// same distance from each; that balance point is the mean, and the symmetry
+/// idea (every number has a mirror the same distance the other side) hiding in
+/// plain sight.
+///
+/// Distinct from the line's other lessons. `hops` and `number_track` read a
+/// single marked place; `counting_on` jumps forward from one number. Here TWO
+/// numbers are marked and the question is the tick balanced between them -- a
+/// new kind of question for the same picture. The answer is countable: a child
+/// steps in from both ends at once and meets in the middle, so nothing depends
+/// on knowing the add-and-halve shortcut the idea then reveals.
+fn middle(s: &mut Seed) -> Lesson {
+    // Five distinct middles from one shuffle, so no two rounds answer the same
+    // number. The half-gap is derived from the middle (not drawn afresh), which
+    // keeps every start positive and every round a pure function of the seed.
+    // See `Seed::spread`.
+    let mids = s.spread(6, 15, 5);
+    let mut rounds = Vec::new();
+    for &mid in mids.iter() {
+        let half = 2 + mid % 4; // 2..=5, so the ends never collide with the middle
+        let (lo, hi) = (mid - half, mid + half);
+        rounds.push(Round::numeric(
+            s,
+            format!("What is halfway between {lo} and {hi}?"),
+            Some(Visual::Line {
+                from: (lo - 1) as f64,
+                to: (hi + 1) as f64,
+                step: 1.0,
+                // Both ends bright and labelled; the middle is left blank on
+                // purpose, because finding it is the whole exercise.
+                marks: vec![
+                    Mark { at: lo as f64, label: lo.to_string(), tone: Tone::Subject },
+                    Mark { at: hi as f64, label: hi.to_string(), tone: Tone::Other },
+                ],
+            }),
+            mid,
+            // One either side of the middle, and the SUM of the ends -- the
+            // "added them instead of averaging" slip. The sum is always 2\u{d7}
+            // the middle, so it never collides with the answer.
+            &[mid - 1, mid + 1, lo + hi],
+            format!(
+                "{mid}. Step in from both ends at the same time \u{2014} {lo} and {hi}, then \
+                 {} and {}, and so on \u{2014} and they meet in the middle at {mid}. It sits the \
+                 same distance, {half}, from each end. The quick way is the same thing: add the \
+                 ends and halve, {lo} + {hi} = {}, and half of {} is {mid}. That halving of the \
+                 sum is the AVERAGE, the first one you ever take.",
+                lo + 1,
+                hi - 1,
+                lo + hi,
+                lo + hi
+            ),
+        ));
+    }
+    Lesson {
+        slug: "middle".into(),
+        title: "The middle".into(),
+        hook: "Where exactly is the middle between 4 and 10? Count in from both ends.".into(),
+        idea: vec![
+            "The middle of two numbers is the spot that is the same distance from both. Put a \
+             finger on each number on the line and walk them toward each other one step at a \
+             time; the tick where they meet is the middle. You can see it is fair because \
+             neither finger travelled further than the other."
+                .into(),
+            "There is a quicker way, and it is the same thing: add the two numbers and halve. \
+             4 and 10 make 14, and half of 14 is 7 \u{2014} bang in the middle. That halving of \
+             the sum is the AVERAGE, which you will later use for a typical height, a mean score, \
+             the centre of anything. It is also balance, the idea behind the see-saw in \
+             `balance`: the middle is the point where the two sides weigh the same, and every \
+             number has a mirror sitting the same distance the other side of it."
+                .into(),
+        ],
+        rounds,
+        takeaway: "The middle of two numbers is the same distance from each \u{2014} walk in from \
+                   both ends, or add them and halve. That halving is the average."
             .into(),
     }
 }
