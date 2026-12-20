@@ -73,6 +73,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, difference),
     (2, grouping),
     (2, make_ten),
+    (2, equal_fractions),
     (3, tens_and_ones),
     (3, borrowing),
     (3, nearest_ten),
@@ -4364,6 +4365,93 @@ fn make_ten(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "To cross ten, fill ten first: give the bigger number just enough to reach ten, \
                    then add what is left. Ten-and-a-bit is easy."
+            .into(),
+    }
+}
+
+/// Greatest common divisor, for reducing a fraction to its simplest form.
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a.abs() } else { gcd(b, a % b) }
+}
+
+/// Equivalent fractions -- that 2/4 and 1/2 are the SAME amount, counted in
+/// different-sized pieces. This is the first time a child meets the idea that
+/// two things written differently can be equal, which is the whole of algebra in
+/// miniature, and the groundwork for adding fractions later (you cannot add
+/// quarters to thirds until you can rename them).
+///
+/// Distinct from `fractions` (slug for `halves`), which reads a single fraction
+/// off a pie and teaches that a bigger bottom means smaller pieces: here two
+/// NAMES for one amount are the point. The equivalence is visible -- two of four
+/// slices is plainly half the circle -- so nothing rests on already knowing how
+/// to cancel.
+fn equal_fractions(s: &mut Seed) -> Lesson {
+    // Every reducible (total, shaded) on a pie small enough to read, dealt from
+    // one shuffle so no two rounds show the same pie. "Reducible" is the whole
+    // point: a fraction already in lowest terms has no simpler twin to find.
+    let cases: Vec<(i64, i64)> = [4i64, 6, 8, 9, 10]
+        .iter()
+        .flat_map(|&t| (1..t).map(move |sh| (t, sh)))
+        .filter(|&(t, sh)| gcd(sh, t) > 1)
+        .collect();
+    let deal = s.order(cases.len());
+    // Simple fractions to offer as decoys; the right one is the reduced form and
+    // any decoy equal in VALUE to it is dropped, so a round never has two right
+    // answers dressed differently.
+    let candidates: [(i64, i64); 6] = [(1, 2), (1, 3), (2, 3), (1, 4), (3, 4), (1, 5)];
+    let mut rounds = Vec::new();
+    for i in 0..6 {
+        let (total, shaded) = cases[deal[i]];
+        let g = gcd(shaded, total);
+        let (rn, rd) = (shaded / g, total / g);
+        // Decoys: candidate fractions that are NOT the same amount as the answer.
+        let order = s.order(candidates.len());
+        let decoys: Vec<String> = order
+            .iter()
+            .map(|&k| candidates[k])
+            .filter(|&(n, d)| n * rd != rn * d)
+            .take(2)
+            .map(|(n, d)| format!("{n}/{d}"))
+            .collect();
+        let decoy_refs: Vec<&str> = decoys.iter().map(|s| s.as_str()).collect();
+        rounds.push(Round::worded(
+            s,
+            format!("{shaded} of {total} slices are shaded. Which is the same amount?"),
+            Some(Visual::Pie { total: total as u32, shaded: shaded as u32 }),
+            format!("{rn}/{rd}"),
+            &decoy_refs,
+            format!(
+                "{rn}/{rd}. Look at the circle, not the numbers: {shaded} slices out of {total} \
+                 covers exactly the same part of the cake as {rn} out of {rd}, because the slices \
+                 were only cut smaller, not taken away. {shaded}/{total} and {rn}/{rd} are two \
+                 names for one amount. You get from one to the other by dividing top and bottom by \
+                 the same number, here {g}."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "equal-fractions".into(),
+        title: "Same amount, different name".into(),
+        hook: "2 slices out of 4 is exactly half. 2/4 and 1/2 are the same amount.".into(),
+        idea: vec![
+            "Two fractions can look completely different and still mean the same amount. Cut a cake \
+             in two and shade one half. Now cut each half in two again, so there are four pieces \
+             and two of them are shaded. Nothing about how much cake is shaded changed \u{2014} it \
+             is still half \u{2014} so 1/2 and 2/4 are the same amount, just counted in smaller \
+             pieces. This is the first time two different-looking things turn out to be equal, \
+             which is an idea you will use for the rest of your life in maths."
+                .into(),
+            "The trick that makes it work: multiply, or divide, the top and the bottom by the same \
+             number, and the amount stays put. 1/2 with top and bottom doubled is 2/4; 3/6 with \
+             top and bottom both divided by 3 is 1/2. The SIMPLEST name is the one you reach when \
+             the top and bottom share no factor left to divide out \u{2014} the fewest, biggest \
+             pieces that still show the same amount. Being able to rename a fraction like this is \
+             exactly what you will need later to add quarters to thirds: first you make them match."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Multiply or divide the top and bottom by the same number and a fraction keeps \
+                   its value \u{2014} 1/2, 2/4 and 3/6 are one amount wearing different clothes."
             .into(),
     }
 }
