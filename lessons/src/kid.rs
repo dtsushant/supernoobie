@@ -80,6 +80,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, measuring),
     (3, carrying),
     (3, last_digit),
+    (3, counting_on),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -3771,6 +3772,91 @@ fn remainders(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A remainder is what is left when a number will not split evenly \u{2014} count \
                    the full rows for the groups, and the short last row is the remainder."
+            .into(),
+    }
+}
+
+/// Counting on -- adding by starting on one number and hopping the rest forward,
+/// instead of counting the whole lot from one. The first real arithmetic
+/// SHORTCUT, and the moment addition stops being "make both piles and count
+/// everything" and starts being something you can do in your head.
+///
+/// Distinct from the line's other lessons. `hops` reads the line as distance
+/// from zero -- every finger starts on zero. `number_track` reads it as order,
+/// which number fills a gap. Here the finger starts on a number partway along
+/// and the question is where a jump FORWARD lands: start + jump, the thing
+/// `altogether` does the slow way by counting both groups from one. The two
+/// idea paragraphs name that neighbour on purpose.
+///
+/// Every answer is a distinct total, so no two rounds ask the same sum. The
+/// start is always the bigger of the two numbers and the hop the smaller, which
+/// is the lesson's whole point -- counting on from the bigger is fewer hops --
+/// so the figure never contradicts the advice the `why` gives.
+fn counting_on(s: &mut Seed) -> Lesson {
+    // Five distinct totals in the teen range, so every round lands on a
+    // different number -- and counting on PAST ten is exactly where the shortcut
+    // earns its keep, because counting all from one is longest there. See
+    // `Seed::spread`.
+    let mut sums = s.spread(11, 18, 5);
+    // Five distinct hops. Pairing the biggest hop with the biggest total keeps
+    // every start (total minus hop) larger than its hop, so the finger always
+    // begins on the bigger number -- the thing the lesson teaches.
+    let mut hops = s.spread(2, 6, 5);
+    sums.sort_unstable_by(|a, b| b.cmp(a));
+    hops.sort_unstable_by(|a, b| b.cmp(a));
+    let mut rounds = Vec::new();
+    for i in 0..5 {
+        let sum = sums[i];
+        let hop = hops[i];
+        let start = sum - hop;
+        let marks = vec![
+            Mark { at: 0.0, label: "0".into(), tone: Tone::Quiet },
+            // The bright stone the finger starts on, labelled so a reader sees
+            // where to begin; the landing is left unmarked, because counting the
+            // hops to it is the whole exercise.
+            Mark { at: start as f64, label: start.to_string(), tone: Tone::Key },
+        ];
+        rounds.push(Round::numeric(
+            s,
+            format!("Start on {start}, hop {hop} \u{2014} where?"),
+            // One tick past the landing, so there is always a stone beyond it to
+            // not stop on.
+            Some(Visual::Line { from: 0.0, to: (sum + 1) as f64, step: 1.0, marks }),
+            sum,
+            // One short (counted the starting stone as the first hop) and one
+            // long (one hop too many) -- the two real counting-on slips. Both
+            // stay clear of the answer.
+            &[sum - 1, sum + 1],
+            format!(
+                "{sum}. Your finger is already on {start}, so do NOT start again from one \u{2014} \
+                 just hop {hop} forward and count the JUMPS: {start} and {hop} more lands on \
+                 {sum}. Counting the whole pile from one would be {sum} counts; counting on is \
+                 only {hop}. That is the shortcut, and it is why addition can leave the fingers \
+                 and move into the head."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "counting-on".into(),
+        title: "Counting on".into(),
+        hook: "Adding 8 and 5? Don't count to thirteen \u{2014} start at 8 and hop five.".into(),
+        idea: vec![
+            "To add 8 and 5 the slow way is to make eight, make five, push them together and \
+             count all thirteen from one. The quick way starts where you already are: your \
+             finger is on 8, so hop five more \u{2014} nine, ten, eleven, twelve, thirteen. Five \
+             hops instead of thirteen counts. That is COUNTING ON, and it is the first time \
+             adding gets faster instead of just bigger."
+                .into(),
+            "One habit doubles the saving: always count on from the BIGGER number. 2 + 9 and \
+             9 + 2 land on the very same stone, but counting on 2 from 9 is two tiny hops while \
+             counting on 9 from 2 is nine. Same answer, a quarter of the work. This is the same \
+             joining-two-groups that `altogether` did by counting everything \u{2014} only now you \
+             keep one group in your head and walk the other one forward along the line."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Counting on beats counting all \u{2014} start your finger on the bigger number \
+                   and hop the smaller one forward."
             .into(),
     }
 }
