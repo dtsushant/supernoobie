@@ -78,6 +78,8 @@ pub fn menu(day: i64) -> Vec<Topic> {
                 slug: l.slug.clone(),
                 title: l.title.clone(),
                 track: Track::Grown,
+                // No levels in this pool: one grown-up reader, one standard.
+                level: 0,
                 icon: l.rounds.first().and_then(|r| r.visual.clone()),
             }
         })

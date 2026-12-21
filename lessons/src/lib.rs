@@ -289,6 +289,16 @@ pub struct Daily {
     /// the level's lessons; the grown menu is the whole pool.
     pub kid_menu: Vec<Topic>,
     pub grown_menu: Vec<Topic>,
+    /// The WHOLE kid shelf, every level, each entry carrying its level.
+    ///
+    /// `kid_menu` is one level's worth, which is right for the lesson page: a
+    /// reader working at level 1 should not be offered level 3. The front door
+    /// is a different question -- "what is there?" -- asked by a parent
+    /// deciding, or a child browsing pictures, and there the honest answer is
+    /// everything. The grown-up pool has no levels, so `grown_menu` already
+    /// serves both pages and is not repeated here; the extra bytes are only
+    /// the kid lessons the level filter dropped.
+    pub kid_shelf: Vec<Topic>,
 }
 
 #[derive(Clone, Debug)]
@@ -311,6 +321,15 @@ pub struct Topic {
     pub title: String,
     pub track: Track,
     pub icon: Option<Visual>,
+    /// For a kid topic, the shelf level it sits at (1, 2 or 3); `0` for a
+    /// grown-up one, which has no levels.
+    ///
+    /// It exists for the FRONT DOOR, which shows the whole kid shelf at once
+    /// and has to group it -- "first numbers", "next steps", "going further" --
+    /// because thirty-one unlabelled pictures is not a menu, it is a wall. The
+    /// lesson page does not need it: there the menu is already one level's
+    /// worth.
+    pub level: u8,
 }
 
 /// Every strange fact the site knows. Picked by the day like everything else.
@@ -440,6 +459,7 @@ pub fn daily_at_attempt(day: i64, kid_level: u8, attempt: u32) -> Daily {
         // a reader.
         kid_menu: kid::menu(day, kid_level),
         grown_menu: grown::menu(day),
+        kid_shelf: kid::shelf(day),
     }
 }
 
@@ -701,6 +721,7 @@ impl Topic {
         field_str("slug", &self.slug, out);
         out.push(',');
         field_str("title", &self.title, out);
+        out.push_str(&format!(",\"level\":{}", self.level));
         out.push_str(",\"icon\":");
         match &self.icon {
             Some(v) => v.json(out),
@@ -742,6 +763,8 @@ impl Daily {
         topics_json("kidMenu", &self.kid_menu, &mut out);
         out.push(',');
         topics_json("grownMenu", &self.grown_menu, &mut out);
+        out.push(',');
+        topics_json("kidShelf", &self.kid_shelf, &mut out);
         out.push('}');
         out
     }
@@ -978,6 +1001,76 @@ mod tests {
             // serving the wrong lesson.
             assert!(kid::by_slug("no-such-lesson", d, 0).is_none());
             assert!(grown::by_slug("no-such-lesson", d, 0).is_none());
+        }
+    }
+
+    /// The front door shows the WHOLE shelf, so the shelf has to be whole.
+    ///
+    /// The failure this guards against is the one the page was built to end: a
+    /// lesson that exists, that the date will one day serve, and that nobody
+    /// can choose. It is invisible -- the site looks complete, and the missing
+    /// lesson is simply never offered. So: every level's menu is contained in
+    /// the shelf, the shelf is contained in no more than the levels, every
+    /// entry carries a level the front door has a name for, and every entry's
+    /// slug serves exactly that lesson.
+    #[test]
+    fn the_shelf_is_the_whole_shelf() {
+        for d in [day_index(2026, 12, 21), day_index(2027, 6, 30), day_index(2025, 1, 1)] {
+            let shelf = kid::shelf(d);
+
+            // As many tiles as there are lessons, across all the levels.
+            let want: usize = kid::LEVELS.iter().map(|&lv| kid::pool(lv)).sum();
+            assert_eq!(shelf.len(), want, "the shelf is not every kid lesson");
+
+            let mut seen: Vec<&str> = Vec::new();
+            for t in &shelf {
+                assert_eq!(t.track, Track::Kid);
+                assert!(t.icon.is_some(), "shelf tile {} has no picture to tap", t.slug);
+                assert!(
+                    kid::LEVELS.contains(&t.level),
+                    "shelf tile {} sits at level {}, which the front door has no name for                      -- it would be shown under 'More for a child' rather than where it belongs",
+                    t.slug,
+                    t.level
+                );
+                assert!(!seen.contains(&t.slug.as_str()), "{} is on the shelf twice", t.slug);
+                seen.push(&t.slug);
+
+                // The tile is honest: its slug serves the lesson whose picture
+                // it is showing.
+                let served = kid::by_slug(&t.slug, d, 0).expect("every shelf slug must serve");
+                assert_eq!(served.title, t.title, "{} shows the wrong title", t.slug);
+                assert_eq!(
+                    served.rounds.first().and_then(|r| r.visual.clone()).map(|v| {
+                        let mut o = String::new();
+                        v.json(&mut o);
+                        o
+                    }),
+                    t.icon.as_ref().map(|v| {
+                        let mut o = String::new();
+                        v.json(&mut o);
+                        o
+                    }),
+                    "{} shows a picture its lesson does not open with",
+                    t.slug
+                );
+            }
+
+            // Nothing a level offers is missing from the shelf.
+            for &lv in kid::LEVELS {
+                for t in kid::menu(d, lv) {
+                    assert!(
+                        seen.contains(&t.slug.as_str()),
+                        "{} is offered at level {lv} but is not on the shelf",
+                        t.slug
+                    );
+                }
+            }
+
+            // And the grown-up pool, which has no levels, says so -- the front
+            // door groups on that field and 0 is what tells it "not a band".
+            for t in grown::menu(d) {
+                assert_eq!(t.level, 0, "grown topic {} claims a kid level", t.slug);
+            }
         }
     }
 }

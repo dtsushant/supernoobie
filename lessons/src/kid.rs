@@ -157,21 +157,32 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
 /// Every topic a level can offer today, each carrying its own first picture so
 /// a non-reader can recognise it. This is the kid half of "explore by topic".
 pub fn menu(day: i64, level: u8) -> Vec<Topic> {
-    arms_for(level)
-        .into_iter()
-        .map(|which| {
-            let l = build(which, day, 0);
-            Topic {
-                slug: l.slug.clone(),
-                title: l.title.clone(),
-                track: Track::Kid,
-                // The first round's figure. It is the picture the child taps,
-                // and it is the lesson's own, so the menu never promises a
-                // drawing the lesson does not then show.
-                icon: l.rounds.first().and_then(|r| r.visual.clone()),
-            }
-        })
-        .collect()
+    arms_for(level).into_iter().map(|which| tile(which, day)).collect()
+}
+
+/// The whole shelf, every level, for the front door.
+///
+/// `menu` answers "what may this reader have next?"; this answers "what is
+/// there?" -- the question a parent asks on the first page, and the one a child
+/// browsing pictures asks without words. Built from the same `tile`, so a
+/// topic cannot look like one thing on the front door and another inside.
+pub fn shelf(day: i64) -> Vec<Topic> {
+    (0..SHELF.len()).map(|which| tile(which, day)).collect()
+}
+
+/// One lesson, as something to tap.
+fn tile(which: usize, day: i64) -> Topic {
+    let l = build(which, day, 0);
+    Topic {
+        slug: l.slug.clone(),
+        title: l.title.clone(),
+        track: Track::Kid,
+        level: SHELF[which].0,
+        // The first round's figure. It is the picture the child taps, and it is
+        // the lesson's own, so the menu never promises a drawing the lesson
+        // does not then show.
+        icon: l.rounds.first().and_then(|r| r.visual.clone()),
+    }
 }
 
 /// Serve one topic by its slug, so a reader (or a parent) who picked it from the
