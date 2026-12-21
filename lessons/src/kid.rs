@@ -95,6 +95,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, area),
     (3, perimeter),
     (3, square_numbers),
+    (3, add_and_take_ten),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -5127,6 +5128,100 @@ fn square_numbers(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A square number is a number times itself \u{2014} n rows of n, a real square of \
                    dots. It is the area of a square, and it is never the same as doubling."
+            .into(),
+    }
+}
+
+/// Adding and taking ten, as the place-value fact that makes it instant: ten is
+/// one whole bundle, a full row of ten, so a jump of ten drops in or lifts out
+/// exactly one row and leaves the loose ones -- the ones digit -- untouched.
+/// That is why 34 + 10 is 44 and 34 - 10 is 24 with no working at all. Distinct
+/// from `count_in_tens` (level 1, chanting 10, 20, 30 up from nothing) and from
+/// `adding_nine` (which adds ten and then adjusts by one); this is the clean
+/// jump of exactly ten on any two-digit number, and the thing it teaches is
+/// that the ones never move.
+///
+/// The figure is the ANSWER drawn in base ten -- the same bundles-and-loose-ones
+/// layout `tens_and_ones`, `borrowing` and `carrying` use -- so a child counts
+/// the dots to check, and because the answer shares its ones digit with the
+/// start, the last partial row looks identical and only the number of full rows
+/// has changed. Level 3: a reader, so the prompt does the asking and the picture
+/// makes the unchanged ones visible.
+fn add_and_take_ten(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct two-digit starts from one shuffle, so no two rounds jump from the
+    // same number. Floored at 13 so taking ten always leaves at least three, and
+    // capped at 85 so adding ten stays inside two digits. See `Seed::spread`.
+    let ns = s.spread(13, 85, 6);
+    for i in 0..6 {
+        let n = ns[i];
+        let up = i % 2 == 0; // alternate adding and taking, so both are drilled
+        let r = if up { n + 10 } else { n - 10 };
+        let ones = n % 10;
+        // The answer in base ten: full rows of ten are the bundles, the last
+        // partial row is the loose ones. `lit = r`, so the picture is exactly r.
+        let fig = Visual::Dots {
+            rows: (r / 10 + 1) as u32,
+            cols: 10,
+            lit: r as u32,
+            pair: false,
+            struck: 0,
+        };
+        if up {
+            rounds.push(Round::numeric(
+                s,
+                format!("What is {n} add ten?"),
+                Some(fig),
+                r,
+                // Added one not ten, added nine, and jumped the wrong way.
+                &[n + 1, n + 9, n - 10],
+                format!(
+                    "{r}. Adding ten drops one whole new row of ten into the picture \u{2014} count \
+                     it and {n} has become {r}. The loose ones at the end never moved, so the ones \
+                     digit is still {ones}; only the tens went up by one. That is the whole of \
+                     adding ten: a new bundle, the ones left exactly alone."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("What is {n} take ten?"),
+                Some(fig),
+                r,
+                // Took one not ten, took nine, and jumped the wrong way.
+                &[n - 1, n - 9, n + 10],
+                format!(
+                    "{r}. Taking ten lifts one whole row of ten away \u{2014} {n} becomes {r}. The \
+                     loose ones are untouched, so the ones digit is still {ones}; only the tens \
+                     dropped by one. Adding or taking ten never disturbs the ones, which is why \
+                     you can do it in your head."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "add-and-take-ten".into(),
+        title: "Ten leaves the ones alone".into(),
+        hook: "34 + 10 is 44, 34 - 10 is 24 \u{2014} the 4 never budges. Ten moves the tens, \
+               nothing else."
+            .into(),
+        idea: vec![
+            "Ten is a whole bundle: a full row of ten dots. So adding ten just drops one more \
+             complete row into the picture, and taking ten lifts one away. The loose ones at the \
+             end \u{2014} the ones digit \u{2014} are never touched."
+                .into(),
+            "That is why 34 + 10 is 44 and 34 - 10 is 24 with no working: the 4 ones stay put and \
+             only the tens change by one. Once you see it as moving a whole bundle, jumping by ten \
+             is the easiest step in arithmetic."
+                .into(),
+            "It is the same idea that makes a hundred square so handy \u{2014} move straight down a \
+             row and you have added ten, because each row is exactly ten along. Adding ten is a \
+             step up or down; the sideways position, which is the ones, does not change."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Ten is a whole bundle. Add or take ten and only the tens digit moves; the ones \
+                   stay exactly where they were."
             .into(),
     }
 }
