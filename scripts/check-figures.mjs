@@ -90,13 +90,17 @@ const sandbox = {
 };
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
-vm.runInContext(readFileSync('web/static/learn.js', 'utf8'), sandbox, {
-  filename: 'learn.js',
-});
+// The renderers moved into `figure.js` when the front door started drawing the
+// same pictures, so that is what this checks -- and `learn.js` is loaded after
+// it, exactly as the browser loads them, so a renderer the page needs and the
+// shared file no longer has fails here rather than on somebody's screen.
+for (const f of ['web/static/figure.js', 'web/static/learn.js']) {
+  vm.runInContext(readFileSync(f, 'utf8'), sandbox, { filename: f });
+}
 
 const drawFigure = sandbox.drawFigure;
 if (typeof drawFigure !== 'function') {
-  console.error('learn.js did not expose drawFigure — did the file move?');
+  console.error('figure.js did not expose drawFigure — did the file move?');
   process.exit(2);
 }
 
@@ -191,8 +195,13 @@ for (let i = 0; i < days; i++) {
       // different path. A NaN there is exactly as invisible as one in a round,
       // so it gets the same sweep. The kid menu follows the level; the grown
       // menu does not, so it is inspected once (at level 1).
+      //
+      // `kidShelf` is the same surface again, as the FRONT DOOR draws it: the
+      // whole shelf, every level, on the first page somebody sees. It is swept
+      // once (at level 1) because it does not vary with the level -- that is
+      // rather the point of it.
       const icons = [...(data.kidMenu || [])];
-      if (level === 1) icons.push(...(data.grownMenu || []));
+      if (level === 1) icons.push(...(data.grownMenu || []), ...(data.kidShelf || []));
       for (const t of icons) {
         if (!t.icon) continue;
         const kind = t.icon.kind;
