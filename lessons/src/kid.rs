@@ -97,6 +97,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, square_numbers),
     (3, add_and_take_ten),
     (2, more_or_less_than_half),
+    (3, doubling_grows),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -5307,6 +5308,79 @@ fn more_or_less_than_half(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A half is the landmark. Double the top and compare it to the bottom: more means \
                    more than half, less means less."
+            .into(),
+    }
+}
+
+/// A pattern that grows by DOUBLING, not by adding the same amount each time --
+/// a child's first taste of the difference between adding and multiplying your
+/// way up, which is the difference between plodding and runaway growth. Distinct
+/// from `patterns`, where the jump is constant and you find it once; here the
+/// jump itself doubles every step, so the numbers climb far faster. Distinct
+/// from `doubles`, which doubles a single number; here doubling is applied over
+/// and over down a whole sequence, and the point is how fast that runs away --
+/// the idea behind the fold-a-paper-to-the-Moon curio.
+///
+/// The figure is a row of bars, each twice the height of the one before, so the
+/// leap is something a child sees rather than a rule they are told: the gap
+/// itself grows every step. Whole numbers throughout -- every term is a starting
+/// number shifted up by powers of two.
+fn doubling_grows(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct starting numbers from one shuffle, so every round shows a
+    // different doubling sequence and asks a different next term. See
+    // `Seed::spread`.
+    let starts = s.spread(1, 6, 6);
+    for &a in starts.iter() {
+        let t = [a, 2 * a, 4 * a, 8 * a];
+        let next = 16 * a;
+        let shown = t.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ");
+        rounds.push(Round::numeric(
+            s,
+            format!("{shown}, ... what comes next?"),
+            // Each bar twice the one before -- the doubling made visible.
+            Some(Visual::Bars {
+                bars: t
+                    .iter()
+                    .map(|&x| Bar { label: x.to_string(), value: x as f64, tone: Tone::Subject })
+                    .collect(),
+            }),
+            next,
+            // Added the last gap (8a + 4a) instead of doubling, added a smaller
+            // gap, and stayed put on the last term.
+            &[12 * a, 10 * a, 8 * a],
+            format!(
+                "{next}. Each number is double the one before \u{2014} {}, then {}, {}, {} \u{2014} \
+                 so the next is double {}, which is {next}. Watch the bars leap: the gap itself \
+                 grows every single step, which is how a doubling pattern tears away from one that \
+                 only ever adds the same amount.",
+                t[0], t[1], t[2], t[3], t[3]
+            ),
+        ));
+    }
+    Lesson {
+        slug: "doubling-grows".into(),
+        title: "The pattern that doubles".into(),
+        hook: "2, 4, 8, 16 \u{2014} don't add, double. This is the pattern that reaches the Moon."
+            .into(),
+        idea: vec![
+            "Some patterns grow by adding the same amount each time, like 3, 6, 9, 12 \u{2014} a \
+             steady plod. But look at 2, 4, 8, 16: that one DOUBLES at every step, so the jump \
+             itself gets bigger each time and the numbers climb much faster."
+                .into(),
+            "Each bar in the picture is twice the height of the one before it, so to carry the \
+             pattern on you do not add anything \u{2014} you double the last number. 16 doubles to \
+             32, then 64, then 128. Always double, never add."
+                .into(),
+            "And doubling runs away astonishingly fast. Keep doubling a single penny and inside a \
+             month it is worth millions; fold a sheet of paper 42 times and it would reach the \
+             Moon. That is why 'it only doubles each time' is never small news: adding plods along, \
+             but doubling sprints."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A doubling pattern grows by multiplying, not adding, so the next number is just \
+                   the last one doubled \u{2014} and doubling always outruns adding."
             .into(),
     }
 }
