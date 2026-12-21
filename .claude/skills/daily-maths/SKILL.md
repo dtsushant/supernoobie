@@ -171,6 +171,15 @@ after something went wrong.
     already. A correct lesson that leaves "why would anyone learn this"
     unanswered has taught a trick, not an idea.
 
+11. **A lesson nobody can choose does not exist.** Every lesson is reachable
+    three ways — by the date, by `/learn?topic=<slug>`, and as a tile on the
+    FRONT PAGE, grouped by band for the kid track. Adding a lesson to `SHELF`
+    gets all three for free, and `the_shelf_is_the_whole_shelf` fails if it ever
+    stops being true. This is a rule because the failure is invisible: the site
+    looks complete and the unreachable lesson is simply never offered. Asked for
+    on 2026-12-21 — *"learn and all the quizzes are also accessible from the
+    first page"*.
+
 ## The daily routine
 
 ```bash
@@ -231,12 +240,30 @@ about the reader, which is why it outranks the plan it reorders.
 | 6 | **4 and 5 — the levels** | still right, no longer urgent: two doors already cover the two readers who exist |
 | 7 | **everything else, in phase order** | 8, 9, 13, 14, 15, 17, 18 |
 
-Level-1 kid lessons (item 1 of phase 1) are **done** — six of them as of
-2026-12-17, `subitise` being the newest. Item 2, the voice, is done and has
-since been *cut back*: see what the four-year-old actually did.
+**Added 2026-12-21, from the owner seeing the fortnight's work:** *"i hope there
+is some focus on the landing page as well, and something like lesson of the day,
+and learn and all the quizzes are also accessible from the first page"*. Done
+the same day — the front door now wears the lesson palette, leads with today's
+two lessons, and carries the whole shelf as tiles. What it leaves open, in
+order:
+
+| | still to do on the front door | why |
+|---|---|---|
+| a | **a picture for the grown-up track too** | its tiles are titles because a scatter of points two centimetres wide says nothing. A small, purpose-drawn glyph per idea would beat a title, but it is a seventh figure kind and needs thinking about |
+| b | **the shelf, searchable** | eighty tiles is already a lot of scrolling; at a hundred and fifty it is unusable. A plain text filter over titles, no index, no fetch |
+| c | **what you have already done** | the streak is on the door but not *which* lessons. The browser knows; the tiles could show it, and a child could see their own progress as a wall of ticked pictures |
+
+Items 1 to 5 of that table are **done** (practise-more, rule 10 across the
+grown-up pool, the picture menu, the warm repaint, and the 44px floor). Item 2,
+the voice, is done and has since been *cut back*: see what the four-year-old
+actually did.
 
 **And every session still adds at least one lesson**, whatever else it does.
-Level 1 of the kid track is the thinnest pool and takes priority there.
+**The pools are now level and the old "level 1 is thinnest" note is wrong** — as
+of 2026-12-21 the kid shelf is 19 / 20 / 20 across the three levels and the
+grown-up pool is 21, eighty lessons in all. So pick by *gap*, not by count: read
+the shelf and add what a child or a reader would miss, not whatever is next in
+the file.
 
 ### Phase 1 — make it usable by a four-year-old (first, and most important)
 

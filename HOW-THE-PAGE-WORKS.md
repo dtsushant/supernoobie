@@ -176,8 +176,15 @@ ceiling:
 | `Graph` | a sampled curve with segments laid over it | 5 |
 | `Pie` | a circle cut into slices | 4 |
 
-Each maps to one `draw*()` function in `learn.js` that returns an SVG element.
-`drawFigure(v)` is the dispatch.
+Each maps to one `draw*()` function in **`figure.js`** that returns an SVG
+element. `drawFigure(v)` is the dispatch.
+
+They live in their own file because **two pages draw them**: the lesson page,
+inside a round and as the tiles of its topic menu; and the front door, as the
+tiles of the whole shelf. The move needed no changes to the renderers at all,
+which is the evidence they were the right shape — a figure describes a meaning,
+not an appearance, so the same SVG drops onto a warm front door and a warm
+lesson sheet without an argument about colour.
 
 ### Colour is a meaning, never a colour
 
@@ -218,6 +225,54 @@ both on a single bad number.
 
 ---
 
+## The two pages, and how you reach a lesson
+
+There are two HTML pages, and they are deliberately the same temperature.
+
+| | the front door `/` | the lesson page `/learn` |
+|---|---|---|
+| stylesheet | `home.css` | `learn.css` |
+| script | inline, plus `figure.js` | `learn.js`, plus `figure.js` |
+| what it is for | *what is there?* | *doing one lesson* |
+| data | one `day.json` | one `day.json` |
+
+The studio (`/studio`, `app.css`) is a third thing and stays dark: it is a
+drawing tool with a toolbar, and it shares the palette variables with neither.
+Keeping the three stylesheets apart means a change to one cannot disturb the
+others — the same bargain throughout.
+
+### Three ways to reach a lesson
+
+1. **The date.** `/learn` — today's two. The front door, because the page has
+   to be openable cold after three weeks away.
+2. **A topic.** `/learn?topic=hops` — that lesson, for ever, on any day. The
+   same URL the tiles use, so a tile is something you can bookmark or send.
+3. **The archive.** `/learn?day=2026-12-16` — that morning exactly, including
+   its menus.
+
+All three are pure functions of their arguments, which is why none of them
+needs anything stored.
+
+### The shelf, and why it is on the first page
+
+`kid::menu(day, level)` is **one level's worth** — right for the lesson page,
+where a reader at level 1 should not be offered level 3. `kid::shelf(day)` is
+**everything**, which is the honest answer to the question the first page asks.
+Both are built from the same `tile()`, so a topic cannot look like one thing on
+the front door and another inside.
+
+On the front page the kid shelf is grouped into three bands with ages in plain
+words, because 59 unlabelled pictures is not a menu, it is a wall. The grown-up
+pool is not repeated in the payload — `grownMenu` was already the whole pool and
+both pages read it.
+
+`the_shelf_is_the_whole_shelf` guards the failure this exists to end: a lesson
+that is built, that the date will one day serve, and that **nobody can choose**.
+That failure is invisible from the outside — the site looks complete, and the
+missing lesson is simply never offered.
+
+---
+
 ## Is everything reused?
 
 Mostly, and in the places that matter. Honestly:
@@ -226,11 +281,13 @@ Mostly, and in the places that matter. Honestly:
 
 | thing | uses | what it saves |
 |---|---|---|
-| `Round::numeric` / `worded` | 92 | choice building, shuffling, **deduplication** |
-| `Visual` (6 kinds) | 68 | 31 lessons draw from six renderers |
-| `Seed` (`spread`/`order`/`between`) | 78 | all variety, from one date |
+| `Round::numeric` / `worded` | 190 | choice building, shuffling, **deduplication** |
+| `Visual` (6 kinds) | 128 | 80 lessons draw from six renderers |
+| `Seed` (`spread`/`order`/`between`) | 98 | all variety, from one date |
 | `Tone` → `toneOf()` | every figure | the palette is 4 CSS lines |
-| `h()` / `s()` | all of the UI | there is no framework here |
+| `h()` / `s()` | all of the UI, **on both pages** | there is no framework here |
+| `figure.js` | the lesson page and the front door | one copy of the six renderers |
+| `kid::tile()` | the level menu and the whole shelf | a topic looks the same everywhere |
 | `well_formed()` | every lesson, 2 years of days | nine rules, one helper |
 
 `Round::numeric` deduplicating the choices is the clearest case of why this
@@ -242,8 +299,8 @@ choice of numbers — those are written by hand, per lesson, because that is the
 actual product. A generic "fill in the template" lesson generator would be
 shorter and would teach nothing.
 
-**Where reuse is still incomplete:** `Seed::between` has 43 uses against
-`spread`'s 17. `between` called once per round is the exact pattern that
+**Where reuse is still incomplete:** `Seed::between` has 51 uses against
+`spread`'s 47 — closing, but not closed. `between` called once per round is the exact pattern that
 produced the duplicate-round bug in eight lessons — independent draws are free
 to agree with each other. `spread` exists to replace it and hasn't finished the
 job. If you are editing a lesson and see `between` inside a round loop, that is
