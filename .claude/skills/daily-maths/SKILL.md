@@ -263,6 +263,48 @@ eighty lessons, four tests guard it, and `cargo test -p lessons the_derived_orde
 | 3 | **Step C** — the ladder replaces levels | the change the request actually asks for; do not start it while `TO_BUILD` is non-empty |
 | 4 | then E (placement), F ("what do I need first?"), G (the ladder drawn) | see the design |
 
+#### The ten runs to 31 December — the optimal path, dated
+
+Settled by the owner on 2026-12-21: *"follow the optimal path, i check on day 15
+with proper eye"*. That is a decision against the shortcut. The shortcut was to
+switch the ladder on over the existing eighty lessons and let the reader see the
+holes; it was offered and it was declined. **The ladder goes live complete or it
+does not go live.**
+
+Day 1 was 2026-12-17 (the brief's own first commit), so **day 15 is 2026-12-31**
+and the owner reviews properly that day. Ten unattended runs remain. The
+`TO_BUILD` list is twenty-eight lessons, so the arithmetic only works if a build
+day ships **four**, and today proves that is comfortable — five landed in the
+first thirty minutes of this morning's run.
+
+| day | date | the run ships |
+|---|---|---|
+| 6 | 22 Dec | **the gate chain and its workbench** — `and-or-not` (d2), `xor` (d3), `build-xor` (d4), then item 1c. The owner asked for the dragging by name; it is also the only item here that cannot be split across days, because `build-xor` has no lesson without a bench to build on |
+| 7 | 23 Dec | `zero`, `digits-and-numbers` (d3–4), `multiples` (d4), `coordinates` (d5) |
+| 8 | 24 Dec | `negatives` (d5), `a-letter-for-a-number` (d5), `place-value` (d6), `powers` (d6) |
+| 9 | 25 Dec | `average` (d6), `square-root` (d6), `the-straight-line` (d6), `factors` (d7) |
+| 10 | 26 Dec | `tenths` (d7), `big-numbers` (d7), `counting-in-base-two` (d7), `prime-factors` (d8) |
+| 11 | 27 Dec | `decimals-and-fractions` (d8), `percentage` (d8), `ratio` (d8), `chance` (d8) |
+| 12 | 28 Dec | `half-adder` (d8), `between-any-two` (d9), `not-a-fraction` (d9), `rate` (d9) — **`TO_BUILD` is now empty** |
+| 13 | 29 Dec | **step B** (depths grouped into named rungs) and **step C** (the ladder replaces the three levels and the two pools). The gate that has been held all fortnight opens here, and only here |
+| 14 | 30 Dec | **step E** (placement by bisection on a first visit) and **step F** (on a wrong answer, name the exact earlier lesson and offer it) |
+| 15 | 31 Dec | **step G** — the ladder drawn on the front door, so the whole thing is visible in one look, which is what "with proper eye" will be looking at |
+
+**If a day falls behind, catch up by cutting polish — never by skipping a
+prerequisite, loosening a test, or shipping a lesson thinner than the eighty
+already there.** A day that ships three good lessons instead of four has done
+better than a day that ships four weak ones; the schedule then slides and steps
+E to G compress, because B and C are the owner's actual request and E to G are
+the payoff. Nothing in this table may push the ladder live with `TO_BUILD`
+non-empty.
+
+The depths in the table are today's derived depths and **will move** as lessons
+land — a `TO_BUILD` node becomes a real node and everything above it settles.
+That is the design working, not a problem. Re-run `cargo test -p lessons
+the_derived_order -- --nocapture` at the start of every run and build the
+shallowest real holes first; the dates above are the commitment, the exact
+slugs are a plan.
+
 **When you add any lesson, ladder or not, you must add its `NEEDS` entry** —
 `the_table_covers_every_lesson_and_invents_none` fails otherwise, deliberately.
 A prerequisite may name a lesson that does not exist yet *only* if it is in
@@ -416,10 +458,11 @@ old "outside traffic is a someday" rule, which is now struck through below.
 ### Always, alongside
 
 - **More lessons.** Each is roughly 80 lines and extends the no-repeat cycle by
-  a day. **Level 1 of the kid track is the thinnest pool and takes priority**:
-  as of 2026-12-17 it holds five lessons against the grown-up pool's fourteen,
-  so the four-year-old this track exists for meets a repeat every fifth day
-  while an adult goes a fortnight without one. Raise `POOL`, add the arm to `lesson()`, and the test
+  a day. ~~Level 1 of the kid track is the thinnest pool and takes priority.~~
+  **Stale — corrected 2026-12-21.** The pools are level now (19 / 20 / 20 kid,
+  21 grown) and the queue is no longer a judgement call: build what
+  `ladder::TO_BUILD` says, shallowest derived depth first, on the dated schedule
+  above. Raise `POOL`, add the arm to `lesson()`, and the test
   `the_whole_pool_is_reachable` catches a mismatch.
   - *kid, not yet written:* telling the time · measuring and units · symmetry
     and folding · division with a remainder · multiplying by ten · reading a

@@ -346,3 +346,29 @@ that is what the sentence around it is about.
 It does not foreclose the second. A subject would be a second ladder, not a
 change to this one — the graph, the depths, the rungs and the placement are all
 per-subject already. Nothing here needs undoing to add one.
+
+## The shortcut, offered and declined (2026-12-21)
+
+When the prerequisite graph was finished it was clear the ladder could not be
+switched on for another three weeks at one lesson a day, because twenty-eight of
+its nodes had nothing standing on them. Two paths were put to the owner:
+
+1. **Wire the ladder now** over the eighty lessons that exist, and let a reader
+   climbing it walk into the holes.
+2. **Fill the holes first**, several lessons a run, and switch the ladder on
+   complete.
+
+The owner chose the second — *"follow the optimal path, i check on day 15 with
+proper eye"*. So the gate stays shut until `TO_BUILD` is empty, and the dated
+run-by-run schedule lives in the brief
+(`.claude/skills/daily-maths/SKILL.md`, "The ten runs to 31 December").
+
+This is worth writing down because the temptation will recur on a run that is
+behind schedule. **A visible ladder with gaps is worse than no ladder**, and not
+by a little: the ladder's entire claim is that if you cannot do a lesson, the
+thing you are missing is *named and reachable*. A rung that names a lesson which
+does not exist breaks that claim on the first reader who trusts it, and it
+breaks it precisely for the reader who most needed it — the one who got the
+answer wrong. The two-category split was a guess about the reader; a ladder with
+holes would be a promise to the reader that the site cannot keep. The guess was
+the better failure.
