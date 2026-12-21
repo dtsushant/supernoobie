@@ -244,6 +244,99 @@ stated. It really wants a `vectors` node. Noted rather than fudged.
 
 ---
 
+## Two things asked for on 2026-12-21, later the same day
+
+### Lean hard on the number system
+
+*"focus heavy on the number system"*. It deserves the weight. It is the one
+subject here that is genuinely a **system** rather than a bag of techniques, and
+the site had it in fragments — tens and ones, hundreds, carrying, the last
+digit — with no spine joining them. The spine is the idea that *a number system
+is a set of agreements*: how many symbols there are, and what a column is worth.
+Change the agreements and you have binary, with none of the arithmetic
+changing.
+
+Eleven nodes added, and two of them justify the whole exercise:
+
+- **`prime-factors`** — every number is one bag of primes and no other. This is
+  the fundamental theorem of arithmetic, it is the keystone the rest of the
+  number system rests on, and it was *entirely absent*.
+- **`not-a-fraction`** — root two cannot be written as a fraction, proved, using
+  odd and even. A genuine jewel, and reachable from things a child already has.
+
+The rest: `zero` (the hardest number anyone ever invented), `digits-and-numbers`
+(the symbol is not the number), `place-value`, `multiples`, `tenths`,
+`decimals-and-fractions`, `between-any-two` (name two numbers and there is one
+between), `square-root`, `big-numbers`.
+
+### A round you build
+
+*"add the gate designing interaction as well where they can drag and drop and
+xor gate and produce the desired output as one of the lesson"*.
+
+Every round on the site is the same shape: a prompt, some buttons, one right.
+That is the wrong shape for this. **You cannot learn what a gate is by picking
+its name off a list** — you learn it by wiring one up and watching the output
+change. So this is the first **construction round**, and it is a second *kind*
+of round rather than a new lesson.
+
+Where the line falls, given the rule that mathematics is tested in Rust and the
+browser only draws:
+
+- **A gate's semantics are mechanical.** `AND` is `a && b` in any language and
+  needs no test — the same category as "draw a circle at cx, cy". The browser
+  may evaluate what was built.
+- **Whether a puzzle can be solved at all is mathematics**, and it is the one
+  thing that can be got badly wrong. A target unreachable from the parts offered
+  is crueller than a round with two right answers: the learner tries, fails,
+  tries differently, fails, and concludes they are stupid. So Rust **searches
+  for a solution** and `every_puzzle_has_an_answer` refuses to ship a puzzle
+  without one. Breadth first, so what comes back is the *smallest* solution —
+  which is also how we know a puzzle is not accidentally a slog.
+
+The chain, and where the graph put it:
+
+| depth | lesson | |
+|---|---|---|
+| 1 | `bits` *(exists)* | a bit is one yes/no answer |
+| 2 | `and-or-not` | three rules for turning yes and no into yes or no |
+| 3 | `xor` | different means yes |
+| 4 | **`build-xor`** | **the construction round** — wire XOR from and, or, not |
+| 7 | `counting-in-base-two` | the same place-value trick with two symbols |
+| 8 | `half-adder` | XOR and one AND gate *is* addition |
+
+**Note how low that is.** Logic gates need no arithmetic whatsoever, only the
+idea of yes and no, so the whole chain is reachable by a nine-year-old. Under
+the old two-category scheme every one of these would have been filed "for a
+grown-up" and no child would have met them. This is the third time the derived
+ladder has said something the categories hid.
+
+And the payoff is built in: having wired XOR by hand, you add one AND gate and
+**you have built the thing that adds**.
+
+The solver's answer, printed by `cargo test -p lessons the_smallest_xor --
+--nocapture`, is the classic and is confirmed minimal:
+
+```
+   g0 = a and b
+   g1 = a or b
+   g2 = not g0
+   g3 = g1 and g2        <- "one of them, but not both of them"
+```
+
+which is also exactly how you say XOR out loud.
+
+**What is done and what is not.** The data and the guarantee are built and
+tested (`lessons/src/build.rs`: the `Build` puzzle, gate semantics, the
+solvability search, and a negative test proving the solver reports an impossible
+puzzle as impossible rather than claiming success). **The workbench itself — the
+dragging, the wires, the live truth table — is not built yet.** That is the next
+piece, and it is deliberately the half that was left until the guarantee existed,
+because a drag-and-drop puzzle that cannot be solved is the one failure that
+would teach a child the wrong lesson about themselves.
+
+---
+
 ## One thing deliberately left open
 
 "A common learning platform" could mean *one platform everyone uses* or *a

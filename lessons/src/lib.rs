@@ -38,6 +38,7 @@
 //! See [`day`]. Everything comes from the date, so the whole site is a pure
 //! function and two people comparing notes are comparing the same lesson.
 
+pub mod build;
 pub mod day;
 pub mod grown;
 pub mod kid;

@@ -168,6 +168,50 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("the-straight-line", &["coordinates", "a-letter-for-a-number"]),
     ("rate", &["ratio", "percentage"]),
     ("slope", &["the-straight-line", "rate"]),
+    // ---- THE NUMBER SYSTEM, which the owner asked to lean on hard ----------
+    //
+    // Asked for on 2026-12-21: "focus heavy on the number system". It deserves
+    // the weight -- it is the one subject here that is genuinely a SYSTEM
+    // rather than a bag of techniques, and the site had it in fragments: tens
+    // and ones, hundreds, carrying, the last digit. What was missing is the
+    // spine that makes those fragments one idea -- that a number system is a
+    // set of agreements (how many symbols, what a column is worth), and that
+    // changing the agreements gives you binary without changing any of the
+    // arithmetic.
+    //
+    // Two things in here are worth the whole exercise. `prime-factors` is the
+    // fundamental theorem of arithmetic, which is the keystone the rest of the
+    // number system rests on and was entirely absent. And `not-a-fraction` is
+    // the proof that root two cannot be written as a fraction -- a genuine
+    // jewel, reachable from odd and even, which is to say reachable by a child.
+    ("zero", &["how-many", "take-away"]),
+    ("digits-and-numbers", &["zero", "how-many"]),
+    ("place-value", &["tens-and-ones", "digits-and-numbers"]),
+    ("multiples", &["count-in-twos", "arrays"]),
+    ("prime-factors", &["factors", "multiples"]),
+    ("tenths", &["place-value", "fractions"]),
+    ("decimals-and-fractions", &["tenths", "equal-fractions"]),
+    ("between-any-two", &["decimals-and-fractions", "compare-fractions"]),
+    ("square-root", &["square-numbers", "area"]),
+    ("not-a-fraction", &["square-root", "prime-factors", "odd-even"]),
+    ("big-numbers", &["place-value", "powers"]),
+    // ---- bits, gates, and the thing that adds -------------------------------
+    //
+    // Also asked for on 2026-12-21: "add the gate designing interaction as well
+    // where they can drag and drop and xor gate and produce the desired
+    // output". That is a CONSTRUCTION, not a tap, and it is the first of those
+    // on the site -- see "A round you build" in THE-LADDER.md.
+    //
+    // The chain lands where the graph says it should, which is low: logic gates
+    // need no arithmetic whatsoever, only the idea of yes and no. `bits` is
+    // already at depth 1, so a nine-year-old can reach the whole of this. The
+    // payoff at the end is deliberate -- having wired XOR by hand, you add one
+    // AND gate and you have built the thing that adds.
+    ("and-or-not", &["bits"]),
+    ("xor", &["and-or-not"]),
+    ("build-xor", &["xor"]),
+    ("counting-in-base-two", &["place-value", "bits"]),
+    ("half-adder", &["build-xor", "counting-in-base-two"]),
 ];
 
 /// Nodes in the ladder that have no lesson behind them yet — **the missing
@@ -192,6 +236,24 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("the-straight-line", "a rule drawn as a picture, and the picture read back as a rule"),
     ("rate", "how fast one thing changes per one of another"),
     ("slope", "steepness as a number, which is what a derivative is a question about"),
+    // ---- the number system, asked for 2026-12-21 ---------------------------
+    ("zero", "nothing is a number too, and the hardest one anybody ever invented"),
+    ("digits-and-numbers", "ten symbols, endless numbers -- the symbol is not the number"),
+    ("place-value", "the column says how much, which is the whole trick"),
+    ("multiples", "the numbers you land on when you count in steps"),
+    ("prime-factors", "every number is one bag of primes and no other -- the keystone"),
+    ("tenths", "a column past the units, and what the point is really marking"),
+    ("decimals-and-fractions", "the same number written two ways, and when each is easier"),
+    ("between-any-two", "the number line never has a gap; name two and there is one between"),
+    ("square-root", "the side you would need, read back off the area"),
+    ("not-a-fraction", "root two cannot be written as a fraction -- proved, with odd and even"),
+    ("big-numbers", "when the columns run out, count the columns"),
+    // ---- bits and gates, asked for 2026-12-21 ------------------------------
+    ("and-or-not", "three rules for turning yes and no into yes or no"),
+    ("xor", "different means yes -- the one gate that is really a question about sameness"),
+    ("build-xor", "BUILD: wire XOR out of and, or and not. The first construction round"),
+    ("counting-in-base-two", "the same place-value trick with two symbols instead of ten"),
+    ("half-adder", "XOR and one AND gate is addition. You will have built the adder"),
 ];
 
 /// How deep each lesson sits: 1 for something that assumes nothing, otherwise

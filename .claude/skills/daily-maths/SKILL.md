@@ -256,7 +256,9 @@ eighty lessons, four tests guard it, and `cargo test -p lessons the_derived_orde
 
 | | do this | note |
 |---|---|---|
-| 1 | **Build the twelve lessons in `ladder::TO_BUILD`**, shallowest depth first | this REPLACES the "pick by gap" instruction above — the gap is now a checked list. Taking one off `TO_BUILD` and shipping the lesson is a complete, self-contained session's work, and the test fails if the two disagree |
+| 1 | **Build the lessons in `ladder::TO_BUILD`**, shallowest depth first | this REPLACES the "pick by gap" instruction above — the gap is now a checked list. Taking one off `TO_BUILD` and shipping the lesson is a complete, self-contained session's work, and the test fails if the two disagree |
+| 1b | **The number system comes first within that list** | asked for in those words on 2026-12-21 — *"focus heavy on the number system"*. Where two `TO_BUILD` entries sit at the same depth, build the number-system one: `zero`, `digits-and-numbers`, `place-value`, `multiples`, `tenths`, `decimals-and-fractions`, `prime-factors`, `square-root`, `not-a-fraction`, `between-any-two`, `big-numbers` |
+| 1c | **The workbench for `build-xor`** — the drag-and-drop gate puzzle | the data and the solvability guarantee are DONE (`lessons/src/build.rs`); what is missing is the drawing. Read "A round you build" in `THE-LADDER.md` first. `Round` needs an optional `build`, `well_formed` needs to learn that a round is either a choice or a build, and the page needs a bench, wires and a live truth table. **Do not loosen `every_puzzle_has_an_answer`** — a puzzle that cannot be solved teaches a child the wrong lesson about themselves, which is the whole reason the guarantee was built before the toy |
 | 2 | **Step B** — group derived depths into named, balanced rungs | no reader-visible change |
 | 3 | **Step C** — the ladder replaces levels | the change the request actually asks for; do not start it while `TO_BUILD` is non-empty |
 | 4 | then E (placement), F ("what do I need first?"), G (the ladder drawn) | see the design |
