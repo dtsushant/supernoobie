@@ -76,6 +76,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, equal_fractions),
     (2, compare_fractions),
     (2, add_in_any_order),
+    (2, double_to_multiply),
     (3, tens_and_ones),
     (3, borrowing),
     (3, nearest_ten),
@@ -4632,6 +4633,95 @@ fn add_in_any_order(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Order is free. Hunt for the pair that makes ten (or a double), add it first, and \
                    the rest is ten-and-a-bit."
+            .into(),
+    }
+}
+
+/// Reaching a times-table fact you have not learned by DOUBLING one you have.
+/// Four is two twos and eight is two fours, so 4 × 7 is double 2 × 7 and 8 × 7
+/// is double again -- a child who knows only the two times table can climb to
+/// the fours and eights without memorising a single new fact. Distinct from
+/// `doubles`, which doubles a single number and uses near-doubles for ADDITION;
+/// here doubling is a multiplication strategy, stacking another copy of the
+/// whole block underneath. Distinct from `arrays`, which draws one rectangle as
+/// the answer; here the rectangle visibly GROWS, the known block then the same
+/// block again, so the doubling is a thing you watch rather than a rule.
+///
+/// The figure is that growing rectangle: `2 × c` is the top rows, `4 × c` the
+/// same again below, so a child can count the dots and see the lower half is a
+/// copy of the upper. Kept to small columns so the whole grid stays countable.
+fn double_to_multiply(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Each column used once -- spread(2,6,5) is the whole of 2..=6 shuffled --
+    // so the four "4 ×" rounds have four different answers. The fifth round
+    // climbs one more rung to "8 ×", built from "4 ×". See `Seed::spread`.
+    let cs = s.spread(2, 6, 5);
+    for (i, &c) in cs.iter().enumerate() {
+        if i == 4 {
+            // One rung higher: eight is two fours, so double again.
+            rounds.push(Round::numeric(
+                s,
+                format!("4 \u{00D7} {c} is {}. What is 8 \u{00D7} {c}?", 4 * c),
+                Some(Visual::Dots { rows: 8, cols: c as u32, lit: (8 * c) as u32, pair: false, struck: 0 }),
+                8 * c,
+                // Forgot to double (left it at 4 ×), tripled instead of doubled,
+                // and a miscount.
+                &[4 * c, 6 * c, 8 * c + 1],
+                format!(
+                    "{}. Eight is two fours, so 8 \u{00D7} {c} is double 4 \u{00D7} {c}: double {} \
+                     is {}. Each doubling drops another copy of the block underneath \u{2014} the \
+                     picture is the {}-dot four-rows, and the same again below. This is how you \
+                     climb a table you never learned: 2 \u{00D7} {c}, then double for 4 \u{00D7} {c}, \
+                     then double for 8 \u{00D7} {c}.",
+                    8 * c,
+                    4 * c,
+                    8 * c,
+                    4 * c
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("2 \u{00D7} {c} is {}. What is 4 \u{00D7} {c}?", 2 * c),
+                Some(Visual::Dots { rows: 4, cols: c as u32, lit: (4 * c) as u32, pair: false, struck: 0 }),
+                4 * c,
+                // Forgot to double, tripled instead, and a miscount.
+                &[2 * c, 3 * c, 4 * c + 1],
+                format!(
+                    "{}. Four is two twos, so 4 \u{00D7} {c} is just 2 \u{00D7} {c} done twice: \
+                     double {} and you have {}. Look at the picture \u{2014} the top two rows are \
+                     your 2 \u{00D7} {c}, and the bottom two are the very same thing again. You \
+                     never needed a new fact, only to double one you already had.",
+                    4 * c,
+                    2 * c,
+                    4 * c
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "double-to-multiply".into(),
+        title: "Double your way up".into(),
+        hook: "Don't know 8 \u{00D7} 7? You know 2 \u{00D7} 7. Double it, double again: 14, 28, 56."
+            .into(),
+        idea: vec![
+            "A times-table fact you do not know is often two short steps from one you do, and the \
+             steps are doublings. If you know 2 \u{00D7} 6 is 12, then 4 \u{00D7} 6 is just double \
+             that \u{2014} 24 \u{2014} because four sixes are two sixes counted twice over."
+                .into(),
+            "Keep going and 8 \u{00D7} 6 is double again: 48. Every doubling stacks another copy of \
+             the row-block underneath, which you can watch in the picture as the rectangle growing \
+             taller. So the hard-looking fours and eights are only the easy twos, doubled once or \
+             twice."
+                .into(),
+            "It works because multiplying is counting equal rows, and doubling how many rows there \
+             are doubles how many dots there are. It is the same reason 20 \u{00D7} 6 is ten times \
+             2 \u{00D7} 6: change how many copies you have and the total changes to match."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Do not memorise the fours and eights. Double the twos: 4\u{00D7} is \
+                   double-double, 8\u{00D7} is double once more."
             .into(),
     }
 }
