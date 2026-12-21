@@ -240,6 +240,32 @@ about the reader, which is why it outranks the plan it reorders.
 | 6 | **4 and 5 — the levels** | still right, no longer urgent: two doors already cover the two readers who exist |
 | 7 | **everything else, in phase order** | 8, 9, 13, 14, 15, 17, 18 |
 
+### THE LADDER — this now outranks everything above (2026-12-21)
+
+The owner asked for *"a gradual escalation with the hardness, not just 2
+category but like a step by step ladder... i want this to be a common learning
+platform"*. The design is **`THE-LADDER.md`** — read it in full before working
+on any of this. One ladder everybody climbs; the two doors stay as entrances; a
+lesson's place is **derived from what it assumes**, never asserted.
+
+Step A is **done**: `lessons/src/ladder.rs` holds the prerequisite table for all
+eighty lessons, four tests guard it, and `cargo test -p lessons the_derived_order
+-- --nocapture` prints the order.
+
+**The order to work in now:**
+
+| | do this | note |
+|---|---|---|
+| 1 | **Build the twelve lessons in `ladder::TO_BUILD`**, shallowest depth first | this REPLACES the "pick by gap" instruction above — the gap is now a checked list. Taking one off `TO_BUILD` and shipping the lesson is a complete, self-contained session's work, and the test fails if the two disagree |
+| 2 | **Step B** — group derived depths into named, balanced rungs | no reader-visible change |
+| 3 | **Step C** — the ladder replaces levels | the change the request actually asks for; do not start it while `TO_BUILD` is non-empty |
+| 4 | then E (placement), F ("what do I need first?"), G (the ladder drawn) | see the design |
+
+**When you add any lesson, ladder or not, you must add its `NEEDS` entry** —
+`the_table_covers_every_lesson_and_invents_none` fails otherwise, deliberately.
+A prerequisite may name a lesson that does not exist yet *only* if it is in
+`TO_BUILD`; that is the line between an honest hole and a typo.
+
 **Added 2026-12-21, from the owner seeing the fortnight's work:** *"i hope there
 is some focus on the landing page as well, and something like lesson of the day,
 and learn and all the quizzes are also accessible from the first page"*. Done

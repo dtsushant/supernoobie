@@ -41,6 +41,9 @@
 pub mod day;
 pub mod grown;
 pub mod kid;
+/// What each lesson assumes you already know, and the ladder derived from it.
+/// See `THE-LADDER.md`.
+pub mod ladder;
 
 pub use day::{civil, day_index, iso, parse_iso, Seed};
 
