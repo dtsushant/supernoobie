@@ -152,7 +152,22 @@ if [ "$THINK" = 1 ]; then
 A previous run left deploy/STUCK, which means its tests failed and nothing was
 deployed. Read that file and fix what it names BEFORE adding anything new, then
 delete it."
-      claude --permission-mode acceptEdits -p "Read .claude/skills/daily-maths/SKILL.md in full before anything else,
+      # **A pass gets the rest of the budget and not a second more.**
+      #
+      # The deadline used to be checked only BETWEEN passes, which assumes a
+      # pass ends. On 2026-12-21 one did not: pass 1 committed five lessons,
+      # went silent at 06:14 and was still sitting there six hours later,
+      # holding the lock, with the loop never reaching its own deadline test.
+      # The budget was spent, the gate never ran, and the day's work shipped
+      # only because somebody looked. `timeout` makes the deadline true rather
+      # than intended: the pass is killed, the loop comes round, sees no time
+      # left and goes on to test and ship whatever was committed before the
+      # wedge -- which is the whole reason the prompt insists on committing each
+      # item as it is finished.
+      #
+      # `-k 30` because a killed session should be given half a minute to put
+      # its files down before SIGKILL.
+      timeout -k 30 "$(( (DEADLINE - $(date +%s)) ))s"         claude --permission-mode acceptEdits -p "Read .claude/skills/daily-maths/SKILL.md in full before anything else,
 including the four settled constraints under 'who this is actually for' -- the
 child is four to six and cannot read, which most of the current kid pool
 ignores.
@@ -182,7 +197,16 @@ Do not push and do not deploy: the script that called you does both, in that
 order, and only if the tests pass. Never commit
 something you have not seen the tests pass on -- the owner is away for about a
 fortnight and a broken commit blocks every following day.$STUCK_NOTE" \
-        >>"$LOG" 2>&1 || say "pass $PASS exited non-zero"
+        >>"$LOG" 2>&1 || {
+        # 124 is `timeout`'s own: the pass ran out of budget, which after a
+        # long pass is the ordinary way a busy session ends, not a fault.
+        RC=$?
+        if [ "$RC" -eq 124 ] || [ "$RC" -eq 137 ]; then
+          say "pass $PASS hit the end of the budget and was stopped"
+        else
+          say "pass $PASS exited non-zero ($RC)"
+        fi
+      }
       PASS_SECS=$(( $(date +%s) - PASS_START ))
       # A pass back in under a minute did no work at all: no credentials, a
       # rate limit, a crash on startup. Looping on that would spend the entire
@@ -298,7 +322,13 @@ fi
 
 HEAD_SHA="$(git rev-parse --short HEAD)"
 STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
+# **Both, not just this one.** `trap ... EXIT` REPLACES any earlier EXIT trap,
+# so this line used to quietly disarm the lock's cleanup two hundred lines up,
+# and every clean run left its lockfile behind for the next morning to report
+# as stale. Harmless -- the real guard is whether the recorded pid is alive --
+# but a daily "clearing a stale lock" in the log is a daily invitation to stop
+# reading the log.
+trap 'rm -rf "$STAGE"; rm -f "$LOCK"' EXIT
 say "exporting $HEAD_SHA for deployment"
 git archive HEAD | tar -x -C "$STAGE" || die "could not export HEAD"
 
