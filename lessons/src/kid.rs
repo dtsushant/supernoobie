@@ -75,6 +75,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, make_ten),
     (2, equal_fractions),
     (2, compare_fractions),
+    (2, add_in_any_order),
     (3, tens_and_ones),
     (3, borrowing),
     (3, nearest_ten),
@@ -4541,6 +4542,96 @@ fn compare_fractions(s: &mut Seed) -> Lesson {
         takeaway: "The bottom number is how many pieces the cake was cut into -- more pieces means \
                    each one is smaller. So a bigger bottom number means a SMALLER slice: 1/8 < 1/4 \
                    < 1/2."
+            .into(),
+    }
+}
+
+/// Addition in any order -- the commutative and associative laws, put to work
+/// the way a person actually uses them: hunt down the friendly pair and add it
+/// FIRST, whatever order the numbers were written in. Distinct from `make_ten`,
+/// which bridges a single two-number sum across ten; this is a THREE-number sum
+/// where the freedom to re-order is the whole point, so the tens-pair (or the
+/// double) is deliberately placed at the ends with the awkward number stranded
+/// in the middle, and the child has to move it. Distinct from `fact_families`
+/// too, which only observes that a + b = b + a; here the law is spent, not just
+/// noticed.
+///
+/// Every round's figure is the total in a double ten-frame, so a child who does
+/// not yet trust the trick can count the dots and check it by hand. The teaching
+/// lives in the `why`: order is free, so grab whichever pair is easiest -- two
+/// that make ten, or two the same -- and the hard-looking sum falls apart.
+fn add_in_any_order(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Four tens-pair rounds, each with a different middle number so no two share
+    // an answer, dealt from one shuffle. See `Seed::spread`.
+    let ms = s.spread(2, 9, 4);
+    for &m in ms.iter() {
+        let p = s.between(2, 8);
+        let q = 10 - p;
+        let sum = 10 + m;
+        rounds.push(Round::numeric(
+            s,
+            format!("What is {p} + {m} + {q}?"),
+            // The answer in a double ten-frame: the first row fills right to ten
+            // -- which is exactly the {p}-and-{q} pair -- and the {m} spills below.
+            Some(Visual::Dots { rows: 2, cols: 10, lit: sum as u32, pair: false, struck: 0 }),
+            sum,
+            // Stopped at the ten and forgot the middle number, and two miscounts.
+            &[10, sum + 1, sum - 1],
+            format!(
+                "{sum}. You may add in any order, so hunt for the easy pair: {p} and {q} make ten. \
+                 Add those two first \u{2014} that is the whole first row filled \u{2014} then the \
+                 {m} left over, and ten and {m} is {sum}. The {m} stranded in the middle never had \
+                 to be added in the middle; the order is yours to choose."
+            ),
+        ));
+    }
+    // One round where the friendly pair is a DOUBLE, not a ten, so the trick
+    // reads as 'grab whatever is easiest', not only 'find the ten'. Its sum is
+    // held below twelve -- under every tens-pair round above -- so no two rounds
+    // can ever share an answer. See `well_formed`.
+    let d = s.between(2, 4);
+    let dm = s.between(2, 3);
+    let dsum = 2 * d + dm;
+    rounds.push(Round::numeric(
+        s,
+        format!("What is {d} + {dm} + {d}?"),
+        Some(Visual::Dots { rows: 2, cols: 10, lit: dsum as u32, pair: false, struck: 0 }),
+        dsum,
+        &[2 * d, dsum + 1, dsum - 1],
+        format!(
+            "{dsum}. The easy pair here is not a ten \u{2014} it is the two {d}s sitting at the \
+             ends. Double {d} is {}, and {} and {dm} is {dsum}. Slide the numbers so the pair you \
+             like sits together; the total cannot tell the difference.",
+            2 * d,
+            2 * d
+        ),
+    ));
+    Lesson {
+        slug: "add-in-any-order".into(),
+        title: "Add in any order".into(),
+        hook: "3 + 8 + 7? Add the 3 and 7 first \u{2014} that is ten \u{2014} then the 8. The order \
+               is yours."
+            .into(),
+        idea: vec![
+            "Adding is tipping piles together, and it does not matter which two you pour in first: \
+             the heap ends up the same size. So you are allowed to add numbers in whatever order \
+             makes the sum easy, and the answer never changes."
+                .into(),
+            "That freedom is a tool. Look along the numbers for a friendly pair \u{2014} two that \
+             make ten, or two the same \u{2014} and add those first. 3 + 8 + 7 looks like work until \
+             you notice 3 and 7 make ten; then it is only ten and eight, which is eighteen. The \
+             hard-looking middle number was never in the way. You only thought you had to go left \
+             to right."
+                .into(),
+            "This is the same law that lets you check a sum by adding it up backwards, and it is why \
+             a long shopping list can be totted up in any order you please: grab the tens, grab the \
+             doubles, and mop up whatever is left."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Order is free. Hunt for the pair that makes ten (or a double), add it first, and \
+                   the rest is ten-and-a-bit."
             .into(),
     }
 }
