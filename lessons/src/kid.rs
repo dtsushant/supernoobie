@@ -96,6 +96,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, perimeter),
     (3, square_numbers),
     (3, add_and_take_ten),
+    (2, more_or_less_than_half),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -5222,6 +5223,90 @@ fn add_and_take_ten(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Ten is a whole bundle. Add or take ten and only the tens digit moves; the ones \
                    stay exactly where they were."
+            .into(),
+    }
+}
+
+/// Benchmarking a fraction against a half -- the first number sense a child
+/// builds about fractions, and the one that stops 3/8 and 5/8 looking equally
+/// mysterious. A half is the landmark: a fraction is more than half when the
+/// top is more than half the bottom, less when it is less, and the quick test
+/// is to double the top and compare it to the bottom. Distinct from `halves`
+/// (reading a fraction off a pie) and `compare_fractions` (ranking two of them
+/// against each other); here everything is measured against the single most
+/// useful reference point, so a child can place any fraction roughly before
+/// working out anything exactly.
+///
+/// The figure is the pie itself, so the answer is something you see rather than
+/// compute: more than half the circle coloured, or less. A reader can read the
+/// fraction in the prompt (this is level 2), but the judgement is made by eye.
+fn more_or_less_than_half(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Even denominators only, so "exactly half" is a real, drawable answer and
+    // not a rounding fudge. Every (total, shaded) with the piece strictly inside
+    // the whole, dealt from one shuffle so no two rounds show the same pie. See
+    // `Seed::spread`.
+    let cases: Vec<(i64, i64)> =
+        [4i64, 6, 8].iter().flat_map(|&t| (1..t).map(move |sh| (t, sh))).collect();
+    let deal = s.order(cases.len());
+    for i in 0..6 {
+        let (total, shaded) = cases[deal[i]];
+        let half = total / 2;
+        // Double the top and compare to the bottom: the test the lesson teaches.
+        let (ans, how) = match (shaded * 2).cmp(&total) {
+            std::cmp::Ordering::Greater => ("more than half", "more"),
+            std::cmp::Ordering::Equal => ("exactly half", "exactly"),
+            std::cmp::Ordering::Less => ("less than half", "less"),
+        };
+        let others: Vec<&str> = ["more than half", "exactly half", "less than half"]
+            .into_iter()
+            .filter(|&c| c != ans)
+            .collect();
+        rounds.push(Round::worded(
+            s,
+            format!("Is {shaded}/{total} more or less than a half?"),
+            Some(Visual::Pie { total: total as u32, shaded: shaded as u32 }),
+            ans,
+            &others,
+            format!(
+                "{ans}. Half of {total} is {half}, and you have {shaded} shaded \u{2014} {shaded} \
+                 is {how} than {half}, so {shaded}/{total} is {ans}. The quick test without the \
+                 picture: double the top and compare it to the bottom. {shaded} doubled is {}, \
+                 against {total}, which is {how}. A half is the landmark every fraction is worth \
+                 measuring against first.",
+                shaded * 2
+            ),
+        ));
+    }
+    Lesson {
+        slug: "half-benchmark".into(),
+        title: "More or less than a half".into(),
+        hook: "Is 3/8 a lot or a little? Measure it against a half before anything else.".into(),
+        idea: vec![
+            "A half is the most useful number in all of fractions, because it is the one everybody \
+             pictures instantly: half the cake, half the circle coloured in. So the first thing \
+             worth asking about any fraction is not its exact size but which side of a half it \
+             falls on."
+                .into(),
+            "The test is quick. A fraction is more than half when its top number is more than half \
+             of its bottom number, and less than half when it is less. 3/8 is less than a half, \
+             because 3 is less than half of 8; 5/8 is more, because 5 is more than 4. You can see \
+             it in the pie without counting a thing \u{2014} is more than the circle coloured, or \
+             less?"
+                .into(),
+            "The trick that needs no halving of odd numbers: double the top and compare it to the \
+             bottom. 3/8? Double the 3 to get 6, which is less than 8, so less than half. 5/8? Ten \
+             beats 8, so more than half. It is the same comparison, dodged round the awkward step \
+             of halving."
+                .into(),
+            "Once a half is your landmark, fractions stop being a jumble of equal mysteries: 3/8 \
+             and 5/8 are no longer both just 'eighths' but one a little under half and the other a \
+             little over, which is most of what you need to know to use them."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A half is the landmark. Double the top and compare it to the bottom: more means \
+                   more than half, less means less."
             .into(),
     }
 }
