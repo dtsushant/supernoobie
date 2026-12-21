@@ -241,6 +241,11 @@ async fn main() {
         .route("/learn", get(learn_page))
         .route("/learn.js", get(learn_js))
         .route("/learn.css", get(learn_css))
+        .route("/home.css", get(home_css))
+        // Shared by the front door and the lesson page: the six figure
+        // renderers. One copy, so a picture cannot mean one thing on the first
+        // page and another inside.
+        .route("/figure.js", get(figure_js))
         .route("/learn/day.json", get(learn::day_json))
         // Both absent unless `STUDIO_TRACE` is set -- see [`trace`].
         .route("/tell", post(tell))
@@ -320,6 +325,8 @@ fn assets_version() -> u64 {
             include_str!("../static/app.css"),
             include_str!("../static/learn.js"),
             include_str!("../static/learn.css"),
+            include_str!("../static/figure.js"),
+            include_str!("../static/home.css"),
         ] {
             for b in part.as_bytes() {
                 h ^= *b as u64;
@@ -341,7 +348,9 @@ fn served(html: &'static str) -> impl IntoResponse {
         html.replace("/app.js", &format!("/app.js?v={v}"))
             .replace("/app.css", &format!("/app.css?v={v}"))
             .replace("/learn.js", &format!("/learn.js?v={v}"))
-            .replace("/learn.css", &format!("/learn.css?v={v}")),
+            .replace("/learn.css", &format!("/learn.css?v={v}"))
+            .replace("/home.css", &format!("/home.css?v={v}"))
+            .replace("/figure.js", &format!("/figure.js?v={v}")),
     )
 }
 
@@ -371,6 +380,32 @@ async fn learn_js() -> impl IntoResponse {
             (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
         ],
         include_str!("../static/learn.js"),
+    )
+}
+
+/// The front door's own stylesheet.
+///
+/// Warm and light, in the lesson page's palette rather than the studio's dark
+/// one -- the door opens onto the mathematics, so it should look like it. See
+/// the top of `home.css`.
+async fn home_css() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/home.css"),
+    )
+}
+
+/// The six figure renderers, shared by both pages that draw them.
+async fn figure_js() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/figure.js"),
     )
 }
 

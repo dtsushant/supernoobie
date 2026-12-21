@@ -3,52 +3,78 @@
 <!-- Without this a phone lays the page out at about 980 pixels and scales the
      result down, so anything pinned to an edge lands off the screen. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>studio</title>
-<link rel="stylesheet" href="/app.css">
+<meta name="description" content="A new piece of mathematics every day — one for a child, one for a grown-up — and every lesson there is, free, with no account and nothing saved.">
+<meta name="color-scheme" content="light">
+<title>maths every day — supernoobie</title>
+<link rel="stylesheet" href="/home.css">
 
 <!--
   THE FRONT DOOR.
 
-  One question at a time, in the order somebody actually has them:
+  Three questions, in the order somebody actually has them:
 
-      what do you want to play?      -> the games
-      who with?                      -> a room
+      what is today's?        -> the two lessons
+      what else is there?     -> the whole shelf, as pictures
+      and the games?          -> below, where they were
 
-  Everything else that used to be here -- the blank page, the sample list, the
-  edit links -- is a *workshop* and lives below a fold, because somebody
-  arriving to play a game with three friends should not first have to decide
-  what an `.easel` file is.
+  **What changed, and why.** This page used to be a dark console that opened
+  with "studio — games made of arithmetic", with the day's maths as a section
+  inside it and no way at all to reach any lesson but today's two. Both were
+  wrong about what the site is. The maths is the reason people come back, so it
+  is the page; and a lesson you can only reach on the day the calendar offers it
+  is a lesson nobody can choose. Every one of them is now a tile on the first
+  page, each a plain link to `/learn?topic=<slug>` -- bookmarkable, sendable,
+  and the same lesson for ever.
+
+  The kid tiles are PICTURES, drawn by the same `figure.js` the lesson page
+  draws with, because the reader is four and cannot read their titles. The
+  grown-up ones are titles, because that reader can.
 -->
 
 <div id="front">
   <header>
-    <h1>studio</h1>
-    <p>Games made of arithmetic. Pick one, make a room, send the code.</p>
+    <h1>A new piece of mathematics every day.</h1>
+    <p>One for a child, one for a grown-up. Tap the answer and it tells you why.
+      No account, nothing saved, free — and every lesson there is, below.</p>
   </header>
 
-  <!-- Today's mathematics, before the games.
+  <!-- Today's two, before anything else.
 
-       Filled in by `/learn/day.json`, with a link that works whether or not
-       the fetch does: the two cards are real links to `/learn` from the moment
-       the page arrives, and the titles only make them more inviting. A site
-       whose front door depends on a second request to be usable is a site that
-       is broken whenever that request is slow. -->
+       Filled in by `/learn/day.json`, with links that work whether or not the
+       fetch does: both cards are real links to `/learn` from the moment the
+       page arrives, and the titles only make them more inviting. A front door
+       that needs a second request to be usable is broken whenever that request
+       is slow. -->
   <section class="pick">
-    <h2>today&rsquo;s maths<span class="run" id="run"></span></h2>
+    <h2>today<span class="run" id="run"></span></h2>
     <div class="today">
       <a class="lesson kid" href="/learn#kid">
-        <span class="who">for a kid</span>
+        <span class="who">for a child</span>
         <span class="nm" id="kid-name">open today&rsquo;s lesson</span>
-        <span class="bl" id="kid-hook">A new one every day. Tap the answer; it always
-          tells you why.</span>
+        <span class="bl" id="kid-hook">A new one every day, answered by tapping a
+          picture. No reading needed.</span>
       </a>
       <a class="lesson grown" href="/learn#grown">
         <span class="who">for a grown-up</span>
         <span class="nm" id="grown-name">open today&rsquo;s lesson</span>
-        <span class="bl" id="grown-hook">One idea, properly, in about five
-          minutes.</span>
+        <span class="bl" id="grown-hook">One idea, properly — where it came from,
+          why it matters, where it is used.</span>
       </a>
     </div>
+  </section>
+
+  <!-- Everything else. Folded, because the day's lesson is why most people are
+       here and thirty pictures unfolded would bury it; one tap away, because
+       "my child wants to learn other stuff too" was the first thing asked of
+       this page by somebody actually using it. -->
+  <section class="pick">
+    <h2>or pick anything</h2>
+    <details class="shelf" id="shelf">
+      <summary id="shelf-say">Every lesson there is — <b>pick one</b></summary>
+      <div id="shelf-body">
+        <p class="hint">loading the shelf…</p>
+      </div>
+    </details>
   </section>
 
   <section class="pick">
@@ -88,20 +114,40 @@
     <p class="hint"><a href="/studio?file=drawing.easel">a blank page</a> &mdash; draw with a
       pen, or write a function.</p>
   </details>
+
+  <footer class="foot">
+    <p>Nothing is stored anywhere but your own browser, and it is free and always
+      will be.<br>
+      <a href="/learn">today&rsquo;s maths</a> ·
+      <a href="https://github.com/dtsushant/supernoobie">the code</a></p>
+  </footer>
 </div>
 
+<!-- The figures, drawn by the same code the lesson page uses. -->
+<script src="/figure.js"></script>
 <script>
-// ---- today's mathematics -------------------------------------------------
+'use strict';
+
+// ---- today, and the whole shelf ------------------------------------------
 //
 // The browser names the day, because only it knows the timezone. See
 // `learn.js`, which does exactly the same for the same reason.
-(function today() {
-  const p = (n) => String(n).padStart(2, '0');
-  const d = new Date();
-  const day = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+const p2 = (n) => String(n).padStart(2, '0');
+const DNOW = new Date();
+const DAY = `${DNOW.getFullYear()}-${p2(DNOW.getMonth() + 1)}-${p2(DNOW.getDate())}`;
 
-  // The streak, read from the same store the lesson page writes. Read-only
-  // here: the front door never awards anything.
+// What each kid level is, said in words a parent can act on. The server knows
+// the level as a number and should: naming the bands is a decision about who is
+// being spoken to, and that belongs on the page that does the speaking.
+const BANDS = [
+  { level: 1, name: 'First numbers', ages: 'About 4 to 6 — counting, more and less, one more and one less. Nothing to read.' },
+  { level: 2, name: 'Next steps', ages: 'About 6 to 8 — pairs that make ten, doubles, odd and even, sharing fairly.' },
+  { level: 3, name: 'Going further', ages: 'About 8 to 10 — tens and ones, fractions, charts, remainders, measuring.' },
+];
+
+// The streak, read from the same store the lesson page writes. Read-only here:
+// the front door never awards anything.
+(function streak() {
   try {
     const st = JSON.parse(localStorage.getItem('supernoobie.learn.v1') || '{}');
     if (st.streak > 0) {
@@ -111,7 +157,7 @@
       b.textContent = String(st.streak | 0);
       run.append(b, ' day' + (st.streak === 1 ? '' : 's'));
     }
-    for (const t of (st.done || {})[day] || []) {
+    for (const t of (st.done || {})[DAY] || []) {
       const el = document.getElementById(t + '-name');
       if (!el) continue;
       const tick = document.createElement('span');
@@ -120,24 +166,141 @@
       el.append(tick);
     }
   } catch (e) { /* no store, no streak. Not worth a word. */ }
-
-  fetch('/learn/day.json?day=' + day)
-    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-    .then((data) => {
-      for (const t of ['kid', 'grown']) {
-        const name = document.getElementById(t + '-name');
-        const hook = document.getElementById(t + '-hook');
-        // `textContent`, so a title can never be markup. The server is ours,
-        // and building a page by string concatenation is still the wrong habit.
-        const tick = name.querySelector('.tick');
-        name.textContent = data[t].title;
-        if (tick) name.append(tick);
-        hook.textContent = data[t].hook;
-      }
-    })
-    .catch(() => { /* the links already work. Leave the words alone. */ });
 })();
 
+// A tile: the lesson's own first figure, and its title under it. An anchor
+// rather than a button, so it can be opened in a new tab, bookmarked, sent to
+// somebody, and read by anything that reads links.
+function tile(t) {
+  return h(
+    'a',
+    {
+      class: 'tile',
+      href: `/learn?topic=${encodeURIComponent(t.slug)}`,
+      // The picture leads and the word follows -- but the title is still the
+      // accessible name, so a tile is never a mystery to somebody who cannot
+      // see it.
+      title: t.title,
+      'aria-label': t.title,
+    },
+    h('span', { class: 'tpic', 'aria-hidden': 'true' }, drawFigure(t.icon)),
+    h('span', { class: 'tname' }, t.title)
+  );
+}
+
+function drawShelf(data) {
+  const body = document.getElementById('shelf-body');
+  const kid = data.kidShelf || [];
+  const grown = data.grownMenu || [];
+  body.replaceChildren();
+
+  for (const band of BANDS) {
+    const mine = kid.filter((t) => t.level === band.level);
+    if (!mine.length) continue;
+    body.append(
+      h(
+        'div',
+        { class: 'band' },
+        h('h3', {}, band.name),
+        h('p', { class: 'ages' }, band.ages),
+        h('div', { class: 'tiles' }, mine.map(tile))
+      )
+    );
+  }
+
+  // Anything the server knows at a level this page has no name for. It should
+  // not happen -- but a lesson that exists and is unreachable is the exact
+  // failure this whole section was built to end, so it is shown rather than
+  // silently dropped.
+  const named = BANDS.map((b) => b.level);
+  const orphans = kid.filter((t) => !named.includes(t.level));
+  if (orphans.length) {
+    body.append(
+      h(
+        'div',
+        { class: 'band' },
+        h('h3', {}, 'More for a child'),
+        h('div', { class: 'tiles' }, orphans.map(tile))
+      )
+    );
+  }
+
+  if (grown.length) {
+    body.append(
+      h(
+        'div',
+        { class: 'band' },
+        h('h3', {}, 'For a grown-up'),
+        h('p', { class: 'ages' }, 'One idea each, with where it came from and what it is for. About five minutes.'),
+        h(
+          'div',
+          { class: 'topics' },
+          grown.map((t) =>
+            h('a', { href: `/learn?topic=${encodeURIComponent(t.slug)}` }, t.title)
+          )
+        )
+      )
+    );
+  }
+
+  const n = kid.length + grown.length;
+  const say = document.getElementById('shelf-say');
+  say.replaceChildren(
+    document.createTextNode('Every lesson there is — '),
+    h('b', {}, `all ${n}`),
+    document.createTextNode(', pick one')
+  );
+}
+
+// One request for both: the day's two lessons and the whole catalogue arrive
+// together, because the catalogue is part of the day's JSON.
+fetch(`/learn/day.json?day=${DAY}`)
+  .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+  .then((data) => {
+    for (const t of ['kid', 'grown']) {
+      const name = document.getElementById(t + '-name');
+      const hook = document.getElementById(t + '-hook');
+      // `textContent`, so a title can never be markup. The server is ours, and
+      // building a page by string concatenation is still the wrong habit.
+      const tick = name.querySelector('.tick');
+      name.textContent = data[t].title;
+      if (tick) name.append(tick);
+      hook.textContent = data[t].hook;
+    }
+    try {
+      drawShelf(data);
+    } catch (e) {
+      document.getElementById('shelf-body').replaceChildren(
+        h('p', { class: 'hint' }, 'Could not draw the shelf. ',
+          h('a', { href: '/learn' }, 'Open today’s lesson instead.'))
+      );
+    }
+  })
+  .catch(() => {
+    // The two cards already work. Leave their words alone, and say plainly
+    // that the rest did not arrive rather than leave "loading…" for ever.
+    document.getElementById('shelf-body').replaceChildren(
+      h('p', { class: 'hint' }, 'Could not reach the list of lessons. ',
+        h('a', { href: '/learn' }, 'Today’s is still here.'))
+    );
+  });
+
+// Opened once, opened from then on. Somebody who browses the shelf should not
+// have to keep opening it.
+(function rememberShelf() {
+  const el = document.getElementById('shelf');
+  try {
+    if (localStorage.getItem('supernoobie.shelf') === 'open') el.open = true;
+  } catch (e) { /* no store: it just starts folded. */ }
+  el.addEventListener('toggle', () => {
+    try {
+      localStorage.setItem('supernoobie.shelf', el.open ? 'open' : 'shut');
+    } catch (e) { /* nothing to remember with. Fine. */ }
+  });
+})();
+
+// ---- the games -----------------------------------------------------------
+//
 // What can be played, and what each one is. The file is the game; adding one
 // here is a line, because a game is a drawing and not a program.
 const GAMES = [
@@ -155,25 +318,26 @@ const GAMES = [
   },
 ];
 
-const ROOMS = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
-
 let chosen = GAMES[0];
 
 function drawGames() {
   const box = document.getElementById('games');
-  box.innerHTML = '';
+  box.replaceChildren();
   for (const g of GAMES) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'game' + (g === chosen ? ' on' : '') + (g.ready ? '' : ' later');
-    b.innerHTML = '<span class="nm"></span><span class="bl"></span>';
-    b.querySelector('.nm').textContent = g.name;
-    b.querySelector('.bl').textContent = g.ready ? g.blurb : g.blurb + ' — not built yet.';
+    const b = h(
+      'button',
+      {
+        type: 'button',
+        class: 'game' + (g === chosen ? ' on' : '') + (g.ready ? '' : ' later'),
+        onclick: () => {
+          chosen = g;
+          drawGames();
+        },
+      },
+      h('span', { class: 'nm' }, g.name),
+      h('span', { class: 'bl' }, g.ready ? g.blurb : g.blurb + ' — not built yet.')
+    );
     b.disabled = !g.ready;
-    b.onclick = () => {
-      chosen = g;
-      drawGames();
-    };
     box.append(b);
   }
 }
@@ -229,7 +393,7 @@ document.getElementById('make-room').onclick = async (e) => {
   }
 };
 
-// The workshop: every drawing on the server, for whoever wants to open one.
+// ---- the workshop: every drawing on the server ---------------------------
 const ABOUT = {
   'samples/ludogame.easel': ['ludo', 'the game above, as a file you can read'],
   'samples/ludo.easel': ['the ludo board', 'the drawing only — nothing to tap'],
@@ -243,29 +407,27 @@ fetch('/list')
   .then((r) => r.json())
   .then((files) => {
     const list = document.getElementById('list');
-    list.innerHTML = '';
+    list.replaceChildren();
     if (!files.length) {
-      list.innerHTML = '<p class="hint">nothing in <code>samples/</code> yet</p>';
+      list.append(h('p', { class: 'hint' }, 'nothing in samples/ yet'));
       return;
     }
     for (const f of files) {
       const [what, why] = ABOUT[f] || [f.replace(/^.*\//, '').replace(/\.easel$/, ''), f];
-      const card = document.createElement('div');
-      card.className = 'card';
-      card.innerHTML = '<span class="what"></span><span class="why"></span>';
-      card.querySelector('.what').textContent = what;
-      card.querySelector('.why').textContent = why;
-      const go = document.createElement('span');
-      go.className = 'go';
-      const edit = document.createElement('a');
-      edit.href = `/studio?file=${encodeURIComponent(f)}`;
-      edit.textContent = 'open';
-      go.append(edit);
-      card.append(go);
-      list.append(card);
+      list.append(
+        h(
+          'div',
+          { class: 'card' },
+          h('span', { class: 'what' }, what),
+          h('span', { class: 'why' }, why),
+          h('span', { class: 'go' }, h('a', { href: `/studio?file=${encodeURIComponent(f)}` }, 'open'))
+        )
+      );
     }
   })
   .catch(() => {
-    document.getElementById('list').innerHTML = '<p class="hint">could not read the list</p>';
+    document.getElementById('list').replaceChildren(
+      h('p', { class: 'hint' }, 'could not read the list')
+    );
   });
 </script>

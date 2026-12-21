@@ -1,0 +1,368 @@
+/* home.css — the front door.
+ *
+ * ## Why this is not `app.css`
+ *
+ * It used to be. The front door was a section of the studio's stylesheet, so
+ * it was a dark monospace console: #0b1017, 14px ui-monospace, the palette of a
+ * drawing tool with a toolbar. Which is a perfectly good look for the studio,
+ * and the wrong one entirely for the door that opens onto a warm, light page a
+ * four-year-old reads with a parent in the morning. Somebody arriving for the
+ * maths met a developer console first and had to recognise, in the dark, which
+ * of its cards led to the thing they came for.
+ *
+ * So the door now wears the LESSON's palette, not the studio's: the same
+ * morning-paper ground, the same four meanings, the same radius and shadow. The
+ * studio is untouched -- `app.css` still owns it, and the two files share a
+ * palette and nothing else, which is the same bargain `learn.css` struck and
+ * for the same reason: a change to one cannot disturb the other.
+ *
+ * The variables are duplicated rather than imported. An `@import` is a second
+ * blocking request on the first page anybody sees, and a shared third file
+ * would be a third request; nine custom properties, copied, cost nothing and
+ * are checked by the one test that matters -- looking at the two pages next to
+ * each other.
+ */
+
+:root {
+  --bg: #f6f0e4;
+  --panel: #fffdf8;
+  --panel-2: #f1e8d8;
+  --edge: #e3d7c1;
+  --ink: #2a2620;
+  --soft: #6a6052;
+  --faint: #9a8e79;
+
+  --subject: #0e88a4;
+  --other: #d4772a;
+  --key: #1f9d55;
+  --quiet: #b1a488;
+
+  --wrong: #cf4328;
+  --gold: #bf8a1c;
+
+  --r: 14px;
+  --shadow: 0 1px 2px rgba(80, 60, 25, 0.06), 0 12px 30px rgba(80, 60, 25, 0.12);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: radial-gradient(1200px 600px at 50% -10%, #fffdf6 0%, var(--bg) 60%);
+  color: var(--ink);
+  font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* The front door is a PAGE and scrolls like one. It used to be a fixed-height
+   non-scrolling surface, inherited from the studio, which is how the games
+   once fell off the bottom of a phone with no way to reach them. */
+#front {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 2.5rem 1rem 5rem;
+}
+
+#front header { margin-bottom: 2.5rem; }
+#front h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.8rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+#front header p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--soft);
+  max-width: 32rem;
+}
+
+.pick { margin-bottom: 2.75rem; }
+.pick h2 {
+  margin: 0 0 0.9rem;
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+.pick h2 .run {
+  float: right;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 400;
+  color: var(--soft);
+}
+.pick h2 .run b { color: var(--gold); font-variant-numeric: tabular-nums; }
+
+/* ---- today's two lessons ------------------------------------------------
+
+   Above everything, which is a decision about what this site is for. Somebody
+   arriving is far likelier to have come back for the day's lesson than to be
+   starting a four-player game, and the games have not moved -- they are one
+   screen down, where they were.
+   ------------------------------------------------------------------------ */
+.today { display: grid; gap: 0.7rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.today .lesson {
+  display: block;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--edge);
+  border-top: 3px solid var(--subject);
+  border-radius: var(--r);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: inherit;
+  text-decoration: none;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.today .lesson:hover { transform: translateY(-2px); border-color: var(--subject); }
+.today .lesson.grown { border-top-color: var(--other); }
+.today .lesson.grown:hover { border-color: var(--other); }
+.today .who {
+  display: block;
+  font-size: 0.7rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin-bottom: 0.3rem;
+}
+.today .nm {
+  display: block;
+  font-size: 1.1rem;
+  font-weight: 650;
+  line-height: 1.3;
+  margin-bottom: 0.3rem;
+}
+.today .bl { display: block; font-size: 0.88rem; line-height: 1.5; color: var(--soft); }
+.today .tick { color: var(--key); }
+
+/* ---- the whole shelf, on the first page ---------------------------------
+
+   Every lesson the site knows, as something to tap, without going in first.
+   For the child the tile is a PICTURE -- the lesson's own first figure -- 
+   because the reader is four, cannot read "Hopping along the line", and knows
+   a number line on sight. Same renderers as the lesson page (`figure.js`), so
+   a tile cannot promise a drawing the lesson does not then show.
+   ------------------------------------------------------------------------ */
+.band { margin-bottom: 1.6rem; }
+.band h3 {
+  margin: 0 0 0.2rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+.band p.ages { margin: 0 0 0.8rem; font-size: 0.82rem; color: var(--soft); }
+
+.tiles {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+}
+
+.tile {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 0.7rem 0.6rem 0.75rem;
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  /* Rule 9's floor. A tile is the main way a child moves around the site now,
+     so it is sized for a four-year-old's finger, not a mouse. */
+  min-height: 44px;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.tile:hover { transform: translateY(-2px); border-color: var(--subject); }
+.tile:focus-visible { outline: 2px solid var(--subject); outline-offset: 2px; }
+
+.tile .tpic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 4.6rem;
+  overflow: hidden;
+}
+.tile figure.fig {
+  margin: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+}
+.tile figure.fig svg { width: 100%; height: 100%; }
+.tile .tname {
+  font-size: 0.82rem;
+  line-height: 1.2;
+  color: var(--soft);
+  text-align: center;
+}
+
+/* A grown-up topic has no picture worth tapping at this size -- a scatter of
+   points two centimetres wide says nothing -- so it is a titled row instead.
+   The reader can read; that is the whole difference between the two tracks. */
+.topics { display: grid; gap: 0.45rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+.topics a {
+  display: block;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--edge);
+  border-left: 3px solid var(--other);
+  border-radius: 0.5rem;
+  background: var(--panel);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.topics a:hover { transform: translateX(2px); border-color: var(--other); }
+
+/* Folded, because thirty-one pictures unfolded would bury the day's lesson --
+   and the day's lesson is why most people are here. Open is remembered, so
+   somebody who browses does not have to keep opening it. */
+details.shelf { margin: 0; }
+details.shelf > summary {
+  cursor: pointer;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--edge);
+  border-radius: var(--r);
+  background: var(--panel-2);
+  font-size: 0.92rem;
+  color: var(--soft);
+  list-style: none;
+}
+details.shelf > summary::-webkit-details-marker { display: none; }
+details.shelf > summary::before { content: '▸ '; color: var(--faint); }
+details.shelf[open] > summary::before { content: '▾ '; }
+details.shelf > summary:hover { border-color: var(--subject); color: var(--ink); }
+details.shelf[open] > summary { margin-bottom: 1.3rem; }
+details.shelf b { color: var(--ink); font-weight: 650; }
+
+/* ---- the games ---------------------------------------------------------- */
+.games { display: grid; gap: 0.55rem; }
+.game {
+  display: block;
+  width: 100%;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--edge);
+  border-left: 3px solid transparent;
+  border-radius: 0.6rem;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 44px;
+  transition: border-color 0.15s ease;
+}
+.game:hover { border-color: var(--subject); }
+.game.on { border-left-color: var(--key); background: var(--panel-2); }
+.game .nm { display: block; font-size: 0.98rem; font-weight: 600; margin-bottom: 0.2rem; }
+.game .bl { display: block; font-size: 0.85rem; line-height: 1.5; color: var(--soft); }
+.game.later { opacity: 0.5; cursor: default; }
+.game.later:hover { border-color: var(--edge); }
+
+/* ---- a room ------------------------------------------------------------- */
+#go label { display: block; margin-bottom: 0.45rem; font-size: 0.85rem; color: var(--soft); }
+#go .row { display: flex; gap: 0.5rem; }
+#room-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+  min-height: 44px;
+}
+#room-code::placeholder { color: var(--faint); letter-spacing: 0; }
+#room-code:focus { outline: none; border-color: var(--subject); }
+#enter {
+  padding: 0.7rem 1.3rem;
+  border: 1px solid var(--subject);
+  border-radius: 0.5rem;
+  background: var(--subject);
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  min-height: 44px;
+}
+#enter:hover { filter: brightness(1.06); }
+
+.hint { margin: 0.6rem 0 0; font-size: 0.85rem; line-height: 1.55; color: var(--soft); }
+.hint.quiet { margin-top: 0.35rem; }
+.asLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--subject);
+  font: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.asLink:disabled { color: var(--faint); cursor: default; }
+
+.plain {
+  margin: 1.5rem 0 0;
+  padding: 0.85rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--panel-2);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--soft);
+}
+
+/* ---- the workshop, folded ----------------------------------------------- */
+.workshop { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--edge); }
+.workshop summary {
+  font-size: 0.74rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--soft);
+  cursor: pointer;
+}
+.workshop summary:hover { color: var(--ink); }
+.workshop .cards {
+  margin-top: 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.6rem;
+}
+.card {
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+.card .what { display: block; font-size: 0.92rem; font-weight: 600; }
+.card .why { display: block; color: var(--soft); font-size: 0.8rem; line-height: 1.45; }
+.card .go { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
+.card .go a { color: var(--subject); font-size: 0.82rem; }
+
+.foot {
+  margin-top: 3rem;
+  padding-top: 1.3rem;
+  border-top: 1px solid var(--edge);
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--soft);
+}
+.foot a { color: var(--subject); }
