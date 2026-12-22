@@ -85,6 +85,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, borrowing),
     (3, nearest_ten),
     (3, below_zero),
+    (3, negatives),
     (3, multiply_by_ten),
     (3, reading_a_chart),
     (3, remainders),
@@ -5695,6 +5696,93 @@ fn digits_and_numbers(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "There are only ten digits, 0 to 9. Each is a name for an amount, and every \
                    number is written from these ten."
+            .into(),
+    }
+}
+
+/// Negatives -- that below zero is a DIRECTION, not a curiosity. Where
+/// `below_zero` meets the phenomenon (a thermometer falling past zero, and which
+/// reading is the colder), this meets the STRUCTURE: every number has an
+/// opposite, the same distance from zero but on the far side, and taking the
+/// opposite twice brings you home. Owing three pounds, three steps back, three
+/// floors below the ground -- all the one idea, that a minus sign turns a number
+/// round to face the other way.
+///
+/// Level 3, and it reuses the number line `below_zero` already proved on: the
+/// answer is always a mark you can count to, so a child who cannot yet reason
+/// about signs can still walk the line and land on it.
+fn negatives(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Six distinct magnitudes from one shuffle, so no two rounds mirror the same
+    // number -- every figure different, every answer distinct. See `Seed::spread`.
+    let mags = s.spread(1, 9, 6);
+    for (i, &m) in mags.iter().enumerate() {
+        // A window just wide enough to show the number and its mirror, with a
+        // tick of air each side so neither sits on the edge. Both marks are well
+        // inside [from, to].
+        let line = |given: i64, ask: i64, given_label: String| Visual::Line {
+            from: (-(m + 2)) as f64,
+            to: (m + 2) as f64,
+            step: 1.0,
+            marks: vec![
+                Mark { at: given as f64, label: given_label, tone: Tone::Other },
+                Mark { at: ask as f64, label: "?".into(), tone: Tone::Key },
+            ],
+        };
+        if i % 2 == 0 {
+            // The opposite of a POSITIVE is a negative.
+            rounds.push(Round::numeric(
+                s,
+                format!("What is the opposite of {m}?"),
+                Some(line(m, -m, m.to_string())),
+                -m,
+                // `m` is "forgot the sign"; 0 is "the opposite is nothing". Both
+                // are the real wrong idea, both clear of the answer.
+                &[m, 0],
+                format!(
+                    "\u{2212}{m}. The opposite of a number sits the same distance from zero, but \
+                     on the other side \u{2014} so {m} steps RIGHT of zero becomes {m} steps LEFT, \
+                     which is \u{2212}{m}. Think of owing {m} pounds, or {m} floors below the ground: \
+                     the minus sign does not make the {m} smaller, it turns it round to face the \
+                     other way."
+                ),
+            ));
+        } else {
+            // ...and the opposite of a NEGATIVE is back to the positive.
+            rounds.push(Round::numeric(
+                s,
+                format!("What is the opposite of \u{2212}{m}?"),
+                Some(line(-m, m, format!("\u{2212}{m}"))),
+                m,
+                &[-m, 0],
+                format!(
+                    "{m}. The opposite of \u{2212}{m} is {m}, because turning round twice leaves you \
+                     facing the way you started: zero is the mirror, and {m} and \u{2212}{m} are each \
+                     other's reflection. Paying back the {m} pounds you owed leaves you level \u{2014} \
+                     the opposite of owing is having."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "negatives".into(),
+        title: "The other side of zero".into(),
+        hook: "A minus sign turns a number round to face the other way.".into(),
+        idea: vec![
+            "Zero is not the end of the number line \u{2014} it is the middle. For every number to \
+             the right there is one the same distance to the LEFT, its opposite: 3 and \u{2212}3, 7 \
+             and \u{2212}7. The minus sign is the instruction 'the other way'."
+                .into(),
+            "That is what lets numbers say more than how many. They can say which DIRECTION, or \
+             which side of nothing: money owed instead of held, steps back instead of forward, \
+             floors below the ground instead of above it. And the opposite of an opposite is the \
+             number itself \u{2014} turn round twice and you face where you began \u{2014} which is why \
+             the opposite of \u{2212}3 is just 3."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Every number has an opposite the same distance from zero on the far side, and a \
+                   minus sign is the instruction to face the other way."
             .into(),
     }
 }

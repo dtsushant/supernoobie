@@ -225,7 +225,6 @@ pub const NEEDS: &[(&str, &[&str])] = &[
 /// The order to build them in is their own derived depth, which
 /// `the_derived_order` prints alongside everything else.
 pub const TO_BUILD: &[(&str, &str)] = &[
-    ("negatives", "below zero as a direction, not a curiosity -- owing, falling, left of nothing"),
     ("factors", "what divides a number evenly, and why 12 has more friends than 11"),
     ("powers", "repeated multiplying, and why it outruns everything"),
     ("ratio", "two amounts kept in step -- recipes, mixing, scaling a drawing"),
