@@ -80,6 +80,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, add_in_any_order),
     (2, double_to_multiply),
     (2, multiples),
+    (2, digits_and_numbers),
     (3, tens_and_ones),
     (3, borrowing),
     (3, nearest_ten),
@@ -5630,6 +5631,70 @@ fn zero(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Nothing left is still an answer, and its name is zero \u{2014} the number you \
                    start counting from."
+            .into(),
+    }
+}
+
+/// Digits and numbers -- that the written mark is not the amount, and that
+/// there are only ten marks to learn. A child who can count to seven does not
+/// automatically connect "seven things" with the squiggle 7; this lesson builds
+/// that bridge and names the system underneath it. It is the step `place_value`
+/// then stands on: once you know a digit is a code for an amount, the column
+/// trick has something to be a trick ABOUT.
+///
+/// Level 2, because it asks a reader to match an amount to its symbol rather
+/// than only to count -- but the amount is still shown as dots, so the bridge is
+/// built by counting rather than by recall.
+fn digits_and_numbers(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct amounts from 0..9 in one shuffle, so every round shows a
+    // different ten-frame and asks for a different digit. See `Seed::spread`.
+    let amounts = s.spread(0, 9, 5);
+    for &n in amounts.iter() {
+        // Two neighbouring digits as distractors, both kept inside 0..9 so no
+        // choice is "10" -- which is two digits and would muddle the one idea
+        // the round is making. `numeric` dedups, but these are already distinct.
+        let (w1, w2) = match n {
+            0 => (1, 2),
+            9 => (8, 7),
+            _ => (n + 1, n - 1),
+        };
+        rounds.push(Round::numeric(
+            s,
+            "Which digit writes this many?",
+            // A ten-frame filled to `n`, so the amount is countable and a full
+            // top row is a visible five -- the same figure `subitise` leans on.
+            Some(Visual::Dots { rows: 2, cols: 5, lit: n as u32, pair: false, struck: 0 }),
+            n,
+            &[w1, w2],
+            format!(
+                "{n}. Count the dots \u{2014} there are {n} \u{2014} and the mark that means {n} is \
+                 the digit {n}. The shape is not the {n}-ness: the dots are the number, and the \
+                 digit is only its name on paper, a shape everybody agreed on long ago. There \
+                 are just ten of these marks, 0 to 9, and every number there is gets written \
+                 from the same ten."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "digits-and-numbers".into(),
+        title: "Ten little marks".into(),
+        hook: "Only ten symbols, and they write every number there is.".into(),
+        idea: vec![
+            "Count on your fingers and you run out at ten. But numbers never run out \u{2014} so \
+             how do we write the ones past our fingers? The trick is that there are only ten \
+             marks, 0 1 2 3 4 5 6 7 8 9, and we reuse them for everything."
+                .into(),
+            "A digit is not the same thing as a number. The mark 7 is a shape people agreed \
+             means this many; count the dots and THAT is the number, the 7 is only its name \
+             written down. Learn which mark goes with each amount and you can read and write \
+             any number at all, however big \u{2014} because all of them are built from these \
+             same ten symbols."
+                .into(),
+        ],
+        rounds,
+        takeaway: "There are only ten digits, 0 to 9. Each is a name for an amount, and every \
+                   number is written from these ten."
             .into(),
     }
 }
