@@ -78,6 +78,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, compare_fractions),
     (2, add_in_any_order),
     (2, double_to_multiply),
+    (2, multiples),
     (3, tens_and_ones),
     (3, borrowing),
     (3, nearest_ten),
@@ -3166,6 +3167,94 @@ fn count_in_tens(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Each row is ten, so count ten, twenty, thirty \u{2014} a few steps reach a \
                    long way."
+            .into(),
+    }
+}
+
+/// Multiples -- the numbers you land on counting in steps, now given their
+/// NAME and seen as a set rather than a chant. The skip-counting lessons teach
+/// the walk (two, four, six); this teaches that those landing places are a
+/// thing you can point at -- "the multiples of three" -- and asks which number
+/// belongs to the set and which falls between.
+///
+/// Why it earns a lesson of its own rather than being more skip-counting: the
+/// idea that matters is that ONE number can be a multiple of several -- twelve
+/// is a multiple of two, three, four and six -- and that is the first step onto
+/// the number system's spine. Factors, prime factors and the whole of "what
+/// divides what" grow straight out of "which steps land on this number", which
+/// is why the owner asked to lean hard on it.
+///
+/// The figure is a number line with the multiples of one step lit as a set and
+/// one of them hidden behind a bright "?", so a reader counts the lit sequence
+/// and fills the blank; the distractors sit either side of a lit mark, off the
+/// rhythm, so grabbing a near-miss is gently caught.
+fn multiples(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct step sizes from one shuffle, so no two rounds light the same
+    // set of multiples and every figure differs. See `Seed::spread`.
+    let steps = s.spread(2, 6, 5);
+    for (i, &n) in steps.iter().enumerate() {
+        // Hide the k-th multiple, with k varying 2..=6 across the rounds so the
+        // blank is not always in the same place and the answers differ.
+        let k = (i as i64) + 2;
+        let answer = k * n;
+        // Light every multiple from n to 6n; the hidden one wears a bright "?",
+        // the rest carry their value so the sequence 3, 6, 9, ... is there to
+        // read.
+        let marks: Vec<Mark> = std::iter::once(Mark { at: 0.0, label: "0".into(), tone: Tone::Quiet })
+            .chain((1..=6).map(|j| {
+                let at = (j * n) as f64;
+                if j == k {
+                    Mark { at, label: "?".into(), tone: Tone::Key }
+                } else {
+                    Mark { at, label: (j * n).to_string(), tone: Tone::Subject }
+                }
+            }))
+            .collect();
+        rounds.push(Round::numeric(
+            s,
+            format!("These are the multiples of {n}. Which number is hidden?"),
+            // Step n, so every tick is a step and the lit dots sit on them; the
+            // two distractors (answer +/- 1) fall between ticks, visibly off the
+            // count.
+            Some(Visual::Line { from: 0.0, to: (6 * n) as f64, step: n as f64, marks }),
+            answer,
+            &[answer - 1, answer + 1],
+            format!(
+                "{answer}. Read the lit numbers as a chant -- {n}, {}, {} -- and the hidden one \
+                 keeps the step of {n} going, so it is {answer} ({k} lots of {n}). The numbers \
+                 either side, {} and {}, are NOT multiples of {n}: you never land on them \
+                 counting in {n}s, which is exactly what 'a multiple of {n}' means. And {answer} \
+                 is not only a multiple of {n} -- every number is a multiple of several at once, \
+                 which is where factors begin.",
+                2 * n,
+                3 * n,
+                answer - 1,
+                answer + 1
+            ),
+        ));
+    }
+    Lesson {
+        slug: "multiples".into(),
+        title: "Multiples: the numbers you land on".into(),
+        hook: "Count in threes and you land on 3, 6, 9, 12. Those are the multiples of three.".into(),
+        idea: vec![
+            "A multiple of a number is any number you reach by counting in steps of it. The \
+             multiples of 3 are 3, 6, 9, 12, 15 and on for ever; the multiples of 5 are 5, 10, \
+             15, 20. On the line they are the places you land on and the gaps are the numbers \
+             you skip over."
+                .into(),
+            "The idea worth keeping is that one number can be a multiple of several at once. \
+             12 is a multiple of 2, of 3, of 4 and of 6 -- you can reach it counting in any of \
+             them. 15 is a multiple of 3 and of 5. Asking which steps land on a number is the \
+             same as asking what divides it evenly, and that question -- the factors of a \
+             number, and the primes underneath them -- is the backbone of the whole number \
+             system. Multiples are where it starts."
+                .into(),
+        ],
+        rounds,
+        takeaway: "The multiples of a number are the places you land counting in it -- and a \
+                   number like 12 is a multiple of many, which is where factors begin."
             .into(),
     }
 }

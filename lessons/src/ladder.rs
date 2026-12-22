@@ -241,7 +241,6 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("zero", "nothing is a number too, and the hardest one anybody ever invented"),
     ("digits-and-numbers", "ten symbols, endless numbers -- the symbol is not the number"),
     ("place-value", "the column says how much, which is the whole trick"),
-    ("multiples", "the numbers you land on when you count in steps"),
     ("prime-factors", "every number is one bag of primes and no other -- the keystone"),
     ("tenths", "a column past the units, and what the point is really marking"),
     ("decimals-and-fractions", "the same number written two ways, and when each is easier"),
