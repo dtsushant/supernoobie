@@ -574,6 +574,259 @@ function exploreView(track) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// the workbench — a round you BUILD, not a round you pick
+//
+// `build-xor` is the first construction round. Instead of choices, the server
+// sends `round.build = {inputs, parts, target, name}`: a bench of gates to
+// wire up and the output wanted. The learner assembles a circuit and the page
+// checks it. The split is the same as every figure's — the MATHEMATICS (is
+// this puzzle solvable at all?) is settled in Rust, where `build.rs` searches
+// for a solution before the round may ship; evaluating a gate is mechanical,
+// `a && b` in any language, so the browser is allowed to do it. See "A round
+// you build" in THE-LADDER.md.
+//
+// There is no drag here on purpose. HTML5 drag-and-drop does not work on a
+// touchscreen without a library, and the reader is a child holding a phone, so
+// a literal drag would fail on the one device that matters. Tapping to place a
+// gate and tapping an input to cycle its wire is the same construction —
+// assemble the parts, watch the output change, reach the target — done with
+// the one gesture a phone always has.
+// ---------------------------------------------------------------------------
+
+// Gate semantics. Mechanical, and identical to `Part::apply` in build.rs.
+function gateApply(part, a, b) {
+  if (part === 'and') return a && b;
+  if (part === 'or') return a || b;
+  if (part === 'not') return !a;
+  if (part === 'xor') return a !== b;
+  return false;
+}
+
+// How many wires a gate takes in. NOT takes one; the rest take two.
+function gateArity(part) {
+  return part === 'not' ? 1 : 2;
+}
+
+// Every combination of `n` inputs, in counting order — 00, 01, 10, 11 for two.
+// The same order `target` is written in, so row k lines up with target[k].
+function buildInputRows(n) {
+  const rows = [];
+  for (let m = 0; m < 1 << n; m++) {
+    const row = [];
+    for (let i = 0; i < n; i++) row.push(((m >> (n - 1 - i)) & 1) === 1);
+    rows.push(row);
+  }
+  return rows;
+}
+
+// Where one wire comes from: 'a'/'b' are the puzzle's own inputs, 'gK' is the
+// output of gate K. Mirrors `Src::In` / `Src::Of`.
+function srcValue(src, row, out) {
+  if (src === 'a') return row[0] || false;
+  if (src === 'b') return row[1] || false;
+  const k = parseInt(src.slice(1), 10);
+  return out[k] || false; // a wire to a gate not placed yet reads as no
+}
+
+// Run a wiring on one input row and return the last gate's output — the output
+// of the circuit. Mirrors `Build::run` row by row: no gate placed yet is `null`
+// (nothing built), not `false`, so the table can say "—" rather than a wrong 0.
+function runWiringRow(wiring, row) {
+  const out = [];
+  for (const g of wiring) {
+    const a = srcValue(g.a, row, out);
+    const b = gateArity(g.part) === 2 ? srcValue(g.b, row, out) : false;
+    out.push(gateApply(g.part, a, b));
+  }
+  return out.length ? out[out.length - 1] : null;
+}
+
+// The circuit's output for every input row.
+function wiringOutputs(build, wiring) {
+  return buildInputRows(build.inputs).map((row) => runWiringRow(wiring, row));
+}
+
+// Does this wiring hit the target on every row? Empty bench never solves.
+function wiringSolves(build, wiring) {
+  if (!wiring.length) return false;
+  const outs = wiringOutputs(build, wiring);
+  return build.target.every((t, i) => outs[i] === t);
+}
+
+// The valid sources for gate number `index`: the two inputs, and every gate
+// placed before it. A gate can never read its own or a later gate's output,
+// which is what keeps a circuit built this way loop-free.
+function sourcesFor(index) {
+  const out = ['a', 'b'];
+  for (let k = 0; k < index; k++) out.push('g' + k);
+  return out;
+}
+
+// A human label for a source, for the chips and the output line.
+function srcLabel(src) {
+  return src === 'a' ? 'a' : src === 'b' ? 'b' : 'g' + src.slice(1);
+}
+
+// Build the whole bench for a construction round, and manage its own state.
+// `onSolved` is called once, the moment the circuit first matches the target.
+function buildBench(r, onSolved) {
+  const build = r.build;
+  const rowsIn = buildInputRows(build.inputs);
+  // What is placed, and what is left in the tray. The tray starts as the parts
+  // the server offered, repeats and all ("two ANDs" means two.)
+  let wiring = [];
+  let tray = build.parts.slice();
+  let solved = false;
+
+  const bench = h('div', { class: 'bench' });
+
+  const rowName = (row) => row.map((v) => (v ? '1' : '0')).join('');
+
+  function render() {
+    const outs = wiringOutputs(build, wiring);
+    const done = wiringSolves(build, wiring);
+
+    // The tray: one button per remaining part. Tapping it places a gate.
+    const trayEl = h('div', { class: 'tray' }, h('span', { class: 'tray-lead' }, 'parts:'));
+    if (!tray.length) trayEl.append(h('span', { class: 'tray-empty' }, 'all placed'));
+    tray.forEach((part, i) => {
+      trayEl.append(
+        h(
+          'button',
+          {
+            class: 'part',
+            type: 'button',
+            disabled: solved ? '' : null,
+            onclick: () => {
+              if (solved) return;
+              const index = wiring.length;
+              const srcs = sourcesFor(index);
+              // Default wiring: a (and b, for a two-input gate). The learner
+              // changes it by tapping the chips.
+              wiring.push({ part, a: srcs[0], b: srcs.length > 1 ? srcs[1] : srcs[0] });
+              tray.splice(i, 1);
+              settle();
+            },
+          },
+          part.toUpperCase()
+        )
+      );
+    });
+
+    // The bench: one row per placed gate. Each input is a chip you tap to cycle
+    // through its legal sources.
+    const gatesEl = h('div', { class: 'gates' });
+    if (!wiring.length) {
+      gatesEl.append(h('p', { class: 'bench-hint' }, 'Tap a part above to place your first gate.'));
+    }
+    wiring.forEach((g, index) => {
+      const srcs = sourcesFor(index);
+      const chip = (which) =>
+        h(
+          'button',
+          {
+            class: 'chip',
+            type: 'button',
+            disabled: solved ? '' : null,
+            title: 'tap to change this wire',
+            onclick: () => {
+              if (solved) return;
+              const cur = srcs.indexOf(g[which]);
+              g[which] = srcs[(cur + 1) % srcs.length];
+              settle();
+            },
+          },
+          srcLabel(g[which])
+        );
+      const row = h(
+        'div',
+        { class: 'gate' + (index === wiring.length - 1 ? ' out' : '') },
+        h('span', { class: 'gname' }, 'g' + index),
+        h('span', { class: 'gpart' }, g.part.toUpperCase()),
+        chip('a'),
+        gateArity(g.part) === 2 ? chip('b') : null,
+        // Only the last gate can be taken back, so earlier gates never vanish
+        // from under a wire that points at them.
+        index === wiring.length - 1 && !solved
+          ? h(
+              'button',
+              {
+                class: 'ungate',
+                type: 'button',
+                title: 'remove this gate',
+                onclick: () => {
+                  if (solved) return;
+                  const last = wiring.pop();
+                  tray.push(last.part);
+                  settle();
+                },
+              },
+              '✕'
+            )
+          : null
+      );
+      gatesEl.append(row);
+    });
+
+    const outName =
+      wiring.length ? 'output = g' + (wiring.length - 1) : 'output = (nothing built yet)';
+
+    // The truth table: every input row, the circuit's output, the target, and
+    // whether they agree. This is the whole feedback loop — the learner wires,
+    // and watches the ticks arrive.
+    const table = h('div', { class: 'ttable' });
+    table.append(
+      h(
+        'div',
+        { class: 'trow thead' },
+        h('span', { class: 'tin' }, build.inputs === 2 ? 'a b' : 'in'),
+        h('span', { class: 'tcell' }, 'yours'),
+        h('span', { class: 'tcell' }, 'want'),
+        h('span', { class: 'tmark' }, '')
+      )
+    );
+    rowsIn.forEach((row, k) => {
+      const got = outs[k];
+      const want = build.target[k];
+      const ok = got === want;
+      table.append(
+        h(
+          'div',
+          { class: 'trow' + (ok ? ' ok' : '') },
+          h('span', { class: 'tin' }, rowName(row)),
+          h('span', { class: 'tcell' }, got === null ? '—' : got ? '1' : '0'),
+          h('span', { class: 'tcell want' }, want ? '1' : '0'),
+          h('span', { class: 'tmark' }, got === null ? '' : ok ? '✓' : '·')
+        )
+      );
+    });
+
+    bench.replaceChildren(
+      trayEl,
+      gatesEl,
+      h('p', { class: 'outline' }, outName),
+      h('p', { class: 'wantline' }, 'make the output say yes only when a and b DIFFER'),
+      table,
+      done ? null : h('button', { class: 'asLink skip', onclick: () => onSolved(false) }, 'skip this one for now →')
+    );
+  }
+
+  // Re-render, and fire the celebration the first time the circuit is right.
+  function settle() {
+    const done = wiringSolves(build, wiring);
+    render();
+    if (done && !solved) {
+      solved = true;
+      render(); // freeze the controls
+      onSolved(true);
+    }
+  }
+
+  render();
+  return bench;
+}
+
 function lessonView() {
   const l = run.lesson;
   const r = l.rounds[run.at];
@@ -592,6 +845,58 @@ function lessonView() {
 
   const choices = h('div', { class: 'choices' });
   const why = h('div', {});
+
+  // **A construction round shows a bench, not buttons.** When `r.build` is set
+  // there is nothing to pick: the learner wires a circuit, and the page reveals
+  // the explanation the moment it matches the target. `onSolved(true)` is the
+  // win; `onSolved(false)` is the "skip for now" that keeps a stuck reader from
+  // being trapped, since there is no wrong answer here to move them along.
+  if (r.build) {
+    const reveal = (won) => {
+      if (run.marks[run.at] !== undefined) return;
+      run.marks[run.at] = won ? true : null; // null: moved on without solving
+      why.append(
+        h(
+          'div',
+          { class: 'why' },
+          h('span', { class: 'lead' }, won ? 'built it — and here is why it works' : 'here is how it goes'),
+          h('p', {}, r.why),
+          h(
+            'div',
+            { class: 'row', style: 'margin-top:.9rem' },
+            h('button', { class: 'btn primary', onclick: next }, run.at + 1 < l.rounds.length ? 'next →' : 'finish')
+          )
+        )
+      );
+      if (readingAloud(run.track)) speech.say(won ? 'You built it' : 'Here is how it goes');
+      why.querySelector('.btn').focus();
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    };
+    const bench = buildBench(r, reveal);
+    return h(
+      'div',
+      { class: 'sheet' },
+      pips,
+      h('h2', {}, l.title),
+      h('p', { class: 'hk' }, l.hook),
+      h(
+        'details',
+        { class: 'idea-box', open: run.at === 0 ? '' : null },
+        h('summary', {}, run.at === 0 ? 'read this first' : 'the idea, again'),
+        h('div', { class: 'idea' }, l.idea.map((p) => h('p', {}, p)))
+      ),
+      h(
+        'div',
+        { class: 'askrow' },
+        h('p', { class: 'prompt' }, r.prompt),
+        speech.can
+          ? h('button', { class: 'say', type: 'button', title: 'read it out again', 'aria-label': 'read the question out loud', onclick: () => speech.say(r.prompt) }, '🔉')
+          : null
+      ),
+      bench,
+      why
+    );
+  }
 
   r.choices.forEach((text, i) => {
     const b = h('button', { class: 'choice', type: 'button' }, text);

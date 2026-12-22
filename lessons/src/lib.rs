@@ -177,15 +177,29 @@ impl Tone {
 }
 
 /// One question, with the reason it has that answer.
+///
+/// A round is one of two shapes. Nearly all are **choice** rounds: a prompt,
+/// some `choices`, one of them right. A few are **construction** rounds, where
+/// `build` is `Some` and there is nothing to pick -- the learner wires a circuit
+/// up and the page checks what they built against a target. The two are a sum
+/// type in spirit, kept as one struct so the day/JSON machinery does not fork;
+/// `build.is_some()` is the discriminant, and `well_formed` holds each shape to
+/// its own rules. See `build.rs` and "A round you build" in `THE-LADDER.md`.
 #[derive(Clone, Debug)]
 pub struct Round {
     pub prompt: String,
     pub visual: Option<Visual>,
     pub choices: Vec<String>,
-    /// Index into `choices`.
+    /// Index into `choices`. Meaningless for a construction round, where it is
+    /// left at 0 and nothing reads it.
     pub answer: usize,
     /// Shown after answering, right or wrong. This is the teaching.
     pub why: String,
+    /// Present only on a construction round. When it is, this is not a question
+    /// with buttons but a puzzle with a workbench: the parts offered, and the
+    /// output wanted. The page builds a bench; `build.rs` guarantees the bench
+    /// can reach the target.
+    pub build: Option<build::Build>,
 }
 
 impl Round {
@@ -230,7 +244,27 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].to_string()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into() }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None }
+    }
+
+    /// A construction round: a puzzle to WIRE UP rather than an answer to pick.
+    ///
+    /// There are no choices and no `answer` index -- the page gives the learner
+    /// a bench of the parts in `build`, and "correct" means the circuit they
+    /// assemble produces `build.target`. The `why` is shown once they solve it,
+    /// the same teaching role it plays on a choice round. The one thing a
+    /// construction round must never do is offer an impossible puzzle, which is
+    /// why `build.rs` searches for a solution and `well_formed` refuses to ship
+    /// a round whose `build` has none.
+    pub fn construct(prompt: impl Into<String>, build: build::Build, why: impl Into<String>) -> Round {
+        Round {
+            prompt: prompt.into(),
+            visual: None,
+            choices: Vec::new(),
+            answer: 0,
+            why: why.into(),
+            build: Some(build),
+        }
     }
 
     /// The same, for choices that are words rather than numbers.
@@ -254,7 +288,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].clone()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into() }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None }
     }
 }
 
@@ -707,6 +741,11 @@ impl Lesson {
                 quote(c, out);
             }
             out.push_str(&format!("],\"answer\":{}", r.answer));
+            out.push_str(",\"build\":");
+            match &r.build {
+                Some(b) => b.json(out),
+                None => out.push_str("null"),
+            }
             out.push(',');
             field_str("why", &r.why, out);
             out.push('}');
@@ -790,16 +829,39 @@ pub(crate) mod tests_support {
         assert!(l.rounds.len() >= 4, "{} has too few rounds", l.slug);
         for (i, r) in l.rounds.iter().enumerate() {
             assert!(!r.prompt.is_empty(), "{} round {i}: no prompt", l.slug);
-            assert!(r.choices.len() >= 2, "{} round {i}: nothing to choose", l.slug);
-            assert!(r.answer < r.choices.len(), "{} round {i}: answer out of range", l.slug);
             // A thin `why` is the failure mode this whole crate exists to
-            // avoid: it turns the lesson back into a quiz.
+            // avoid: it turns the lesson back into a quiz. It is the one rule
+            // both shapes of round obey, because the teaching is the point of
+            // either.
             assert!(
                 r.why.len() > 60,
                 "{} round {i} on day {day}: the explanation is too thin ({} chars)",
                 l.slug,
                 r.why.len()
             );
+            if let Some(b) = &r.build {
+                // A construction round has no choices. The thing it must not do
+                // -- the one failure crueller than two right answers -- is offer
+                // a puzzle that cannot be solved at all, so the bar it clears is
+                // that a solution exists. `build.rs` proves this for the XOR
+                // puzzle in isolation; here it is held to for every build round
+                // the day machinery can actually serve.
+                assert!(
+                    b.solve().is_some(),
+                    "{} round {i} on day {day}: the construction puzzle cannot be solved with \
+                     the parts it offers -- a child who tries, fails, and tries again would \
+                     conclude they are stupid, which is the one thing a build round must never do",
+                    l.slug
+                );
+                assert!(
+                    r.choices.is_empty(),
+                    "{} round {i}: a construction round must not also carry choices",
+                    l.slug
+                );
+                continue;
+            }
+            assert!(r.choices.len() >= 2, "{} round {i}: nothing to choose", l.slug);
+            assert!(r.answer < r.choices.len(), "{} round {i}: answer out of range", l.slug);
             // Two identical choices means two right answers, and the page would
             // mark one of them wrong. This has caught real bugs.
             let mut seen = r.choices.clone();
@@ -844,6 +906,12 @@ pub(crate) mod tests_support {
         let mut asked: Vec<String> = l
             .rounds
             .iter()
+            // Construction rounds have no choices and no numeric answer, so they
+            // have no key of this shape and two of them are not "the same
+            // question" in this sense -- the puzzle, not the digits, is what
+            // distinguishes them. Leave them out rather than collapse them all
+            // to one empty key that would read as duplicates.
+            .filter(|r| r.build.is_none())
             .map(|r| {
                 let digits: String = r.prompt.chars().filter(|c| c.is_ascii_digit()).collect();
                 let answer = r.choices.get(r.answer).cloned().unwrap_or_default();

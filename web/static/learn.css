@@ -585,3 +585,113 @@ button.streak.aloud.on { border-color: var(--key); color: var(--key); }
   text-align: center;
 }
 .more .asLink { display: block; margin: 1rem auto 0; text-align: center; }
+
+/* ---------------------------------------------------------------------------
+   The workbench — a round you BUILD (build-xor). No colour is named here that
+   is not already a meaning: subject for the inputs you place, key for a wire
+   that is right, other for the part tray. See learn.js `buildBench`.
+   --------------------------------------------------------------------------- */
+.bench { margin-top: 0.6rem; }
+
+.tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem;
+  background: color-mix(in srgb, var(--other) 7%, var(--panel));
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+.tray-lead { font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--soft); }
+.tray-empty { font-size: 0.85rem; color: var(--faint); }
+.part {
+  min-height: 44px;
+  padding: 0 0.9rem;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: var(--other);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.part:hover:not(:disabled) { filter: brightness(1.06); }
+.part:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.part:disabled { opacity: 0.5; cursor: default; }
+
+.gates { margin: 0.8rem 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.bench-hint { margin: 0.4rem 0; color: var(--soft); font-size: 0.9rem; }
+.gate {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+.gate.out { border-color: var(--subject); box-shadow: inset 0 0 0 1px var(--subject); }
+.gname { font-size: 0.8rem; color: var(--faint); min-width: 1.6rem; }
+.gpart {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  min-width: 2.6rem;
+}
+.chip {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0 0.7rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--subject);
+  background: color-mix(in srgb, var(--subject) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--subject) 40%, transparent);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.chip:hover:not(:disabled) { background: color-mix(in srgb, var(--subject) 20%, transparent); }
+.chip:focus-visible { outline: 2px solid var(--subject); outline-offset: 2px; }
+.chip:disabled { opacity: 0.7; cursor: default; }
+.ungate {
+  margin-left: auto;
+  min-height: 36px;
+  min-width: 36px;
+  font: inherit;
+  color: var(--soft);
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ungate:hover { color: var(--wrong); border-color: var(--wrong); }
+
+.outline { margin: 0.3rem 0 0.2rem; font-size: 0.85rem; color: var(--soft); }
+.wantline { margin: 0 0 0.8rem; font-size: 0.85rem; color: var(--soft); }
+
+.ttable {
+  display: inline-block;
+  min-width: 15rem;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel);
+}
+.trow {
+  display: grid;
+  grid-template-columns: 3.2rem 1fr 1fr 2rem;
+  align-items: center;
+  padding: 0.35rem 0.6rem;
+  border-top: 1px solid var(--edge);
+}
+.trow:first-child { border-top: none; }
+.trow.thead { background: var(--panel-2); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
+.trow.ok { background: color-mix(in srgb, var(--key) 12%, transparent); }
+.tin { font-variant-numeric: tabular-nums; letter-spacing: 0.2em; color: var(--ink); }
+.tcell { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ink); }
+.tcell.want { color: var(--soft); font-weight: 600; }
+.tmark { text-align: center; color: var(--key); font-weight: 700; }
+
+.skip { display: block; margin: 1rem auto 0; text-align: center; }

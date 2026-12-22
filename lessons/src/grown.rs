@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 23;
+pub const POOL: usize = 24;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -123,7 +123,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         19 => bits(&mut s),
         20 => primes_endless(&mut s),
         21 => and_or_not(&mut s),
-        _ => xor(&mut s),
+        22 => xor(&mut s),
+        _ => build_xor(&mut s),
     }
 }
 
@@ -4023,6 +4024,126 @@ fn xor(_s: &mut Seed) -> Lesson {
         takeaway: "XOR is yes when the two inputs DIFFER -- 'or, but not both'. It is its own \
                    undo (XOR twice with the same bit and you are back), which makes it the heart \
                    of the simplest cipher, of parity checks, and of binary addition's sum bit."
+            .into(),
+    }
+}
+
+/// The first CONSTRUCTION on the site: wire XOR out of AND, OR and NOT.
+///
+/// `and-or-not` and `xor` were taps -- read the rule, pick the answer. This one
+/// cannot be, and that is the whole point: you do not understand a gate by
+/// naming it, you understand it by building it and watching the output change.
+/// Asked for by the owner on 2026-12-21 ("add the gate designing interaction
+/// where they can drag and drop and xor gate and produce the desired output").
+///
+/// The puzzle and its solvability come from `build::xor_from_basics`; the
+/// browser gives the learner a bench and checks what they assemble. The two
+/// tap rounds before it hand the reader the recipe in pieces ("at least one,
+/// but not both") so the construction is a dawning rather than a guess, and the
+/// round after it is the payoff the whole chain was heading for -- add one AND
+/// gate and the thing you built is the thing that adds.
+fn build_xor(_s: &mut Seed) -> Lesson {
+    let s = _s;
+    let rounds = vec![
+        // Setup 1: OR catches "at least one"; what must come back out to reach
+        // "exactly one".
+        Round::worded(
+            s,
+            "Your bench has AND, OR and NOT but no XOR. XOR must say yes when exactly ONE input \
+             is yes. '(a OR b)' already says yes to 'at least one'. What must you take back out?",
+            None,
+            "the case where BOTH are yes",
+            &["the case where NEITHER is yes", "nothing -- OR already is XOR"],
+            "The case where both are yes. OR says yes to three pairs -- no-yes, yes-no AND \
+             yes-yes -- but XOR wants only the two 'mixed' ones, so the single pair to remove is \
+             yes-yes. 'At least one, but not both' is XOR in words, and it is about to become XOR \
+             in wire.",
+        ),
+        // Setup 2: the "not both" piece, named as a circuit.
+        Round::worded(
+            s,
+            "Which little circuit is yes in every case EXCEPT when both inputs are yes -- the \
+             'not both' you need?",
+            None,
+            "NOT (a AND b)",
+            &["a AND b", "NOT a, then NOT b", "a OR b"],
+            "NOT (a AND b). 'a AND b' is yes only for the both-yes pair, so flipping it with NOT \
+             gives yes everywhere EXCEPT both-yes -- exactly the veto you want. AND it with \
+             '(a OR b)' and you keep 'at least one' only when it is 'not both': that AND of the \
+             two pieces is XOR, and building it is the next round.",
+        ),
+        // The construction itself. The puzzle, the bench, the live truth table
+        // all live in the browser; the guarantee that the bench can reach the
+        // target lives in `build.rs`.
+        Round::construct(
+            "Wire it up. You have AND, OR, NOT and a second AND. Make the output say yes only \
+             when the two inputs DIFFER -- then watch the truth table go green.",
+            crate::build::xor_from_basics(),
+            "Done -- and you built XOR, you did not look it up. The smallest answer is four gates: \
+             g0 = a AND b, g1 = a OR b, g2 = NOT g0, and g3 = g1 AND g2 as the output. Read g3 \
+             aloud and it is the sentence from the last two rounds: 'at least one (g1), but not \
+             both (g2)'. There is no XOR part in a real processor either -- it is wired from \
+             these three, exactly like this.",
+        ),
+        // The payoff: one AND gate short of an adder.
+        Round::worded(
+            s,
+            "You have just built XOR -- which happens to be the SUM digit when you add two bits \
+             (0+0=0, 0+1=1, 1+1=0 carry 1). Add one AND gate across the same two inputs to catch \
+             that carry. What have you built?",
+            None,
+            "a one-bit adder",
+            &["a bigger XOR", "nothing new", "a way to store a bit"],
+            "A one-bit adder -- a 'half adder'. XOR gives the sum digit (1+1 is 0, carry the 1) \
+             and a single AND gives the carry (1 only when both are 1). Those two gates side by \
+             side ARE binary addition of two bits, and stacking them is how every processor on \
+             Earth adds. Having wired XOR by hand, you are one gate from the thing that adds.",
+        ),
+    ];
+
+    Lesson {
+        slug: "build-xor".into(),
+        title: "Build XOR with your own hands".into(),
+        hook: "A basic chip has no XOR gate. So build one -- from AND, OR and NOT -- and you will \
+               be one gate away from the circuit that adds."
+            .into(),
+        idea: vec![
+            "This is not a question with buttons -- it is a bench. XOR ('yes when the two inputs \
+             differ') is not one of the three basic gates, so you make it out of them. The \
+             recipe is the sentence you say out loud for XOR: 'at least one, but not both'. 'At \
+             least one' is a OR b. 'Not both' is NOT (a AND b). AND those two together and you \
+             have XOR -- four gates in all. Place them on the bench, wire each gate's inputs, and \
+             the truth table below updates as you go; when it matches 'different', you have \
+             built it."
+                .into(),
+            "Where it comes from: this is composition, the idea under all of engineering -- that \
+             a behaviour you do not have a part for is assembled from parts you do. It is Boole's \
+             algebra and Shannon's switches again (see `and-or-not`), now put to work: a famous \
+             result says AND, OR and NOT are 'functionally complete', meaning every possible \
+             yes/no behaviour, XOR included, can be built from just those three. You are not \
+             taking that on faith in this lesson -- you are doing it, once, by hand."
+                .into(),
+            "Why it is worth learning: because building a thing teaches what naming it cannot. \
+             You can recite 'XOR is yes when inputs differ' and still not feel why; wire it from \
+             an OR, an AND and a NOT and the definition stops being a fact and becomes a shape \
+             you made. It is also the honest picture of how computers are built -- not from \
+             thousands of special-purpose parts, but from a tiny handful of gate types, repeated \
+             and composed by the billion. Understanding one small composition is understanding \
+             the method."
+                .into(),
+            "Where it is used: this exact four-gate circuit lives inside the arithmetic unit of \
+             every processor, because XOR is the sum bit of binary addition -- which the last \
+             round makes good on by adding a single AND for the carry, giving a 'half adder', the \
+             literal first brick of the thing that adds. XOR built this way also underlies parity \
+             and error-checking hardware and the simplest ciphers. The neighbour you already \
+             have is the plain sentence 'or, but not both': here you watch those five words turn \
+             into a circuit, which is as close as mathematics comes to seeing an idea made solid."
+                .into(),
+        ],
+        rounds,
+        takeaway: "XOR is not a basic gate -- you build it: (a OR b) AND NOT (a AND b), which is \
+                   just 'at least one, but not both' turned into wire. Add one AND for the carry \
+                   and you have a one-bit adder, the first brick of every processor."
             .into(),
     }
 }

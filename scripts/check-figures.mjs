@@ -69,6 +69,7 @@ const sandbox = {
   Array,
   Error,
   isFinite,
+  parseInt,
   fetch: () => Promise.reject(new Error('not needed')),
   localStorage: {
     store: {},
@@ -103,6 +104,14 @@ if (typeof drawFigure !== 'function') {
   console.error('figure.js did not expose drawFigure — did the file move?');
   process.exit(2);
 }
+
+// The construction round (`build-xor`) carries no `visual`, so the figure sweep
+// below skips it — but its workbench is a drawn, tappable surface where a wrong
+// gate or a mis-fired "solved" is exactly as invisible as a NaN in an SVG. So
+// this file checks it too, using learn.js's OWN bench logic. Rust (`build.rs`)
+// proves the puzzle CAN be solved; this proves the page agrees about WHEN it
+// is. These are the same functions the browser runs.
+const { gateApply, buildInputRows, wiringSolves, buildBench } = sandbox;
 
 // --- walk every attribute of every element ---------------------------------
 
@@ -150,6 +159,62 @@ function countLeaves(el, kinds) {
 const shapes = new Set();
 const seenKinds = new Map();
 let rounds = 0;
+let buildsChecked = 0;
+
+// Exercise a construction round the way the browser will. Returns how many
+// problems it found (added to the running total, same as `inspect`).
+function verifyBuild(round, where) {
+  const build = round.build;
+  let found = 0;
+  const flag = (m) => {
+    console.error(`  BAD  ${where}: ${m}`);
+    found++;
+  };
+  const T = true;
+  const F = false;
+  const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+  // The four gates mean what they are called, checked against hand-written
+  // truth tables exactly as build.rs does, so the two sides cannot drift.
+  const row = (p) => buildInputRows(2).map((r) => gateApply(p, r[0], p === 'not' ? undefined : r[1]));
+  if (!eq(row('and'), [F, F, F, T])) flag('AND is not AND');
+  if (!eq(row('or'), [F, T, T, T])) flag('OR is not OR');
+  if (!eq(row('xor'), [F, T, T, F])) flag('XOR is not XOR');
+  if (!eq(buildInputRows(2).map((r) => gateApply('not', r[0], r[1])), [T, T, F, F])) flag('NOT is not NOT');
+
+  // An empty bench must never read as solved, or a child "wins" having built
+  // nothing.
+  if (wiringSolves(build, [])) flag('an empty bench counts as solved');
+
+  // For the XOR target, the classic smallest wiring must solve and a partial
+  // one must not — so "solved" fires exactly when the circuit is really XOR.
+  if (eq(build.target, [F, T, T, F])) {
+    const solution = [
+      { part: 'and', a: 'a', b: 'b' },
+      { part: 'or', a: 'a', b: 'b' },
+      { part: 'not', a: 'g0', b: 'g0' },
+      { part: 'and', a: 'g1', b: 'g2' },
+    ];
+    if (!wiringSolves(build, solution)) flag('the known XOR wiring is not recognised as solved');
+    if (wiringSolves(build, solution.slice(0, 2))) flag('a half-built circuit counts as solved');
+  }
+
+  // The bench renders without throwing and puts no NaN in the DOM, and does not
+  // report itself solved before anything is placed.
+  try {
+    let reported = null;
+    const el = buildBench(round, (won) => {
+      reported = won;
+    });
+    inspect(el, where);
+    if (reported !== null) flag('the bench reported solved before anything was placed');
+  } catch (e) {
+    flag('buildBench threw: ' + e.message);
+  }
+
+  buildsChecked++;
+  return found;
+}
 
 // How many attempts ("practise more") to sweep per day. Attempt 0 is the day
 // as served; 1 and 2 are re-rolls of the same lessons with fresh numbers.
@@ -221,6 +286,10 @@ for (let i = 0; i < days; i++) {
       const where = `${day}/a${attempt} ${track}/L${level}`;
       for (const [n, round] of lesson.rounds.entries()) {
         rounds++;
+        if (round.build) {
+          problems += verifyBuild(round, `${where}#${n} build`);
+          continue;
+        }
         if (!round.visual) continue;
         const kind = round.visual.kind;
         seenKinds.set(kind, (seenKinds.get(kind) || 0) + 1);
@@ -238,7 +307,24 @@ for (let i = 0; i < days; i++) {
   }
 }
 
+// The construction round is rare in the rotation, so a short window can miss
+// it entirely. Fetch it by name as well, so the workbench is checked on every
+// run regardless of which days were swept.
+{
+  const res = await fetch(`${base}/learn/day.json?day=${from}&topic=build-xor`);
+  if (res.ok) {
+    const data = await res.json();
+    const round = (data.grown.rounds || []).find((r) => r.build);
+    if (round) problems += verifyBuild(round, 'build-xor (by name)');
+    else {
+      console.error('  GAP  build-xor served no construction round');
+      problems++;
+    }
+  }
+}
+
 console.log(`\n${days} days · ${attempts} attempt(s) each · ${rounds} rounds · ${drawn} figures drawn`);
+console.log(`construction rounds checked : ${buildsChecked}`);
 console.log('figure kinds :', [...seenKinds.entries()].map(([k, v]) => `${k}×${v}`).join('  '));
 console.log('svg elements :', [...shapes].sort().join(' '));
 
