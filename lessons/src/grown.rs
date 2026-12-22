@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 21;
+pub const POOL: usize = 23;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -121,7 +121,9 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         17 => why_e(&mut s),
         18 => pythagoras(&mut s),
         19 => bits(&mut s),
-        _ => primes_endless(&mut s),
+        20 => primes_endless(&mut s),
+        21 => and_or_not(&mut s),
+        _ => xor(&mut s),
     }
 }
 
@@ -3752,6 +3754,275 @@ fn primes_endless(s: &mut Seed) -> Lesson {
         takeaway: "To prove the primes are endless, assume they aren't, multiply your whole list \
                    and add one: the result dodges every prime you had, so a new one must exist. \
                    The number need not be prime -- only its factors need be new."
+            .into(),
+    }
+}
+
+/// The three rules every digital thing is built out of: AND, OR, NOT.
+///
+/// `bits` (depth 1) says what a yes/no answer IS; this says what you can DO with
+/// two of them. It is the second rung of the gate chain the owner asked for on
+/// 2026-12-21, and the graph puts it low on purpose -- combining yes and no
+/// needs no arithmetic at all, so a nine-year-old reaches it. No figure: a gate
+/// is a rule small enough to hold in a sentence, and the four-row truth table
+/// lives in the prompts and the `why` where it can be read rather than squinted
+/// at. The workbench picture is saved for `build-xor`, where there is something
+/// to drag.
+fn and_or_not(_s: &mut Seed) -> Lesson {
+    // The rules are fixed truths, not numbers to re-roll, so there is nothing
+    // to seed. Every round is here every day -- which is right: AND is AND on a
+    // Tuesday. The order the choices appear in is still shuffled per round by
+    // `worded`/`numeric`, so the answer is not always in the same place.
+    let s = _s;
+    let rounds = vec![
+        // How many of the four input pairs each rule says yes to. The four pairs
+        // -- no-no, no-yes, yes-no, yes-yes -- ARE the gate, so counting them is
+        // the whole definition said as a number.
+        Round::numeric(
+            s,
+            "AND is yes only when BOTH inputs are yes. Of the four input pairs \
+             (no-no, no-yes, yes-no, yes-yes), how many does AND answer yes to?",
+            None,
+            1,
+            &[0, 2, 4],
+            "Just 1 -- the last pair, yes-yes. AND is the strict one: it wants every input to \
+             be yes before it will say yes itself, so three of the four pairs get a no. That is \
+             why AND is how you ask 'is EVERYTHING true?' -- logged in AND password correct AND \
+             not locked out.",
+        ),
+        // OR, the generous one. Answer differs from the AND round, so the two are
+        // not the same question wearing different words.
+        Round::numeric(
+            s,
+            "OR is yes when AT LEAST ONE input is yes. Of the same four pairs, how many does \
+             OR answer yes to?",
+            None,
+            3,
+            &[1, 2, 4],
+            "3 -- every pair except no-no. OR is the generous one: one yes anywhere is enough, \
+             and only when both inputs are no does it give no. Note it also says yes to yes-yes \
+             -- this is the 'inclusive' or of mathematics, not the 'one or the other' of a menu, \
+             which is a different rule with its own name (see XOR).",
+        ),
+        // Reading a single row off AND. Output rounds answer yes/no, and the two
+        // have opposite answers so their keys differ.
+        Round::worded(
+            s,
+            "You wire up an AND gate. One input is yes, the other is no. What comes out?",
+            None,
+            "no",
+            &["yes"],
+            "No. AND needs BOTH to be yes, and here one of them is no, so the whole thing is no \
+             -- a single no vetoes an AND. One cold tap and one hot tap does not make a warm \
+             AND; it makes a no. This is the row 'yes-no' of the table, and it reads the same \
+             the other way round: no-yes is no too.",
+        ),
+        // The same row off OR: opposite answer, so the reader sees the two rules
+        // disagree on the identical inputs, which is the point of there being
+        // two rules.
+        Round::worded(
+            s,
+            "Now wire the SAME two inputs -- one yes, one no -- into an OR gate instead. What \
+             comes out?",
+            None,
+            "yes",
+            &["no"],
+            "Yes. Same two inputs, opposite answer: OR only needs one yes and it has one. That \
+             the two gates give different answers to the identical inputs is the whole reason \
+             there is more than one gate -- each is a different question about the same two bits.",
+        ),
+        // NOT, the one-input rule. Worded three-way so its key is distinct again.
+        Round::worded(
+            s,
+            "One of the three rules takes a SINGLE input and turns yes into no and no into yes. \
+             Which is it?",
+            None,
+            "NOT",
+            &["AND", "OR"],
+            "NOT -- the flip. It is the only one of the three that takes one input rather than \
+             two, and all it does is reverse it: yes becomes no, no becomes yes. Tiny, but you \
+             cannot do without it -- without NOT you can never turn a yes into a no, and half of \
+             every useful circuit is saying 'when this is NOT true'.",
+        ),
+        // Completeness, the idea that makes the lesson matter rather than just
+        // listing three gates. Worded three-way, distinct answer from the NOT
+        // round.
+        Round::worded(
+            s,
+            "How many of these three rules do you need to build EVERY possible yes/no machine, \
+             however complicated?",
+            None,
+            "all three, and three is enough",
+            &["you need a fourth, special one", "just AND and OR"],
+            "All three -- and, remarkably, three is enough for anything. Any rule you can write \
+             down about yes and no, with any number of inputs, is some arrangement of ANDs, ORs \
+             and NOTs. That is why a computer needs no other kind of logic: it is AND, OR and \
+             NOT, wired up by the million. The next lesson builds a fourth useful gate out of \
+             exactly these three.",
+        ),
+    ];
+
+    Lesson {
+        slug: "and-or-not".into(),
+        title: "Three rules for yes and no".into(),
+        hook: "A computer has no idea what a number is. Everything it does is built from three \
+               rules for turning yes and no into yes or no."
+            .into(),
+        idea: vec![
+            "A gate is a rule that takes yes/no inputs and gives one yes/no answer. There are \
+             three you need. AND says yes only when every input is yes -- the strict one. OR \
+             says yes when at least one input is yes -- the generous one. NOT takes a single \
+             input and flips it, yes to no and no to yes. That is the whole vocabulary: with two \
+             inputs there are exactly four cases to check -- no-no, no-yes, yes-no, yes-yes -- \
+             and a gate is just which of those four it says yes to."
+                .into(),
+            "Where it came from: George Boole, in 1854, wrote a book called The Laws of Thought \
+             arguing that reasoning itself -- 'this AND that', 'either this OR that', 'NOT this' \
+             -- could be done as algebra, with yes and no in place of numbers. For eighty years \
+             it was a philosophical curiosity. Then in 1937 a young Claude Shannon (the same \
+             Shannon as in `bits`) realised Boole's algebra described exactly what a network of \
+             electrical switches does, and the master's thesis saying so became the foundation \
+             of every digital circuit built since."
+                .into(),
+            "Why it is worth learning: these three rules are COMPLETE. Any yes/no rule you can \
+             imagine -- however many inputs, however tangled -- is some combination of AND, OR \
+             and NOT and nothing else. That is a genuine theorem, not a slogan, and it is why a \
+             machine that can only do these three can in principle compute anything computable. \
+             Understanding a computer bottoms out here: underneath the apps and the numbers and \
+             the pictures, it is these three rules, repeated at enormous speed and scale."
+                .into(),
+            "Where it is used: every line of a circuit, and every condition you have ever \
+             written -- `if logged_in AND password_ok`, `if weekend OR holiday`, `if NOT \
+             cancelled` -- is these gates. Database searches, spreadsheet filters, and the \
+             permission checks that decide what you are allowed to see are all AND/OR/NOT over \
+             yes/no facts. The neighbour you already know is the ordinary English and, or and not \
+             -- and, one step further out, the intersection, union and complement of sets, which \
+             are the very same three rules asked about collections of things instead of bits."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Three gates are the whole alphabet of logic: AND (yes only if ALL inputs are \
+                   yes), OR (yes if ANY input is yes), NOT (flip one input). Every yes/no machine \
+                   ever built, up to a whole computer, is these three wired together."
+            .into(),
+    }
+}
+
+/// XOR: yes when the two inputs DIFFER. The third rung of the gate chain, and
+/// the one with a jewel in it -- XOR is its own undo, which is the whole of the
+/// simplest cipher there is. Still no workbench; that is `build-xor` next.
+fn xor(_s: &mut Seed) -> Lesson {
+    let s = _s;
+    let rounds = vec![
+        // The two defining rows, opposite answers so their keys differ: same
+        // inputs -> no, different inputs -> yes.
+        Round::worded(
+            s,
+            "XOR answers yes when its two inputs are DIFFERENT. The inputs are yes and yes -- \
+             the same. What comes out?",
+            None,
+            "no",
+            &["yes"],
+            "No. The two inputs are the same (both yes), and XOR only says yes when they DIFFER, \
+             so matching inputs give no. It is easiest to read XOR as a question about sameness: \
+             'are these two bits different?' -- and here the honest answer is no, they are not.",
+        ),
+        Round::worded(
+            s,
+            "Now the inputs are yes and no -- different. What does XOR give?",
+            None,
+            "yes",
+            &["no"],
+            "Yes. The inputs disagree, and disagreement is exactly what XOR reports. Compare it \
+             with ordinary OR: OR would say yes here too, but OR ALSO says yes to yes-yes, where \
+             XOR says no. That single row -- yes-yes -- is the whole difference between 'at least \
+             one' (OR) and 'exactly one' (XOR).",
+        ),
+        // How many of the four pairs. Between OR's three and AND's one, which
+        // places XOR for anyone who did the previous lesson.
+        Round::numeric(
+            s,
+            "Of the four input pairs (no-no, no-yes, yes-no, yes-yes), how many does XOR answer \
+             yes to?",
+            None,
+            2,
+            &[1, 3, 4],
+            "2 -- the two 'mixed' pairs, no-yes and yes-no, where the inputs differ. It says no \
+             to no-no and no to yes-yes, the two 'matching' pairs. So XOR sits neatly between \
+             AND (yes to 1 pair) and OR (yes to 3): it is OR minus the one case where both are \
+             yes, which is why it is called the EXCLUSIVE or -- it excludes 'both'.",
+        ),
+        // The jewel: XOR is its own inverse. This is the thing worth carrying
+        // away, and the reason XOR earns a lesson rather than a footnote.
+        Round::worded(
+            s,
+            "Start with a bit a. XOR it with b, then XOR the result with b AGAIN. What do you \
+             have?",
+            None,
+            "a, back exactly as it started",
+            &["b", "always yes", "always no"],
+            "You get a back, unchanged. XORing with the same thing twice undoes itself -- the \
+             second XOR cancels the first. That one property is the whole of the simplest cipher \
+             there is: XOR your message with a secret key to scramble it, XOR the scramble with \
+             the same key to read it. Encrypting and decrypting are the identical operation.",
+        ),
+        // What question XOR really asks -- naming the idea, distinct worded set.
+        Round::worded(
+            s,
+            "In one plain question, what is XOR actually asking about its two inputs?",
+            None,
+            "are they different?",
+            &["are they both yes?", "is either one yes?", "are they both no?"],
+            "'Are they different?' -- that is XOR in four words. 'Are they both yes?' is AND; \
+             'is either one yes?' is OR; XOR is the odd-one-out detector. Because 'different' \
+             means an odd number of yeses among two bits, XOR is also the PARITY of the inputs, \
+             which is how it ends up checking for errors and, with one AND gate added, doing the \
+             carry-free part of addition.",
+        ),
+    ];
+
+    Lesson {
+        slug: "xor".into(),
+        title: "Different means yes".into(),
+        hook: "There is a fourth gate worth a name of its own: it says yes exactly when its two \
+               inputs disagree -- and it is its own undo, which is a whole cipher in one rule."
+            .into(),
+        idea: vec![
+            "XOR -- 'exclusive or' -- is the gate that says yes when its two inputs are \
+             DIFFERENT, and no when they are the same. One yes and one no gives yes; two yeses \
+             or two nos give no. The cleanest way to hold it is as a question rather than a \
+             rule: XOR asks 'are these two bits different?'. It is 'or, but not both' -- the OR \
+             you did last lesson, with the one awkward case (both yes) taken back out, which is \
+             why it is called exclusive."
+                .into(),
+            "Where it came from: the ambiguity it fixes is older than computers. Everyday 'or' \
+             is slippery -- 'tea or coffee?' means one or the other, but 'is it raining or \
+             cold?' allows both -- and logicians since Boole separated the two readings into \
+             inclusive or (OR) and exclusive or (XOR), giving the exclusive one the symbol \u{2295}, \
+             a plus inside a circle. The circle-plus is a clue: XOR really is a kind of addition, \
+             which the last round and the next lesson make good on."
+                .into(),
+            "Why it is worth learning: XOR has a property no other gate has -- it is its own \
+             inverse. Apply it twice with the same value and you are back where you began, \
+             because 'different from different' lands you home. That single fact is \
+             disproportionately useful: it is the entire idea behind the one-time pad (the only \
+             cipher proven unbreakable), behind the parity bit that catches a flipped bit in \
+             stored or transmitted data, and behind the trick for swapping two values without a \
+             spare box to hold one."
+                .into(),
+            "Where it is used: XOR ciphers and key-stream encryption; the parity and checksum \
+             bits in disks, memory and network packets (RAID storage can rebuild a lost drive \
+             purely by XOR); Gray code, where neighbouring numbers differ by one bit; and -- the \
+             one this chain is heading for -- binary addition, whose 'sum' digit is just the XOR \
+             of the two bits being added. The neighbours you already know are the ordinary \
+             exclusive 'or' of English and the 'not equal' test (!=) you have met in arithmetic: \
+             XOR is not-equal, asked of two bits."
+                .into(),
+        ],
+        rounds,
+        takeaway: "XOR is yes when the two inputs DIFFER -- 'or, but not both'. It is its own \
+                   undo (XOR twice with the same bit and you are back), which makes it the heart \
+                   of the simplest cipher, of parity checks, and of binary addition's sum bit."
             .into(),
     }
 }

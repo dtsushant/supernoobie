@@ -249,8 +249,6 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("not-a-fraction", "root two cannot be written as a fraction -- proved, with odd and even"),
     ("big-numbers", "when the columns run out, count the columns"),
     // ---- bits and gates, asked for 2026-12-21 ------------------------------
-    ("and-or-not", "three rules for turning yes and no into yes or no"),
-    ("xor", "different means yes -- the one gate that is really a question about sameness"),
     ("build-xor", "BUILD: wire XOR out of and, or and not. The first construction round"),
     ("counting-in-base-two", "the same place-value trick with two symbols instead of ten"),
     ("half-adder", "XOR and one AND gate is addition. You will have built the adder"),
