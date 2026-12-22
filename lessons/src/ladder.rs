@@ -72,6 +72,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("pigeonhole", &["matching"]),
     ("hops", &["how-many"]),
     ("count-in-twos", &["how-many"]),
+    ("count-in-threes", &["how-many"]),
     ("number-track", &["one-more-one-less"]),
     ("count-back", &["one-more-one-less"]),
     // ---- counting in steps, and the shape of ten --------------------------

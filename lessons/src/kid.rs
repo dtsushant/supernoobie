@@ -51,6 +51,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, pieces),
     (1, hops),
     (1, count_in_twos),
+    (1, count_in_threes),
     (1, count_in_fives),
     (1, count_in_tens),
     (1, count_back),
@@ -2967,6 +2968,73 @@ fn count_in_twos(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Each pair is two, so count two, four, six \u{2014} a faster way to reach \
                    the same total."
+            .into(),
+    }
+}
+
+/// Counting in threes -- three, six, nine -- the awkward middle child of the
+/// skip-count family, and worth its own lesson precisely because it is awkward.
+///
+/// Twos have a pair and fives have a hand: the body does the counting, and a
+/// child can lean on fingers without ever really trusting the group. Threes
+/// have no such crutch -- three is the first step that does not line up with a
+/// hand or a pair -- so this is the lesson where a child has to count the GROUPS
+/// themselves, which is the thing skip-counting is actually for. It is also the
+/// counting under the three times table and under sharing into threes.
+///
+/// The figure is the whole question: `k` columns of three, a solid block, so a
+/// non-reader counts "three, six, nine" along the columns. A child who does not
+/// yet trust the three can still touch every dot and count by ones, landing on
+/// the same total -- the level-1 promise that no round is ever unwinnable.
+fn count_in_threes(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct column-counts from one shuffle, so no two rounds show the same
+    // number of columns -- every figure different, every answer (three times
+    // the columns) distinct. See `Seed::spread`.
+    let groups = s.spread(2, 7, 5);
+    for &k in groups.iter() {
+        let total = 3 * k;
+        rounds.push(Round::numeric(
+            s,
+            "Count in threes. How many?",
+            // Three rows of `k`: the grid fills solid, so every column is a
+            // complete three and counting the columns is counting in threes.
+            Some(Visual::Dots { rows: 3, cols: k as u32, lit: total as u32, pair: false, struck: 0 }),
+            total,
+            // `k` counted the COLUMNS and forgot each is three; `total - 3` lost
+            // a whole column along the way. Both are the real slips, and both
+            // stay clear of the answer.
+            &[k, total - 3],
+            format!(
+                "{total}. Go along the columns saying three, six, nine \u{2014} each column is \
+                 three dots, so each one adds three, not one. There are {k} columns, and {k} \
+                 threes make {total}. Threes are trickier than twos or fives because there is \
+                 no pair and no hand to lean on, so you really do have to count the groups \u{2014} \
+                 but if you lose your place, touch every dot and count by ones, and you land \
+                 on {total} either way."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "count-in-threes".into(),
+        title: "Count in threes".into(),
+        hook: "Three, six, nine. The first count with no fingers to lean on.".into(),
+        idea: vec![
+            "The dots stand in columns of three. Instead of counting them one by one, go \
+             along the columns: three, six, nine, twelve."
+                .into(),
+            "Threes are the hard one, and that is the point of meeting them. Twos come in \
+             pairs and fives come as a hand, so the body half-counts for you; three fits \
+             neither, so you have to trust the group and count the columns yourself. That is \
+             the real skill hiding in all skip-counting \u{2014} and it is the counting under \
+             the three times table and under sharing a pile into threes. If you ever lose \
+             track, touch every dot and count by ones; threes is only a faster road to the \
+             same total, never a different one."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Each column is three, so count three, six, nine \u{2014} and with threes you \
+                   really must count the groups, because there is no pair or hand to help."
             .into(),
     }
 }
