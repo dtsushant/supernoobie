@@ -40,6 +40,7 @@ use crate::{Bar, Lesson, Mark, Round, Tone, Topic, Track, Visual};
 /// nothing on it, which is a thing a test should be able to notice.
 const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, how_many),
+    (1, zero),
     (1, subitise),
     (1, more_or_fewer),
     (1, biggest),
@@ -5549,6 +5550,86 @@ fn doubling_grows(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A doubling pattern grows by multiplying, not adding, so the next number is just \
                    the last one doubled \u{2014} and doubling always outruns adding."
+            .into(),
+    }
+}
+
+/// Zero -- that "none" is a number too, and the hardest one anybody ever had to
+/// invent. A four-year-old meets it the first time a hand that held something
+/// holds nothing, and the whole lesson is giving that emptiness a name and a
+/// place at the start of counting.
+///
+/// This is a level-1 lesson and obeys the level-1 promise to the letter: the
+/// figure IS the question. Most rounds cross a little heap out, one dot at a
+/// time, until the row is all crosses -- "all gone" -- and the answer every
+/// non-reader can see is none. One round shows a frame with nothing in it at
+/// all, because zero is also where you start before you put anything down.
+///
+/// The crossed-out row is the `struck` field doing exactly the job it was added
+/// for on 2026-12-17: a cross needs no English, where a dashed circle alone
+/// would read as "one arriving" and say the opposite.
+fn zero(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct heap sizes from one shuffle, so no two "all gone" rounds show the
+    // same crossed-out row -- different pictures, and distinct distractor sets,
+    // so `well_formed` does not read them as the same question. Starting at
+    // three keeps every take-away round's choices clear of the {0,1,2} the
+    // empty frame uses, so no two rounds collide on their keys either.
+    let heaps = s.spread(3, 6, 4);
+    for &n in heaps.iter() {
+        rounds.push(Round::numeric(
+            s,
+            "How many are left?",
+            // `n` empty circles, all of them crossed out: the heap taken away to
+            // nothing. `lit: 0` so none are filled; `struck: n` so every one
+            // wears a cross rather than a dash.
+            Some(Visual::Dots { rows: 1, cols: n as u32, lit: 0, pair: false, struck: n as u32 }),
+            0,
+            // `n` is "forgot to take any away", 1 is "surely one is always left".
+            // Both are the real wrong idea a child has about zero, and both stay
+            // clear of the answer.
+            &[n, 1],
+            format!(
+                "None \u{2014} zero. All {n} are crossed out, so nothing is left, and the number \
+                 for nothing is 0. Zero is the one number you cannot point at a pile of, which \
+                 is why people counted for thousands of years before anybody wrote it down. But \
+                 an empty hand is as real a count as a full one, and giving it a name is what \
+                 lets you say how many are left when the answer is none."
+            ),
+        ));
+    }
+    // And the empty frame: zero is also where counting starts, before a single
+    // thing is put down. A distinct picture (nothing struck, nothing lit) and
+    // distinct choices {0,1,2}, so it is its own question.
+    rounds.push(Round::numeric(
+        s,
+        "How many?",
+        Some(Visual::Dots { rows: 1, cols: 4, lit: 0, pair: false, struck: 0 }),
+        0,
+        &[1, 2],
+        "None \u{2014} zero. The circles are empty, so there is nothing to count, and nothing \
+         has a number of its own: 0. It is the number you start from, the one before one, and \
+         the reason counting can begin at all \u{2014} you have zero before you pick up the first.",
+    ));
+    Lesson {
+        slug: "zero".into(),
+        title: "None is a number".into(),
+        hook: "When it is all gone, how many? That is a number too.".into(),
+        idea: vec![
+            "Take the last thing out of your hand and your hand is not broken \u{2014} it just \
+             holds none. That none has a name, zero, and a shape, 0, and it is a number exactly \
+             like one or five."
+                .into(),
+            "Zero is the hardest number anybody ever invented, and people counted for thousands \
+             of years without it. You cannot point at a pile of nothing. But it is the number \
+             you start from before you pick anything up, and the answer when you take everything \
+             away \u{2014} and without it you could not write ten, which is a one and a nothing \
+             standing side by side."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Nothing left is still an answer, and its name is zero \u{2014} the number you \
+                   start counting from."
             .into(),
     }
 }
