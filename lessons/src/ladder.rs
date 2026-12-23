@@ -232,7 +232,6 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("rate", "how fast one thing changes per one of another"),
     ("slope", "steepness as a number, which is what a derivative is a question about"),
     // ---- the number system, asked for 2026-12-21 ---------------------------
-    ("between-any-two", "the number line never has a gap; name two and there is one between"),
     ("not-a-fraction", "root two cannot be written as a fraction -- proved, with odd and even"),
     // ---- bits and gates, asked for 2026-12-21 ------------------------------
     ("half-adder", "XOR and one AND gate is addition. You will have built the adder"),

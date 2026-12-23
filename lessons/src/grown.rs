@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 33;
+pub const POOL: usize = 34;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -133,7 +133,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         29 => prime_factors(&mut s),
         30 => percentage(&mut s),
         31 => ratio(&mut s),
-        _ => chance(&mut s),
+        32 => chance(&mut s),
+        _ => between_any_two(&mut s),
     }
 }
 
@@ -5700,6 +5701,164 @@ fn chance(s: &mut Seed) -> Lesson {
         takeaway: "Chance is favourable outcomes over EQUALLY LIKELY outcomes, a number from 0 \
                    (impossible) to 1 (certain). Count the ways it can go -- two coins have four ways, \
                    not three -- and never assume 1/2 just because there are two outcomes."
+            .into(),
+    }
+}
+
+fn between_any_two(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+
+    // 1. The midpoint of two whole numbers an even gap apart -- averaging, and
+    //    the answer is a whole number so the figure can be read straight off.
+    let mids: [(i64, i64); 6] = [(4, 6), (10, 14), (6, 10), (20, 30), (8, 12), (14, 20)];
+    let (a, b) = mids[s.between(0, mids.len() as i64 - 1) as usize];
+    let mid = (a + b) / 2;
+    rounds.push(Round::numeric(
+        s,
+        format!("What number sits exactly halfway between {a} and {b}?"),
+        Some(Visual::Line {
+            from: (a - 2) as f64,
+            to: (b + 2) as f64,
+            step: 1.0,
+            marks: vec![
+                Mark { at: a as f64, label: format!("{a}"), tone: Tone::Subject },
+                Mark { at: b as f64, label: format!("{b}"), tone: Tone::Other },
+            ],
+        }),
+        mid,
+        // Added instead of averaged, the gap itself, one short.
+        &[a + b, b - a, mid - 1],
+        format!(
+            "{mid}. Halfway between two numbers is their average: add them and halve, ({a} + {b}) \u{00f7} \
+             2 = {mid}. It is the balance point -- exactly as far above {a} as it is below {b}, both {} \
+             away. That midpoint is the key to the whole idea here, because you can take it between \
+             ANY two numbers, however close.",
+            mid - a
+        ),
+    ));
+
+    // 2. The jewel: even two neighbouring whole numbers have something between.
+    let adj: [i64; 6] = [7, 3, 5, 12, 9, 25];
+    let n = adj[s.between(0, adj.len() as i64 - 1) as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("Is there a number between {n} and {}, or are they right next to each other?", n + 1),
+        None,
+        format!("yes -- {n}.5 sits between them"),
+        &[
+            "no -- they are neighbours with nothing between",
+            "only if you are allowed to count backwards",
+        ],
+        format!(
+            "Yes -- {n}.5 is between them, and so are {n}.1, {n}.9, {n}.37 and endlessly more. Whole \
+             numbers have a 'next one', which is what fools people: {} does follow {n} in COUNTING. \
+             But the number line is not a row of beads -- between any two points on it there is always \
+             more line, and so always another number. 'Next to each other' is a fact about counting, \
+             not about numbers.",
+            n + 1
+        ),
+    ));
+
+    // 3. Go finer: between two decimals a tenth apart, their midpoint is a
+    //    hundredth. The point is you can always subdivide again.
+    let dec: [i64; 6] = [3, 6, 1, 8, 4, 7];
+    let d = dec[s.between(0, dec.len() as i64 - 1) as usize];
+    let upper = format!("0.{}", d + 1);
+    rounds.push(Round::worded(
+        s,
+        format!("Name a number between 0.{d} and 0.{}.", d + 1),
+        Some(Visual::Line {
+            from: 0.0,
+            to: 1.0,
+            step: 0.1,
+            marks: vec![
+                Mark { at: d as f64 / 10.0, label: format!("0.{d}"), tone: Tone::Subject },
+                Mark { at: (d + 1) as f64 / 10.0, label: upper.clone(), tone: Tone::Other },
+            ],
+        }),
+        format!("0.{d}5"),
+        &[upper.as_str(), "there is no room for one"],
+        format!(
+            "0.{d}5 is halfway between them, and the move never stops: between 0.{d} and 0.{d}5 lies \
+             0.{d}25, and so on for ever. Every time two numbers look adjacent you can go one decimal \
+             place finer and find room between them. This is what 'the number line has no gaps' means \
+             -- you can always zoom in again."
+        ),
+    ));
+
+    // 4. The consequence worth the whole lesson: there is no smallest positive
+    //    number, because you can always halve.
+    rounds.push(Round::worded(
+        s,
+        "What is the SMALLEST number bigger than zero?",
+        None,
+        "there isn't one -- whatever you pick, half of it is smaller",
+        &["a tiny decimal, 0.000...1", "the smallest fraction there is"],
+        "There is no smallest positive number. Name any candidate, however tiny, and half of it is \
+         smaller and still bigger than zero -- so your candidate was not the smallest after all. \
+         '0.000...1' is not a number (the dots never end, so the final 1 never arrives), and there is \
+         no 'smallest fraction' for the same reason. This is the deep difference between counting \
+         numbers, which have a next one, and the number line, which does not.",
+    ));
+
+    // 5. The engine behind all of it: the midpoint is the average.
+    rounds.push(Round::worded(
+        s,
+        "Given any two different numbers, how do you always find one that lies between them?",
+        None,
+        "take their average -- add them and halve",
+        &["take their difference", "add one to the smaller"],
+        "Average them: (a + b) \u{00f7} 2 lands exactly between any two numbers a and b, because it \
+         is as far above one as below the other. 'Add one to the smaller' only works for whole \
+         numbers and fails the moment they are closer than 1 apart; the difference b \u{2212} a is the \
+         GAP, not a number inside it. The average is the one move that never fails, which is precisely \
+         why no two numbers can ever be truly adjacent.",
+    ));
+
+    Lesson {
+        slug: "between-any-two".into(),
+        title: "No gaps, and no next number".into(),
+        hook: "Name any two different numbers and there is always one between them -- their average -- so unlike counting, the number line has no 'next' number and no smallest step.".into(),
+        idea: vec![
+            "Between any two different numbers there is always a third: their average, which sits \
+             exactly halfway. And since you can do it again to the two halves, and again, there are \
+             in fact infinitely many numbers between any two you name -- even between 0.1 and 0.2, \
+             even between a number and one a billionth larger. This property has a name, DENSITY, and \
+             it is the thing that makes the number line a continuous line rather than a row of \
+             separate beads. Its sharpest consequence: there is no 'next' number after a given one, \
+             and no smallest number bigger than zero, because whatever you propose, its half is \
+             smaller still."
+                .into(),
+            "The idea is old and was genuinely disturbing. Zeno of Elea, around 450 BC, built \
+             paradoxes on it -- to cross a room you must first cross half, then half of what is left, \
+             for ever -- and the Greeks' discovery that a square's diagonal could not be written as a \
+             ratio of whole numbers forced them to admit the line held more than fractions. It took \
+             until the 19th century and Dedekind and Cantor to pin down exactly what a 'real number' \
+             is and to show that even the dense rationals leave gaps the irrationals fill. The \
+             innocent question 'is there a number between these two?' runs straight into the \
+             foundations of mathematics."
+                .into(),
+            "It is worth learning because it is the exact border between the discrete and the \
+             continuous -- between things you count and things you measure -- and almost every \
+             confusion about infinity, limits and precision lives on that border. Once you see that \
+             there is no next real number, you stop asking what comes 'just after' 0.999..., you \
+             understand why a measurement always has more decimal places waiting, and you have the \
+             intuition that calculus is built on: you can get as close as you like to a value without \
+             any smallest step standing in the way."
+                .into(),
+            "You meet it whenever 'how precise?' has no final answer: a length is 3cm, or 3.1, or \
+             3.14, as far as your instrument reaches. It is why computers, which store numbers in \
+             finitely many bits, CANNOT hold every number on the line and must round -- the source of \
+             floating-point error. It underlies the limits at the heart of calculus and the smooth \
+             curves of a probability density. Its nearest neighbour you already hold is the `average`: \
+             the midpoint is nothing but the average of the two endpoints. And `decimals_and_fractions` \
+             is where you first saw that you can always write one more place."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Between any two numbers lies their average, so there are infinitely many between \
+                   any two -- the line is dense. That is why there is no next number and no smallest \
+                   step above zero."
             .into(),
     }
 }
