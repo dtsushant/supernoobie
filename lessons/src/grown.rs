@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 27;
+pub const POOL: usize = 28;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -127,7 +127,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         23 => build_xor(&mut s),
         24 => powers(&mut s),
         25 => the_straight_line(&mut s),
-        _ => big_numbers(&mut s),
+        26 => big_numbers(&mut s),
+        _ => counting_in_base_two(&mut s),
     }
 }
 
@@ -1701,6 +1702,184 @@ fn big_numbers(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A big number's size lives in its exponent, not its digits: 10^n is n columns up. \
                    Compare numbers by their exponents, and multiply them by adding exponents."
+            .into(),
+    }
+}
+
+/// Counting in base two: the same place-value trick with two symbols instead
+/// of ten.
+///
+/// This leans on `place_value` (columns, each worth a fixed factor more than
+/// the one to its right) and `bits` (a single yes/no). Base two is just place
+/// value with the factor set to two and only the symbols 0 and 1 allowed, so
+/// every column is a power of two -- 1, 2, 4, 8, 16 -- and a number is the sum
+/// of the columns that are switched on. The point the lesson carries is that
+/// there is nothing special about ten: a number SYSTEM is only an agreement
+/// about how many symbols and what a column is worth, and changing the
+/// agreement changes none of the arithmetic.
+fn counting_in_base_two(s: &mut Seed) -> Lesson {
+    // Two distinct 4-bit values, away from 0 and 15 so several columns are in
+    // play. See `Seed::spread`.
+    let vs = s.spread(5, 14, 2);
+    let bin = |v: i64, nbits: u32| -> String {
+        (0..nbits).rev().map(|k| if (v >> k) & 1 == 1 { '1' } else { '0' }).collect()
+    };
+    // The place columns, high to low, lit where the bit is on. Values are the
+    // place worths themselves (8, 4, 2, 1) -- small enough to draw to scale, so
+    // the doubling from right to left is visible in the bar heights.
+    let cols = |v: i64, nbits: u32| -> Visual {
+        Visual::Bars {
+            bars: (0..nbits)
+                .rev()
+                .map(|k| {
+                    let place = 1i64 << k;
+                    let on = (v >> k) & 1 == 1;
+                    Bar {
+                        label: place.to_string(),
+                        value: place as f64,
+                        tone: if on { Tone::Key } else { Tone::Quiet },
+                    }
+                })
+                .collect(),
+        }
+    };
+    let mut rounds = Vec::new();
+
+    // Binary -> decimal: add the lit columns.
+    let v1 = vs[0];
+    let b1 = bin(v1, 4);
+    rounds.push(Round::numeric(
+        s,
+        format!("In base two, what number is {b1}?"),
+        Some(cols(v1, 4)),
+        v1,
+        // Read as base ten, and one off.
+        &[b1.parse::<i64>().unwrap_or(v1 + 7), v1 + 1],
+        format!(
+            "{v1}. The columns in base two are worth 8, 4, 2, 1 \u{2014} each twice the one to its \
+             right \u{2014} and you add up the ones that are switched on: {b1} lights {}, which sum \
+             to {v1}. It is place value exactly as in base ten, only the column factor is two, so a \
+             1 means 'this power of two is present' and a 0 means it is not.",
+            {
+                let lit: Vec<String> =
+                    (0..4).rev().filter(|k| (v1 >> k) & 1 == 1).map(|k| (1i64 << k).to_string()).collect();
+                lit.join(" + ")
+            }
+        ),
+    ));
+
+    // Decimal -> binary: which columns do you need?
+    let v2 = vs[1];
+    let b2 = bin(v2, 4);
+    rounds.push(Round::worded(
+        s,
+        format!("Write {v2} in base two, using the 8-4-2-1 columns."),
+        Some(cols(v2, 4)),
+        b2.clone(),
+        &[bin(v2, 5).as_str(), bin(if v2 >= 8 { v2 - 1 } else { v2 + 1 }, 4).as_str()],
+        format!(
+            "{b2}. Take the biggest column that fits and keep going down: {}. Switch those columns \
+             on and the rest off and you have {b2}. Every whole number lands on exactly one pattern \
+             of on-and-off columns, which is the same uniqueness that base ten has \u{2014} one \
+             number, one way to write it.",
+            {
+                let mut parts = Vec::new();
+                let mut rem = v2;
+                for k in (0..4).rev() {
+                    let place = 1i64 << k;
+                    if (v2 >> k) & 1 == 1 {
+                        parts.push(format!("{place} fits into {rem}"));
+                        rem -= place;
+                    }
+                }
+                parts.join(", then ")
+            }
+        ),
+    ));
+
+    // The rollover: counting up, what follows 111?
+    rounds.push(Round::worded(
+        s,
+        "Counting up in base two, what comes right after 111?",
+        Some(cols(0b111, 4)),
+        "1000",
+        &["112", "121", "1111"],
+        "1000. With only two symbols a column fills up at one, so adding one to 111 carries again \
+         and again: the three columns roll over and a new 8-column opens, giving 1000 (which is \
+         eight). There is no digit '2' to reach for, exactly as base ten has no single digit for \
+         ten and rolls 9 over into 10.",
+    ));
+
+    // Each column is a doubling.
+    rounds.push(Round::worded(
+        s,
+        "In base two, each column is worth how much, compared to the one on its right?",
+        Some(cols(0b1010, 4)),
+        "twice as much",
+        &["ten times as much", "one more", "the same"],
+        "Twice. The column factor in base two is 2, so the places go 1, 2, 4, 8, 16, each double \
+         the last, just as base ten's places go 1, 10, 100, each ten times the last. That single \
+         choice of factor is the whole difference between the two systems; everything else about \
+         how the columns work is identical.",
+    ));
+
+    // Why a machine counts this way.
+    rounds.push(Round::worded(
+        s,
+        "Why do computers count in base two rather than ten?",
+        Some(cols(0b1, 2)),
+        "a wire is either on or off -- two reliable states",
+        &[
+            "two is a faster number to add",
+            "they cannot store the digit nine",
+            "base ten was patented",
+        ],
+        "Because the hardware has two reliable states and no natural third: a wire carrying current \
+         or not, a switch open or shut. Pinning each column to one of two values is error-resistant \
+         in a way that trying to hold ten distinct voltages is not, and base two needs exactly two \
+         symbols. The arithmetic is unchanged -- which is the real lesson: ten was never special, \
+         it is just the base our ten fingers chose.",
+    ));
+
+    Lesson {
+        slug: "counting-in-base-two".into(),
+        title: "Base two -- the same trick, two symbols".into(),
+        hook: "Ten was never special. Keep every rule of place value, allow only 0 and 1, and the columns go 1, 2, 4, 8.".into(),
+        idea: vec![
+            "Base two is ordinary place value with one setting changed. In base ten each column is \
+             worth ten times the one to its right and you have ten symbols, 0 to 9. In base two each \
+             column is worth TWO times the one to its right and you have just two symbols, 0 and 1. \
+             So the columns are the powers of two -- 1, 2, 4, 8, 16 -- and a number is simply the \
+             sum of the columns that are switched on: 1011 means 8 + 2 + 1, which is eleven. Nothing \
+             else about how counting works has changed at all."
+                .into(),
+            "The idea was written down in full by Leibniz in 1703, who was delighted to find that \
+             arithmetic needed only two symbols and saw something almost philosophical in making \
+             everything out of 1 and 0. But the deeper point is older and plainer: a positional \
+             number system is nothing but an agreement about how many symbols to allow and what a \
+             column is worth. Pick ten and you get the everyday numerals; pick two and you get \
+             binary; pick sixteen and you get the hex a programmer reads. The choice is a convention, \
+             not a law of arithmetic."
+                .into(),
+            "It is worth learning because it separates the number from the way it is written, which \
+             is one of the quiet turning points in understanding mathematics. Eleven is eleven \
+             whether you write it 11 or 1011 or B; the symbols are a costume. Once that clicks, \
+             'carrying' stops being a rule about the digit nine and becomes the general fact that a \
+             column rolls over whenever it fills up -- at ten in base ten, at two in base two -- and \
+             the same long addition you already know works in any base without a single new idea."
+                .into(),
+            "And it is the native tongue of every computer ever built, because a machine stores a \
+             number as a row of switches, each on or off -- one bit per column. Text, images, sound \
+             and this very page are binary underneath; hexadecimal is only binary read four columns \
+             at a time; and the error-correcting codes that keep a disc or a signal honest are built \
+             on which binary columns are set. The neighbour you already know is `place_value`, which \
+             this simply re-bases, and below it `bits`, since each column here is exactly one bit -- \
+             a single yes or no."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Base two is place value with two symbols and columns that double -- 1, 2, 4, 8. \
+                   The number is the costume's wearer, not the costume: ten was never special."
             .into(),
     }
 }
