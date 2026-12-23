@@ -228,7 +228,6 @@ pub const NEEDS: &[(&str, &[&str])] = &[
 /// The order to build them in is their own derived depth, which
 /// `the_derived_order` prints alongside everything else.
 pub const TO_BUILD: &[(&str, &str)] = &[
-    ("chance", "how likely, as a fraction of the ways it could go"),
     ("rate", "how fast one thing changes per one of another"),
     ("slope", "steepness as a number, which is what a derivative is a question about"),
     // ---- the number system, asked for 2026-12-21 ---------------------------

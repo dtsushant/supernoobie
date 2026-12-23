@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 32;
+pub const POOL: usize = 33;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -132,7 +132,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         28 => decimals_and_fractions(&mut s),
         29 => prime_factors(&mut s),
         30 => percentage(&mut s),
-        _ => ratio(&mut s),
+        31 => ratio(&mut s),
+        _ => chance(&mut s),
     }
 }
 
@@ -5534,6 +5535,171 @@ fn ratio(s: &mut Seed) -> Lesson {
         takeaway: "A ratio compares two amounts by division and stays the same when both sides scale \
                    by one number. It is part-to-part -- keep that clear of part-to-whole, or 2:3 \
                    becomes a wrong 2/3."
+            .into(),
+    }
+}
+
+fn chance(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+
+    // 1. The definition: favourable outcomes over all EQUALLY LIKELY outcomes.
+    //    Fractions are pre-reduced in the table so the lesson needs no gcd and
+    //    every answer is a whole, clean fraction (rule 3).
+    let spin: [(i64, i64, &str, &str, &str); 6] = [
+        // total, shaded, answer, trap "shaded:rest", trap "the complement"
+        (6, 2, "1/3", "2/4", "4/6"),
+        (4, 1, "1/4", "1/3", "3/4"),
+        (8, 2, "1/4", "2/6", "6/8"),
+        (10, 2, "1/5", "2/8", "8/10"),
+        (9, 3, "1/3", "3/6", "6/9"),
+        (6, 1, "1/6", "1/5", "5/6"),
+    ];
+    let (tot, fav, ans, t1, t2) = spin[s.between(0, spin.len() as i64 - 1) as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("A fair spinner has {tot} equal parts and {fav} are shaded. How likely is it to stop on a shaded part?"),
+        Some(Visual::Pie { total: tot as u32, shaded: fav as u32 }),
+        ans,
+        &[t1, t2],
+        format!(
+            "{ans}. Every part is equally likely, so the chance is just how many parts count as a win \
+             over how many parts there are in all: {fav} out of {tot}, which is {ans}. That fraction \
+             IS the definition of chance -- favourable outcomes over EQUALLY LIKELY outcomes. {t1} \
+             compares shaded to unshaded, which is a ratio and not a chance; {t2} is the chance of the \
+             OTHER thing happening, landing on an unshaded part."
+        ),
+    ));
+
+    // 2. The complement -- the chance of the thing NOT happening.
+    let comp: [(i64, i64, &str, &str, &str); 6] = [
+        // total, shaded, answer=NOT shaded, trap "forgot to complement", trap "shaded:rest"
+        (5, 2, "3/5", "2/5", "2/3"),
+        (8, 3, "5/8", "3/8", "3/5"),
+        (10, 3, "7/10", "3/10", "3/7"),
+        (7, 2, "5/7", "2/7", "2/5"),
+        (9, 4, "5/9", "4/9", "4/5"),
+        (8, 1, "7/8", "1/8", "1/7"),
+    ];
+    let (ct, cf, cans, c1, c2) = comp[s.between(0, comp.len() as i64 - 1) as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("That same spinner now has {ct} equal parts with {cf} shaded. How likely is it to stop on a part that is NOT shaded?"),
+        Some(Visual::Pie { total: ct as u32, shaded: cf as u32 }),
+        cans,
+        &[c1, c2],
+        format!(
+            "{cans}. One part out of every {ct} either is shaded or is not, and nothing else can \
+             happen, so the two chances must add to a whole: {c1} land on shaded, which leaves {cans} \
+             for the rest. This is the complement rule -- the chance of NOT is one minus the chance \
+             of yes -- and it is the quickest way to count the hard case by counting the easy one and \
+             taking it off the whole."
+        ),
+    ));
+
+    // 3. The heart of the brief: a chance is a fraction of the WAYS it can go.
+    //    Two coins have four equally likely ways, not three outcomes.
+    let coin: [(&str, &str, &str, &str); 3] = [
+        // event, answer, trap "three head-counts counted equal", trap other
+        ("exactly one head", "1/2", "1/3", "1/4"),
+        ("two heads", "1/4", "1/3", "1/2"),
+        ("at least one head", "3/4", "2/3", "1/2"),
+    ];
+    let (ev, vans, v1, v2) = coin[s.between(0, coin.len() as i64 - 1) as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("Flip two coins. The ways they can land are HH, HT, TH, TT. How likely is {ev}?"),
+        None,
+        vans,
+        &[v1, v2],
+        format!(
+            "{vans}. The trick is to count the equally likely WAYS, and there are four: HH, HT, TH, TT. \
+             Write them out and the answer reads straight off -- {ev} happens in the matching ways out \
+             of all four. The classic slip is {v1}: it treats 'none, one, two heads' as three equal \
+             outcomes, but one head happens TWO ways (HT and TH) and so is twice as likely as two \
+             heads. Listing the ways is what keeps you honest."
+        ),
+    ));
+
+    // 4. The trap the brief warns against by name: "two outcomes" is not "two
+    //    EQUALLY LIKELY outcomes". A correct-feeling 1/2 that is simply wrong.
+    rounds.push(Round::worded(
+        s,
+        "A penalty is either scored or missed -- two outcomes. Does that make the chance of scoring 1/2?",
+        None,
+        "no -- the two outcomes are not equally likely",
+        &["yes -- there are exactly two outcomes", "yes -- one of the two must happen"],
+        "No. Favourable-over-total only works when the outcomes are EQUALLY LIKELY, and scoring a \
+         penalty is not a coin flip -- a good taker scores far more than half. 'Two outcomes' is not \
+         'two equally likely outcomes', and forgetting that is the single commonest error in all of \
+         probability: the chance of rain is not 1/2 because 'it rains or it doesn't', and a lottery \
+         is not 1/2 because 'you win or you don't'.",
+    ));
+
+    // 5. The scale itself: chance lives in [0, 1], 0 impossible, 1 certain.
+    let scale: [(&str, &str, &str); 2] = [
+        ("every ball in the bag is red", "1 -- it is certain", "0 -- it is impossible"),
+        ("no ball in the bag is red", "0 -- it is impossible", "1 -- it is certain"),
+    ];
+    let (sit, sans, sother) = scale[s.between(0, scale.len() as i64 - 1) as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("A bag holds balls and {sit}. How likely is it that the ball you pull out is red?"),
+        None,
+        sans,
+        &["1/2 -- it could go either way", sother],
+        format!(
+            "{sans}. Chance is a number from 0 to 1 and nothing outside it: 0 means it can never \
+             happen, 1 means it must, and everything in between is a fraction of the ways. Here the \
+             outcome is forced, so there is no 'either way' about it -- 1/2 is the answer only when \
+             two things really are equally likely, which is exactly what is NOT true when the bag \
+             leaves you no choice."
+        ),
+    ));
+
+    Lesson {
+        slug: "chance".into(),
+        title: "How likely, as a fraction".into(),
+        hook: "Chance is not a feeling. It is a number between 0 and 1 -- the fraction of the ways something could happen out of all the equally likely ways it could go.".into(),
+        idea: vec![
+            "The chance of something is a number that measures how likely it is, on a scale from 0 \
+             (it cannot happen) to 1 (it is certain). When the possible outcomes are EQUALLY LIKELY, \
+             that number is a plain fraction: how many outcomes count as the thing you want, over how \
+             many outcomes there are in all. A fair die shows a six in 1 of its 6 equally likely \
+             faces, so the chance is 1/6. The three words doing all the work are 'equally likely' -- \
+             get the list of equally likely ways right and the chance is just counting; get it wrong \
+             and every answer after is wrong too."
+                .into(),
+            "It began at the gaming table. In 1654 two Frenchmen, Blaise Pascal and Pierre de Fermat, \
+             exchanged letters over a gambler's puzzle -- the 'problem of points': if a game of chance \
+             is stopped early, how should the stakes be split between the players given the score so \
+             far? Girolamo Cardano, a compulsive gambler, had already written on dice a century \
+             before. Out of that correspondence grew the whole mathematics of uncertainty, which is a \
+             striking thing: the tool we now use for insurance, medicine and physics was invented to \
+             settle a bet fairly."
+                .into(),
+            "It is worth learning because it is the only honest language for anything that has not \
+             happened yet. Almost nothing in life is certain, and the alternative to probability is \
+             not certainty -- it is vague words like 'likely' and 'probably' that two people read \
+             differently. A chance pins the vagueness to a number you can compare, add and act on. It \
+             is also the best defence there is against being fooled: the gambler sure a red is 'due' \
+             after six blacks, the headline that doubles a tiny risk, the 'it's 50/50, it either \
+             happens or it doesn't' -- all of them are probability done wrong, and you cannot spot \
+             wrong until you know right."
+                .into(),
+            "You meet it everywhere a forecast is made: the 70% chance of rain, the premium an insurer \
+             charges, how much to trust a medical test that is '95% accurate', the odds on a bet, the \
+             sampling that passes or fails a factory batch, and the deep down of quantum mechanics, \
+             where a chance is all nature will tell you. Its nearest neighbour you already hold is the \
+             `fraction` -- a chance simply IS a fraction, of favourable ways over all ways -- and \
+             `compare_fractions` is how you say one event is likelier than another. Weight each \
+             outcome by its chance and add, and you have `expected_value`, the average of what has not \
+             happened yet."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Chance is favourable outcomes over EQUALLY LIKELY outcomes, a number from 0 \
+                   (impossible) to 1 (certain). Count the ways it can go -- two coins have four ways, \
+                   not three -- and never assume 1/2 just because there are two outcomes."
             .into(),
     }
 }
