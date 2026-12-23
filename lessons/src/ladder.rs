@@ -240,7 +240,6 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("tenths", "a column past the units, and what the point is really marking"),
     ("decimals-and-fractions", "the same number written two ways, and when each is easier"),
     ("between-any-two", "the number line never has a gap; name two and there is one between"),
-    ("square-root", "the side you would need, read back off the area"),
     ("not-a-fraction", "root two cannot be written as a fraction -- proved, with odd and even"),
     ("big-numbers", "when the columns run out, count the columns"),
     // ---- bits and gates, asked for 2026-12-21 ------------------------------

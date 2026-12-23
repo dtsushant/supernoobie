@@ -107,6 +107,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, coordinates),
     (3, a_letter_for_a_number),
     (3, place_value),
+    (3, square_root),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -6214,6 +6215,107 @@ fn nearer(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Nearer means a shorter run of hops along the line -- a question about the gap, \
                    not about which number is bigger."
+            .into(),
+    }
+}
+
+/// Square root: the side you would need, read back off the area. The exact
+/// inverse of `square-numbers` -- that lesson squares a side to get the area;
+/// this one undoes it, starting from the block of tiles and asking what side
+/// built it.
+///
+/// The figure is the same perfect n-by-n block, and the answer is the length of
+/// one edge -- countable, a child can tell a row. The tempting wrong answer is
+/// the AREA itself, the slip of handing back the number you were given; naming
+/// that out loud is the point of the lesson, along with the fact that most
+/// numbers make no full square at all, which is the crack `not-a-fraction` later
+/// prises open.
+fn square_root(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Sides 3..=8, dealt distinct, so six different areas and six different
+    // answers -- no round can repeat another. Squares run 9..64, a block that
+    // fits the grid. See `Seed::spread`.
+    let sides: &[i64] = &[3, 4, 5, 6, 7, 8];
+    let deal = s.order(sides.len());
+    for i in 0..6 {
+        let n = sides[deal[i]];
+        let sq = n * n;
+        let fig = Some(Visual::Dots { rows: n as u32, cols: n as u32, lit: sq as u32, pair: false, struck: 0 });
+        // The real slips: handing back the AREA instead of the side, and a
+        // miscount of one row. Collisions are dropped in `Round::numeric`.
+        let wrong = [sq, n + 1];
+        let round = if i == 2 {
+            // The round that names the operation: the root undoes the square.
+            Round::numeric(
+                s,
+                format!("{sq} tiles make a perfect square. The side is the square ROOT of {sq} -- what is it?"),
+                fig,
+                n,
+                &wrong,
+                format!(
+                    "{n}. The square root asks the squaring question backwards: squaring turns a \
+                     side into an area, {n} \u{00d7} {n} = {sq}; the root turns the area back into \
+                     the side, so the root of {sq} is {n}. It is not {sq} -- that is the area you \
+                     started with, the whole block, not one edge of it. Every square has a side, \
+                     and finding it from the area is all a square root ever means."
+                ),
+            )
+        } else if i == 5 {
+            // The crack: most numbers are not perfect squares at all.
+            Round::numeric(
+                s,
+                format!("A square holds {sq} tiles exactly. How many tiles along each edge?"),
+                fig,
+                n,
+                &wrong,
+                format!(
+                    "{n}. {sq} is a SQUARE number, so it lays out as a flawless {n}-by-{n} block \
+                     with none left over and the side is a whole {n}. Most numbers are not so \
+                     tidy: {} tiles will not make any full square, its side falls somewhere \
+                     between {n} and {}, and chasing that in-between side is where numbers stranger \
+                     than any fraction come from.",
+                    sq + 1,
+                    n + 1
+                ),
+            )
+        } else {
+            Round::numeric(
+                s,
+                format!("A square is built from {sq} little tiles. How long is one side?"),
+                fig,
+                n,
+                &wrong,
+                format!(
+                    "{n}. Read one edge of the block: {n} tiles, and because it is a perfect \
+                     square there are {n} rows of exactly {n}, so {n} \u{00d7} {n} = {sq} fills \
+                     it. The side is {n}, not {sq} -- the {sq} is the whole area, the count of \
+                     every tile, while the side is just one row of them."
+                ),
+            )
+        };
+        rounds.push(round);
+    }
+    Lesson {
+        slug: "square-root".into(),
+        title: "The side, read off the area".into(),
+        hook: "Squaring builds an area from a side. The root takes it back.".into(),
+        idea: vec![
+            "Squaring a number lays it out as a block: a side of 4 makes a 4-by-4 square of 16 \
+             tiles. The square root is that sum run backwards -- you are handed the 16 tiles and \
+             asked what side they came from. The answer is 4, the length of one edge, which you \
+             can read straight off the block by counting a single row."
+                .into(),
+            "The one slip to guard against is handing back the area you were given: the root of 16 \
+             is 4, the SIDE, not 16, the whole block. And a deeper thing hides here -- only special \
+             numbers (1, 4, 9, 16, 25...) make a perfect square at all. Fifteen tiles will not form \
+             a full square however you push them, so the root of 15 is not a whole number; it sits \
+             somewhere between 3 and 4. Those in-between roots turn out to be numbers no fraction \
+             can ever name, which is a surprise waiting a few rungs up the ladder."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A square root is the side read back off the area -- it undoes squaring -- and \
+                   only square numbers have a whole one."
             .into(),
     }
 }
