@@ -110,6 +110,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, square_root),
     (3, average),
     (3, tenths),
+    (3, factors),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -6619,6 +6620,147 @@ fn tenths(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "The first column past the point is tenths -- one whole cut into ten. The point \
                    is the fence between whole ones and parts of one, and ten tenths make one."
+            .into(),
+    }
+}
+
+/// Factors: what divides a number evenly, seen as the full rectangles it can
+/// make -- and why some numbers have many and some have only two.
+///
+/// This is `arrays` and `grouping` turned into a question about one number:
+/// which rectangles can it fill completely? 12 makes 2x6 and 3x4, so 2, 3, 4
+/// and 6 are factors; 11 makes nothing but 1x11, so it is prime. The ragged
+/// rectangle -- a row left unfinished -- is the picture of "not a factor", and
+/// a child can SEE the leftover dot rather than being told about a remainder.
+/// It is the doorway to `prime-factors`, which is why primes are named here.
+fn factors(s: &mut Seed) -> Lesson {
+    // Two distinct per-row counts, so the two array rounds answer different
+    // numbers. See `Seed::spread`.
+    let qs = s.spread(3, 8, 2);
+    let r1 = s.pick(&[2i64, 3]);
+    let r2 = s.pick(&[2i64, 3, 4]);
+    let (n1, n2) = (r1 * qs[0], r2 * qs[1]);
+    let p = s.pick(&[5i64, 7, 11, 13]);
+    let rich = s.pick(&[12i64, 18, 24]);
+    let mut rounds = Vec::new();
+
+    // Two clean splits: the divisor IS a factor, read off a full rectangle.
+    rounds.push(Round::numeric(
+        s,
+        format!("Share {n1} dots into {r1} equal rows. How many in each?"),
+        Some(Visual::Dots { rows: r1 as u32, cols: qs[0] as u32, lit: n1 as u32, pair: false, struck: 0 }),
+        qs[0],
+        &[qs[0] + 1, n1],
+        format!(
+            "{}. {r1} rows come out exactly even \u{2014} {r1} \u{00d7} {} = {n1}, no dot left over \
+             \u{2014} so {r1} is a FACTOR of {n1}. A factor is just a number that fits {n1} into a \
+             full rectangle with nothing ragged, and the side you read off is the other factor.",
+            qs[0], qs[0]
+        ),
+    ));
+    rounds.push(Round::numeric(
+        s,
+        format!("Share {n2} dots into {r2} equal rows. How many in each?"),
+        Some(Visual::Dots { rows: r2 as u32, cols: qs[1] as u32, lit: n2 as u32, pair: false, struck: 0 }),
+        qs[1],
+        &[qs[1] + 1, qs[1] - 1],
+        format!(
+            "{}. Again the rows fill up evenly, {r2} \u{00d7} {} = {n2}, so {r2} divides {n2} with \
+             none left over and is one of its factors. Every full rectangle you can make from a \
+             number hands you a pair of its factors at once \u{2014} the two sides.",
+            qs[1], qs[1]
+        ),
+    ));
+
+    // A divisor that fits: YES it is a factor.
+    let r3 = s.pick(&[3i64, 5]);
+    let q3 = s.pick(&[3i64, 4]);
+    let n3 = r3 * q3;
+    rounds.push(Round::worded(
+        s,
+        format!("Can {n3} dots fill {r3} equal rows with none spare?"),
+        Some(Visual::Dots { rows: r3 as u32, cols: q3 as u32, lit: n3 as u32, pair: false, struck: 0 }),
+        "Yes",
+        &["No"],
+        format!(
+            "Yes. {r3} rows of {q3} is exactly {n3}, a full block with no gap, so {r3} is a factor \
+             of {n3}. 'Is it a factor?' is the very same question as 'does it make a full \
+             rectangle?' \u{2014} and here it plainly does."
+        ),
+    ));
+
+    // A divisor that does not fit: the ragged rectangle, one left over.
+    let r4 = s.pick(&[3i64, 4]);
+    let q4 = s.pick(&[3i64, 4, 5]);
+    let n4 = r4 * q4 + 1; // one too many to finish the next column evenly
+    rounds.push(Round::worded(
+        s,
+        format!("Can {n4} dots fill {r4} equal rows with none spare?"),
+        Some(Visual::Dots { rows: r4 as u32, cols: (q4 + 1) as u32, lit: n4 as u32, pair: false, struck: 0 }),
+        "No -- one is left over",
+        &["Yes"],
+        format!(
+            "No. {n4} dots will not sit in {r4} equal rows \u{2014} you get {q4} in each and one \
+             stranded on its own, the gap you can see in the picture. One left over means {r4} does \
+             NOT divide {n4} evenly, so {r4} is not a factor of it. A leftover dot is exactly what a \
+             remainder is."
+        ),
+    ));
+
+    // A prime: only the one rectangle.
+    rounds.push(Round::worded(
+        s,
+        format!("{p} dots make only 1 row of {p}. What kind of number is {p}?"),
+        Some(Visual::Dots { rows: 1, cols: p as u32, lit: p as u32, pair: false, struck: 0 }),
+        "prime",
+        &["square", "even"],
+        format!(
+            "Prime. {p} refuses every rectangle but the single line 1 \u{00d7} {p}, so its only \
+             factors are 1 and {p} itself. A number with no factors except 1 and itself is called \
+             PRIME, and primes are the lonely bricks that all the other numbers are built from."
+        ),
+    ));
+
+    // The hook: rich versus lonely.
+    let p_str = p.to_string();
+    rounds.push(Round::worded(
+        s,
+        format!("Which has more factors: {rich} or {p}?"),
+        Some(Visual::Dots { rows: 1, cols: p as u32, lit: p as u32, pair: false, struck: 0 }),
+        rich.to_string(),
+        &[p_str.as_str(), "the same"],
+        format!(
+            "{rich}. {rich} is generous \u{2014} it fills several different rectangles, so it has \
+             many factors and is easy to share fairly. {p} is prime: just 1 \u{00d7} {p}, two \
+             factors and no more. Numbers rich in factors like {rich} are why a dozen beats eleven \
+             for splitting into groups, and why clocks and eggs come in twelves."
+        ),
+    ));
+
+    Lesson {
+        slug: "factors".into(),
+        title: "The rectangles a number can make".into(),
+        hook: "A factor is a full rectangle with no dot left over. Some numbers make many; a prime makes one.".into(),
+        idea: vec![
+            "A factor of a number is a number that divides it evenly, with nothing left over. The \
+             way to SEE a factor is to try to lay the number out as a full rectangle of dots: 12 \
+             dots make a neat 3-by-4 block, so 3 and 4 are both factors of 12. If the rectangle \
+             comes out ragged, with a row left unfinished and a dot or two stranded, the number you \
+             tried is not a factor \u{2014} that stranded dot is what a remainder really is."
+                .into(),
+            "Some numbers are rich in factors and some are poor. 12 arranges as 1\u{00d7}12, \
+             2\u{00d7}6 and 3\u{00d7}4 \u{2014} six factors in all \u{2014} which is exactly why a \
+             dozen is such a handy amount to share. 11 makes only 1\u{00d7}11; it refuses every \
+             other rectangle. A number like that, with no factors but 1 and itself, is called \
+             PRIME, and primes are the lonely building blocks the richer numbers are made from. \
+             This is `multiples` seen from the other end \u{2014} 12 is a multiple of 3, so 3 is a \
+             factor of 12 \u{2014} and it is the first step toward splitting any number into the \
+             primes it is built from."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A factor divides a number with nothing left over \u{2014} a full rectangle of \
+                   dots. Rich numbers make many rectangles; a prime makes only one."
             .into(),
     }
 }
