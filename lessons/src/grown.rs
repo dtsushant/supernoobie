@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 25;
+pub const POOL: usize = 26;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -125,7 +125,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         21 => and_or_not(&mut s),
         22 => xor(&mut s),
         23 => build_xor(&mut s),
-        _ => powers(&mut s),
+        24 => powers(&mut s),
+        _ => the_straight_line(&mut s),
     }
 }
 
@@ -1346,6 +1347,205 @@ fn powers(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A power counts multiplications, not a thing to multiply by -- and because it \
                    grows by a factor rather than an amount, it outruns every polynomial in the end."
+            .into(),
+    }
+}
+
+/// The straight line y = mx + c: a rule drawn as a picture, and the picture
+/// read back as a rule.
+///
+/// This is the hinge between arithmetic and calculus, which is why it sits
+/// where it does on the ladder (above `coordinates` and `a-letter-for-a-number`
+/// and below `slope`). The whole of it is two numbers: m, how much y climbs for
+/// each step in x, and c, where the line sits when x is zero. Every round reads
+/// one of those off the picture or runs the rule forwards to a value, and the
+/// last two rounds carry the point that makes it worth a grown-up's time: a
+/// line is the one shape with a CONSTANT rate of change, and every smooth curve
+/// becomes one if you look closely enough -- which is the derivative waiting a
+/// few rungs up.
+fn the_straight_line(s: &mut Seed) -> Lesson {
+    // Distinct lines dealt once, integer slope and intercept, so every reading
+    // and every evaluation comes out whole. See `Seed::order`.
+    let lines: [(i64, i64); 4] = [(2, 1), (3, 2), (2, 3), (3, 1)];
+    let deal = s.order(lines.len());
+    let xmax = 6.0;
+    // The line y = m x + c, sampled across the window, with the crossing point
+    // always dotted. `triangle` adds a one-across rise-of-m step; `mark` adds a
+    // question dot at a chosen x. The crossing dot never shows its value, so a
+    // round that ASKS for the crossing has not already answered itself.
+    let fig = |m: i64, c: i64, triangle: bool, mark: Option<i64>, cross_key: bool| -> Visual {
+        let y = |x: f64| m as f64 * x + c as f64;
+        let pts: Vec<(f64, f64)> =
+            (0..=60).map(|k| { let x = k as f64 * xmax / 60.0; (x, y(x)) }).collect();
+        let mut segs = Vec::new();
+        if triangle {
+            segs.push(Seg {
+                from: (1.0, y(1.0)),
+                to: (2.0, y(1.0)),
+                label: "1 across".into(),
+                tone: Tone::Quiet,
+            });
+            segs.push(Seg {
+                from: (2.0, y(1.0)),
+                to: (2.0, y(2.0)),
+                label: "? up".into(),
+                tone: Tone::Key,
+            });
+        }
+        let mut dots = vec![Dot {
+            at: (0.0, c as f64),
+            label: if cross_key { "?".into() } else { "crosses here".into() },
+            tone: if cross_key { Tone::Key } else { Tone::Other },
+        }];
+        if let Some(x0) = mark {
+            dots.push(Dot {
+                at: (x0 as f64, y(x0 as f64)),
+                label: format!("x = {x0}"),
+                tone: Tone::Key,
+            });
+        }
+        Visual::Graph { pts, segs, dots, xlabel: "x".into(), ylabel: "y".into() }
+    };
+
+    let (ma, ca) = lines[deal[0]];
+    let (mb, cb) = lines[deal[1]];
+    let (mc, cc) = lines[deal[2]];
+    let x0 = 4i64;
+    let mut rounds = Vec::new();
+
+    // Read the slope off the picture.
+    rounds.push(Round::numeric(
+        s,
+        "Take one step to the right along this line. How far does it climb?",
+        Some(fig(ma, ca, true, None, false)),
+        ma,
+        // The crossing value (read the wrong feature) and one too steep.
+        &[ca, ma + 1],
+        format!(
+            "{ma}. The slope m is exactly this: the climb for one step right, the same the whole \
+             way along because the line is straight. Here each step right lifts the line by {ma}, \
+             so m = {ma}. It is a RATE -- {ma} of y for every 1 of x -- which is why the slope and \
+             'per' always mean the same thing: miles per hour, pounds per kilo, y per x."
+        ),
+    ));
+
+    // Read the intercept off the picture.
+    rounds.push(Round::numeric(
+        s,
+        "Where does the line cross the up-axis, where x = 0?",
+        Some(fig(mb, cb, false, None, true)),
+        cb,
+        // The slope (the other number) and one off.
+        &[mb, cb + 1],
+        format!(
+            "{cb}. The intercept c is where the line is when x is nothing yet -- its starting \
+             height, the value of y before a single step is taken. Reading y = mx + c at x = 0 \
+             kills the mx term and leaves c, so the line crosses at {cb}. m tilts the line; c \
+             slides the whole thing up or down without changing its steepness at all."
+        ),
+    ));
+
+    // Run the rule forward to a value.
+    let val = mc * x0 + cc;
+    rounds.push(Round::numeric(
+        s,
+        format!("This line is the rule y = {mc}x + {cc}. What is y when x = {x0}?"),
+        Some(fig(mc, cc, false, Some(x0), false)),
+        val,
+        // Forgot the +c, and used x = 1.
+        &[mc * x0, mc + cc],
+        format!(
+            "{val}. Reading the picture back as a rule: start at the intercept {cc}, then add the \
+             slope {mc} once for each step right. By x = {x0} that is {mc} added {x0} times -- \
+             {mc}\u{00d7}{x0} = {} -- on top of the {cc}, giving {val}. The dot on the line sits at \
+             exactly that height, which is what it means for the graph and the equation to be the \
+             same thing.",
+            mc * x0
+        ),
+    ));
+
+    // What a slope of zero means -- the constant line.
+    rounds.push(Round::worded(
+        s,
+        "A line has slope m = 0. What does that say about y?",
+        Some(fig(0, 3, false, None, false)),
+        "y never changes -- it stays flat",
+        &["y falls steadily", "y is always zero", "the line is vertical"],
+        "A slope of zero is no climb per step, so y holds the same value forever -- a flat, \
+         horizontal line at height c. It is not the same as y being zero (that is only the one line \
+         sitting on the axis), and it is the opposite of vertical, which is a slope so steep it has \
+         no number at all. Zero slope is the picture of a quantity that does not depend on x.",
+    ));
+
+    // The payoff: a line is the local shape of everything smooth.
+    let curve: Vec<(f64, f64)> =
+        (0..=60).map(|k| { let x = k as f64 * xmax / 60.0; (x, 0.25 * (x - 3.0) * (x - 3.0) + 1.0) }).collect();
+    rounds.push(Round::worded(
+        s,
+        "Zoom in on any smooth curve until a tiny piece fills the view. What do you see?",
+        Some(Visual::Graph {
+            pts: curve,
+            // A short straight piece laid along the curve near x = 4.
+            segs: vec![Seg {
+                from: (3.5, 0.25 * 0.25 + 1.0),
+                to: (4.5, 0.25 * 2.25 + 1.0),
+                label: "looks straight".into(),
+                tone: Tone::Key,
+            }],
+            dots: vec![],
+            xlabel: "x".into(),
+            ylabel: "y".into(),
+        }),
+        "a straight line",
+        &["a sharper curve", "a single point", "a vertical drop"],
+        "Zoomed in far enough, every smooth curve is indistinguishable from a straight line -- its \
+         bends only show at a distance. That local line is the tangent, and its slope is the \
+         derivative: the curve's rate of change AT that point, borrowed from the one shape whose \
+         rate never changes. This is why the straight line is the whole foundation of calculus -- \
+         the hard thing is understood by pretending, locally, that it is the easy thing.",
+    ));
+
+    Lesson {
+        slug: "the-straight-line".into(),
+        title: "The straight line, both ways".into(),
+        hook: "Two numbers draw it: how fast it climbs, and where it starts. Read either off the picture.".into(),
+        idea: vec![
+            "A straight line is the graph of the simplest possible relationship between two \
+             quantities: y = mx + c. It says start at c, and for every single step you take to the \
+             right, climb by a fixed amount m. Because that amount never changes, the picture comes \
+             out perfectly straight -- a line is precisely a rule with a CONSTANT rate of change, \
+             and that is the only kind of rule a line can draw. The two numbers are everything: m \
+             is the slope, how steep, and c is the intercept, the height it crosses at when x is \
+             zero."
+                .into(),
+            "The idea came from fusing two subjects that had been separate for two thousand years. \
+             Descartes and Fermat, around 1637, laid a grid over the plane so that every point got \
+             a pair of numbers and every curve got an equation -- geometry became algebra and back. \
+             The line, the simplest shape Euclid drew with a straightedge, turned out to be the \
+             simplest equation too, y = mx + c, and the fact that the simplest picture and the \
+             simplest rule are the same object is not a coincidence; it is the whole power of \
+             coordinates."
+                .into(),
+            "It is worth learning because a constant rate of change is the first thing anyone \
+             should check for, and because the straight line is the measuring stick for everything \
+             that is not straight. Half the quantities in ordinary life are linear -- a fixed charge \
+             plus a rate -- and reading m and c straight off a graph tells you the rate and the \
+             starting point without any algebra. The deeper reason is that the line is the LOCAL \
+             shape of every smooth curve: zoom in and the bends vanish, leaving a line whose slope \
+             is the derivative. Understand the straight line and you have the key to the curved one."
+                .into(),
+            "So it is everywhere a thing changes at a steady rate: a taxi fare of a flat fee plus so \
+             much a mile, converting Celsius to Fahrenheit (F = 1.8C + 32, a line), distance under \
+             constant speed, a line of best fit through scattered data, supply and demand near a \
+             price. The neighbour you already half-know is proportion: y = mx with no c is direct \
+             proportion -- double x, double y -- and the full straight line is just proportion given \
+             a head start of c. And the one it points forward to is the derivative, which is nothing \
+             but the slope of a line, measured on a curve."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A straight line is y = mx + c: a constant rate m from a starting height c. Read \
+                   them off the picture or run them forward -- and every smooth curve is one up close."
             .into(),
     }
 }

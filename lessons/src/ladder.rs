@@ -230,7 +230,6 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("ratio", "two amounts kept in step -- recipes, mixing, scaling a drawing"),
     ("percentage", "a fraction with the bottom agreed in advance, so any two can be compared"),
     ("chance", "how likely, as a fraction of the ways it could go"),
-    ("the-straight-line", "a rule drawn as a picture, and the picture read back as a rule"),
     ("rate", "how fast one thing changes per one of another"),
     ("slope", "steepness as a number, which is what a derivative is a question about"),
     // ---- the number system, asked for 2026-12-21 ---------------------------
