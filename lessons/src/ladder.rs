@@ -231,7 +231,6 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("percentage", "a fraction with the bottom agreed in advance, so any two can be compared"),
     ("average", "one number standing for many, and what it hides"),
     ("chance", "how likely, as a fraction of the ways it could go"),
-    ("a-letter-for-a-number", "a box you have not filled in yet; the first algebra"),
     ("the-straight-line", "a rule drawn as a picture, and the picture read back as a rule"),
     ("rate", "how fast one thing changes per one of another"),
     ("slope", "steepness as a number, which is what a derivative is a question about"),

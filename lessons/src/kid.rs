@@ -104,6 +104,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, more_or_less_than_half),
     (3, doubling_grows),
     (3, coordinates),
+    (3, a_letter_for_a_number),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -5916,6 +5917,91 @@ fn coordinates(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A place on the page is named by two numbers -- across, then up -- and swapping \
                    them names a different place, so the order is never guessed."
+            .into(),
+    }
+}
+
+/// A letter for a number: a box standing in for a value you have not found yet.
+///
+/// The first algebra, and it rests on two things the child already has: a
+/// balance that must stay level, and fact families (that 3 + 4 = 7 carries 7 -
+/// 4 = 3 inside it). The box □ is the unknown; finding it is undoing the
+/// addition. The figure keeps it countable -- the known part is filled in, the
+/// box is the outlined dots -- so a child who cannot yet reason it out can still
+/// count it, which is how the reasoning gets learned.
+fn a_letter_for_a_number(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Six distinct hidden values from one shuffle, so every round's answer
+    // differs and no two rounds are the same question. The known part added is
+    // dealt from a second shuffle. See `Seed::spread`.
+    let boxes = s.spread(1, 6, 6);
+    let adds = s.spread(1, 6, 6);
+
+    for i in 0..5 {
+        let hidden = boxes[i];
+        let a = adds[i];
+        let total = hidden + a;
+        // A single strip of `total` cells: the known `a` filled in, the box the
+        // outlined remainder. Count the outlined dots and you have the box.
+        let strip = Visual::Dots { rows: 1, cols: total as u32, lit: a as u32, pair: false, struck: 0 };
+        rounds.push(Round::numeric(
+            s,
+            format!("A box and {a} together make {total}. How many hide in the box?"),
+            Some(strip),
+            hidden,
+            // Adding when you should take away gives total + a; naming the whole
+            // total forgets the box is only PART of it. Both are the real slip.
+            &[total + a, total],
+            format!(
+                "{hidden}. The box is a number in hiding, and {a} of the {total} are already \
+                 showing -- so the box holds what is left when you take the {a} away: {total} - \
+                 {a} = {hidden}. You do NOT add the {a} back on; finding a hidden number means \
+                 UNDOING what was done to it, and {a} was added, so you subtract. That undoing is \
+                 the whole of early algebra."
+            ),
+        ));
+    }
+
+    // The same box twice -- the point being that one symbol means one number
+    // wherever it appears, so two boxes share a value and the total splits in
+    // two. Guaranteed even, and the two rows ARE the two boxes.
+    let each = boxes[5];
+    let total = each * 2;
+    rounds.push(Round::numeric(
+        s,
+        format!("A box plus the SAME box makes {total}. How many in each box?"),
+        Some(Visual::Dots { rows: 2, cols: each as u32, lit: total as u32, pair: false, struck: 0 }),
+        each,
+        // Forgetting to split gives the whole total; one off is a miscount.
+        &[total, each + 1],
+        format!(
+            "{each}. Both boxes are the SAME box, so they hold the SAME number -- that is what a \
+             letter or a box promises: one value, everywhere it appears. Two of them make {total}, \
+             so each is half: {total} shared into 2 is {each}. The two rows are the two boxes, and \
+             they match because they must."
+        ),
+    ));
+
+    Lesson {
+        slug: "a-letter-for-a-number".into(),
+        title: "The box that hides a number".into(),
+        hook: "Put a box where a number should be, and work out what it must be.".into(),
+        idea: vec![
+            "Sometimes you do not know a number yet, but you know something it has to do. So you \
+             draw a box where it goes -- a box and 3 make 7 -- and the box stands for the number \
+             you are about to find. A grown-up writes a letter instead of a box, n or x, but it \
+             means exactly the same thing: a number in hiding, with a clue attached."
+                .into(),
+            "Finding it is UNDOING. If 3 was added to the box to make 7, then taking 3 back off 7 \
+             gives the box: 4. That is the whole of early algebra -- the two sides of a balance \
+             must stay level, so whatever you do to one you do to the other, and you peel away \
+             what was done until the box stands alone. And a box means ONE number wherever it \
+             appears: two of the same box make double, so the same box twice making 8 is 4 and 4."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A box (or a letter) is a number you have not found yet; you find it by undoing \
+                   what was done to it, and the same box always means the same number."
             .into(),
     }
 }
