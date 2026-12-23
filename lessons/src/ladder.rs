@@ -235,7 +235,6 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("rate", "how fast one thing changes per one of another"),
     ("slope", "steepness as a number, which is what a derivative is a question about"),
     // ---- the number system, asked for 2026-12-21 ---------------------------
-    ("place-value", "the column says how much, which is the whole trick"),
     ("prime-factors", "every number is one bag of primes and no other -- the keystone"),
     ("tenths", "a column past the units, and what the point is really marking"),
     ("decimals-and-fractions", "the same number written two ways, and when each is easier"),

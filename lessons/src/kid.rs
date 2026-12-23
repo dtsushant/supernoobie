@@ -105,6 +105,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, doubling_grows),
     (3, coordinates),
     (3, a_letter_for_a_number),
+    (3, place_value),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -6002,6 +6003,144 @@ fn a_letter_for_a_number(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A box (or a letter) is a number you have not found yet; you find it by undoing \
                    what was done to it, and the same box always means the same number."
+            .into(),
+    }
+}
+
+/// Place value: the column a digit sits in says how much it is worth, and each
+/// column is worth ten times the one to its right.
+///
+/// `tens-and-ones` teaches that the 4 in 47 means forty; this teaches the SYSTEM
+/// that fact is one case of -- that a digit's worth is decided by its column,
+/// that each column up is a tenfold jump, and the punchline that falls out:
+/// position beats face value, so the 2 in two-hundred outweighs a lone 9. The
+/// bars make the tenfold ladder visible -- the hundreds bar dwarfs the ones --
+/// which a column of digits never can.
+fn place_value(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Six distinct digits from one shuffle, 2..=9: away from 1 so each column's
+    // worth is plainly larger, and never 0. See `Seed::spread`.
+    let ds = s.spread(2, 9, 6);
+
+    // The same digit in three columns, as three bars growing tenfold. The asked
+    // column keeps its length (so it can be read off) but hides its number.
+    let worths = |d: i64, ask: usize| -> Visual {
+        let cols = [("ones", d), ("tens", d * 10), ("hundreds", d * 100)];
+        Visual::Bars {
+            bars: cols
+                .iter()
+                .enumerate()
+                .map(|(idx, &(name, val))| {
+                    if idx == ask {
+                        Bar { label: format!("{d} in the {name} = ?"), value: val as f64, tone: Tone::Key }
+                    } else {
+                        Bar {
+                            label: format!("{d} in the {name} = {val}"),
+                            value: val as f64,
+                            tone: Tone::Quiet,
+                        }
+                    }
+                })
+                .collect(),
+        }
+    };
+
+    // Four rounds: what a digit is worth in a named column, tens and hundreds by
+    // turns. The answer is the digit scaled by the column; the tempting wrong
+    // answer is the digit's bare face value, which is the whole misconception.
+    for i in 0..4 {
+        let d = ds[i];
+        if i % 2 == 0 {
+            rounds.push(Round::numeric(
+                s,
+                format!("The digit {d} sits in the TENS column. What is it worth there?"),
+                Some(worths(d, 1)),
+                d * 10,
+                &[d, d * 100],
+                format!(
+                    "{}. A {d} in the tens column is not {d} -- it is {d} tens, which is {}. The \
+                     column is the whole message: the same {d} is worth {d} in the ones, {} in the \
+                     tens, {} in the hundreds, ten times more at every step to the LEFT. That \
+                     tenfold ladder is how ten symbols write every number there is.",
+                    d * 10,
+                    d * 10,
+                    d * 10,
+                    d * 100
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("The digit {d} sits in the HUNDREDS column. What is it worth there?"),
+                Some(worths(d, 2)),
+                d * 100,
+                &[d, d * 10],
+                format!(
+                    "{}. In the hundreds column a {d} means {d} hundreds: {}. It climbed two \
+                     columns from the ones, so it grew tenfold and then tenfold again -- {d}, then \
+                     {}, then {}. Every column you move left multiplies the worth by ten, and that \
+                     one rule is the entire trick of writing numbers.",
+                    d * 100,
+                    d * 100,
+                    d * 10,
+                    d * 100
+                ),
+            ));
+        }
+    }
+
+    // Two rounds driving the punchline home: position outranks the digit itself.
+    // The SMALLER digit is parked in the higher column, so face value lies and
+    // the bar lengths tell the truth.
+    let compare = |small: i64, large: i64| Visual::Bars {
+        bars: vec![
+            Bar { label: format!("the {small}, in the hundreds"), value: (small * 100) as f64, tone: Tone::Key },
+            Bar { label: format!("the {large}, in the ones"), value: large as f64, tone: Tone::Other },
+        ],
+    };
+    for &(a, b) in &[(ds[4], ds[5]), (ds[0], ds[1])] {
+        let small = a.min(b);
+        let large = a.max(b);
+        rounds.push(Round::worded(
+            s,
+            format!(
+                "A {small} sits in the hundreds column. A {large} sits in the ones column. Which is \
+                 worth MORE?"
+            ),
+            Some(compare(small, large)),
+            format!("the {small}"),
+            &[&format!("the {large}"), "they are worth the same"],
+            format!(
+                "The {small}. It looks smaller, but it is in the hundreds column, so it is worth \
+                 {}, while the {large} in the ones is worth only {large}. Where a digit sits beats \
+                 how big the digit is -- a small number high up outweighs a big one low down, which \
+                 is why you read a number from the LEFT, biggest column first.",
+                small * 100
+            ),
+        ));
+    }
+
+    Lesson {
+        slug: "place-value".into(),
+        title: "The column says how much".into(),
+        hook: "The same digit is worth ten times as much one column to the left.".into(),
+        idea: vec![
+            "We have only ten symbols, 0 to 9, yet we write every number there is. The trick is \
+             that a digit's worth is not fixed -- it is decided by the COLUMN it sits in. A 5 in \
+             the ones column is five; the same 5 in the tens column is fifty; in the hundreds, \
+             five hundred. The digit never changed. Its place did."
+                .into(),
+            "And the columns climb in a fixed way: each one to the left is worth exactly ten times \
+             the one to its right. Ones, tens, hundreds, thousands -- tenfold every step. Two \
+             things follow. You can write any size of number by adding columns. And position beats \
+             face value: a 2 in the hundreds column, worth two hundred, outweighs a lonely 9 in \
+             the ones -- which is why you read a number from the left, from the biggest column \
+             down."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A digit's worth is its face value times its column, and each column left is \
+                   tenfold more -- so where a digit sits matters more than what the digit is."
             .into(),
     }
 }
