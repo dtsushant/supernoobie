@@ -109,6 +109,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, place_value),
     (3, square_root),
     (3, average),
+    (3, tenths),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -6466,6 +6467,158 @@ fn average(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "An average is add-them-all-and-share \u{2014} one number for the group. It need \
                    not be any real value, and one odd amount can pull it right off the typical."
+            .into(),
+    }
+}
+
+/// Tenths: the first column past the units, and what the decimal point is
+/// really marking.
+///
+/// The number system this sits in (`place_value`) goes up in tens to the left --
+/// ones, tens, hundreds, each ten times the last. Tenths is that same ladder
+/// taken one rung the OTHER way: the first column to the right of the units is
+/// ten times SMALLER, so it counts tenths. 0.3 is three of the ten equal pieces
+/// of one. The point is not a full stop; it is the fence between whole ones and
+/// parts of one, and the digit just past it says how many tenths. Built on
+/// `place_value` and `fractions`, which is why the figure is sometimes a pie cut
+/// into ten (the fraction) and sometimes the line from 0 to 1 (the place).
+fn tenths(s: &mut Seed) -> Lesson {
+    // Six distinct tenths from one shuffle, 1..=9, so no two rounds name or
+    // count the same one. See `Seed::spread`.
+    let ks = s.spread(1, 9, 6);
+    // The line from 0 to 1 in tenths, one tick marked.
+    let line = |k: i64, label: &str| Visual::Line {
+        from: 0.0,
+        to: 1.0,
+        step: 0.1,
+        marks: vec![Mark { at: k as f64 / 10.0, label: label.into(), tone: Tone::Key }],
+    };
+    let mut rounds = Vec::new();
+
+    // Name the tenth the arrow lands on.
+    let k0 = ks[0];
+    rounds.push(Round::worded(
+        s,
+        "What number is the arrow pointing to?",
+        Some(line(k0, "?")),
+        format!("0.{k0}"),
+        // The bare digit (lost the point) and a tenth of the tenth.
+        &[&k0.to_string(), &format!("0.0{k0}")],
+        format!(
+            "0.{k0}. The arrow sits on the {k0}th tick between 0 and 1, where the whole is cut into \
+             ten equal steps. Each step is one tenth, written 0.1, so {k0} steps along is 0.{k0}. It \
+             is not {k0} -- that is {k0} WHOLE ones, far off the right of this line, which only \
+             reaches 1."
+        ),
+    ));
+
+    // A pie cut into ten, read as a decimal.
+    let k1 = ks[1];
+    rounds.push(Round::worded(
+        s,
+        "Ten equal slices. Write the shaded part as a decimal.",
+        Some(Visual::Pie { total: 10, shaded: k1 as u32 }),
+        format!("0.{k1}"),
+        &[&format!("{k1}/10"), &format!("0.0{k1}")],
+        format!(
+            "0.{k1}. {k1} of the ten equal slices are shaded, which is {k1} tenths. The fraction \
+             {k1}/10 and the decimal 0.{k1} are the very same amount -- the decimal is just the \
+             tenths written in a column instead of over a line, so the point does the job the /10 \
+             was doing."
+        ),
+    ));
+
+    // Count the tenths -- the digit past the point IS the count.
+    let k2 = ks[2];
+    rounds.push(Round::numeric(
+        s,
+        format!("In 0.{k2}, how many tenths is that?"),
+        Some(Visual::Pie { total: 10, shaded: k2 as u32 }),
+        k2,
+        // A tenth too many and the number read as whole.
+        &[k2 + 1, k2 * 10],
+        format!(
+            "{k2}. The single digit just after the point counts tenths, nothing else, so 0.{k2} is \
+             plainly {k2} tenths -- the shaded slices agree. That is the whole trick of the point: \
+             the first column past it is the tenths column, exactly as the first column before it \
+             is the ones."
+        ),
+    ));
+
+    // Compare two tenths.
+    let (a, b) = (ks[3], ks[4]);
+    let big = a.max(b);
+    let small = a.min(b);
+    rounds.push(Round::worded(
+        s,
+        format!("Which is larger, 0.{a} or 0.{b}?"),
+        Some(Visual::Line {
+            from: 0.0,
+            to: 1.0,
+            step: 0.1,
+            marks: vec![
+                Mark { at: a as f64 / 10.0, label: format!("0.{a}"), tone: Tone::Subject },
+                Mark { at: b as f64 / 10.0, label: format!("0.{b}"), tone: Tone::Other },
+            ],
+        }),
+        format!("0.{big}"),
+        &[&format!("0.{small}"), "they are equal"],
+        format!(
+            "0.{big}. More tenths is further along the line to 1, so 0.{big} sits to the right of \
+             0.{small} and is the larger. Comparing tenths is just comparing how many tenths: {big} \
+             against {small}. The point does not make a number small or large by itself -- the digit \
+             after it is still a plain count."
+        ),
+    ));
+
+    // Ten tenths make a whole.
+    rounds.push(Round::worded(
+        s,
+        "How many tenths does it take to make one whole?",
+        Some(Visual::Pie { total: 10, shaded: 10 }),
+        "ten",
+        &["one", "a hundred"],
+        "Ten. Each tenth is one of ten equal pieces of the whole, so ten of them put the whole back \
+         together -- 0.1 ten times is 1. That is why the tenths column only ever holds 0 to 9: a \
+         tenth count of ten is not written 0.10, it rolls over into one whole, exactly the way ten \
+         ones roll into a ten.",
+    ));
+
+    // What the point is really marking.
+    rounds.push(Round::worded(
+        s,
+        "In 3.4, what does the point separate?",
+        None,
+        "whole ones from parts of one",
+        &["tens from ones", "big numbers from small"],
+        "The point is the fence between the whole ones on its left and the parts of one on its \
+         right. In 3.4 the 3 is three whole ones and the 4 is four tenths, less than a single whole. \
+         It is not the gap between tens and ones -- that boundary has no point, it is just the \
+         right-hand end of the whole number -- the point only ever marks where ONE is split up.",
+    ));
+
+    Lesson {
+        slug: "tenths".into(),
+        title: "Past the point".into(),
+        hook: "The first column after the point is not smaller numbers -- it is tenths of one.".into(),
+        idea: vec![
+            "You already know the columns climb in tens going left: ones, tens, hundreds, each one \
+             ten times the last. Tenths is the same ladder going the other way. One step to the \
+             RIGHT of the units is ten times smaller, so it is the tenths column -- one tenth, 0.1, \
+             is a single whole cut into ten equal pieces. The digit sitting there simply counts \
+             those pieces: 0.3 is three tenths, three of the ten."
+                .into(),
+            "The decimal point is the part people misread. It is not a full stop and it does not \
+             make the number small -- it is the fence between whole ones and parts of one. \
+             Everything left of it is whole things; the first place right of it is tenths. So 0.3 \
+             is the same amount as the fraction 3/10, written in a column instead of over a line, \
+             and ten tenths roll up into one whole exactly as ten ones roll up into a ten. That \
+             rolling-over is the whole number system, now working in both directions from the point."
+                .into(),
+        ],
+        rounds,
+        takeaway: "The first column past the point is tenths -- one whole cut into ten. The point \
+                   is the fence between whole ones and parts of one, and ten tenths make one."
             .into(),
     }
 }
