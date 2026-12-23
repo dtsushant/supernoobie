@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 28;
+pub const POOL: usize = 29;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -128,7 +128,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         24 => powers(&mut s),
         25 => the_straight_line(&mut s),
         26 => big_numbers(&mut s),
-        _ => counting_in_base_two(&mut s),
+        27 => counting_in_base_two(&mut s),
+        _ => decimals_and_fractions(&mut s),
     }
 }
 
@@ -4791,6 +4792,195 @@ fn build_xor(_s: &mut Seed) -> Lesson {
         takeaway: "XOR is not a basic gate -- you build it: (a OR b) AND NOT (a AND b), which is \
                    just 'at least one, but not both' turned into wire. Add one AND for the carry \
                    and you have a one-bit adder, the first brick of every processor."
+            .into(),
+    }
+}
+
+/// Decimals and fractions: the same number, written two ways.
+///
+/// Leans on `tenths` (the first columns past the point) and `equal_fractions`
+/// (3/4 = 6/8 -- one number wears many fractions). The idea it carries is that a
+/// decimal is only a fraction whose denominator is a power of ten, so the two
+/// notations are interchangeable -- and that WHICH fractions terminate is a
+/// question about the prime factors of the denominator, the thread tying this to
+/// `prime_factors`.
+fn decimals_and_fractions(s: &mut Seed) -> Lesson {
+    // Fractions in lowest terms whose denominators are built only from 2s and
+    // 5s -- the primes of ten -- so every one STOPS as an exact decimal. Dealt
+    // distinct so the convert-forwards and convert-back rounds never coincide.
+    let fracs: [(i64, i64, &str); 8] = [
+        (1, 4, "0.25"),
+        (3, 4, "0.75"),
+        (1, 5, "0.2"),
+        (2, 5, "0.4"),
+        (3, 5, "0.6"),
+        (4, 5, "0.8"),
+        (1, 8, "0.125"),
+        (3, 8, "0.375"),
+    ];
+    let idx = s.spread(0, fracs.len() as i64 - 1, 2);
+    // A decimal over its plain power of ten, unreduced: "0.6" -> "6/10".
+    let over_ten = |dec: &str| -> String {
+        let places = dec.split('.').nth(1).map(|t| t.len()).unwrap_or(1) as u32;
+        let num: i64 = dec.trim_start_matches("0.").parse().unwrap_or(0);
+        format!("{num}/{}", 10i64.pow(places))
+    };
+    let mut rounds = Vec::new();
+
+    // 1. Fraction -> decimal, the share shown as a pie.
+    let (n0, d0, dec0) = fracs[idx[0] as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("Write the fraction {n0}/{d0} as a decimal."),
+        Some(Visual::Pie { total: d0 as u32, shaded: n0 as u32 }),
+        dec0,
+        // Digits jammed round a point, and the reciprocal read off by mistake.
+        &[&format!("0.{n0}{d0}"), &format!("0.{d0}")],
+        format!(
+            "{dec0}. A decimal is nothing but a fraction whose bottom is ten, a hundred or a \
+             thousand -- so to convert {n0}/{d0} you rewrite it with a power of ten underneath and \
+             read the digits off past the point: {n0}/{d0} = {dec0}. The pie shows the identical \
+             {n0} of {d0} parts; the decimal just writes that share in place-value columns instead \
+             of over a line."
+        ),
+    ));
+
+    // 2. Decimal -> fraction in lowest terms.
+    let (n1, d1, dec1) = fracs[idx[1] as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("Write the decimal {dec1} as a fraction in its lowest terms."),
+        Some(Visual::Pie { total: d1 as u32, shaded: n1 as u32 }),
+        format!("{n1}/{d1}"),
+        &[&over_ten(dec1), &format!("{d1}/{n1}")],
+        format!(
+            "{n1}/{d1}. Read the decimal as exactly what it says -- {dec1} is {over} -- then cancel \
+             to lowest terms, which is {n1}/{d1}. The unreduced {over} names the same number but \
+             not in its plainest form, and flipping it to {d1}/{n1} would be a different number \
+             altogether. Every terminating decimal is a fraction in disguise; reducing just finds \
+             its real name.",
+            over = over_ten(dec1)
+        ),
+    ));
+
+    // 3. Comparison -- easy once both wear the same clothes.
+    let cmp: [(&str, f64, i64, i64, &str, &str); 4] = [
+        ("0.5", 0.5, 2, 5, "0.4", "0.5"),
+        ("0.3", 0.3, 1, 4, "0.25", "0.3"),
+        ("0.7", 0.7, 3, 4, "0.75", "3/4"),
+        ("0.2", 0.2, 1, 4, "0.25", "1/4"),
+    ];
+    let (dstr, dval, cn, cd, fdec, bigger) = cmp[s.between(0, cmp.len() as i64 - 1) as usize];
+    let loser = if bigger == dstr { format!("{cn}/{cd}") } else { dstr.to_string() };
+    rounds.push(Round::worded(
+        s,
+        format!("Which is larger, {dstr} or {cn}/{cd}?"),
+        Some(Visual::Line {
+            from: 0.0,
+            to: 1.0,
+            step: 0.1,
+            marks: vec![
+                Mark { at: dval, label: dstr.into(), tone: Tone::Subject },
+                Mark { at: cn as f64 / cd as f64, label: format!("{cn}/{cd}"), tone: Tone::Other },
+            ],
+        }),
+        bigger,
+        &[loser.as_str(), "they are equal"],
+        format!(
+            "{bigger}. You cannot compare a decimal against a fraction while they wear different \
+             clothes, so convert one: {cn}/{cd} is {fdec}. Now it is plain, because {bigger} sits \
+             further along the line towards 1. Deciding which of two numbers is bigger is exactly \
+             the job decimals are built for -- line the digits up past the point and read them left \
+             to right."
+        ),
+    ));
+
+    // 4. Terminating vs repeating -- a question about the denominator's primes.
+    let reps: [(i64, i64, &str); 4] = [
+        (1, 3, "0.333..."),
+        (2, 3, "0.666..."),
+        (1, 6, "0.1666..."),
+        (1, 9, "0.111..."),
+    ];
+    let (rn, rd, rdec) = reps[s.between(0, reps.len() as i64 - 1) as usize];
+    let term = ["1/4", "1/5", "1/8", "3/4"];
+    let to = s.order(term.len());
+    rounds.push(Round::worded(
+        s,
+        "Which of these does NOT stop -- its decimal runs on for ever?",
+        Some(Visual::Pie { total: rd as u32, shaded: rn as u32 }),
+        format!("{rn}/{rd}"),
+        &[term[to[0]], term[to[1]]],
+        format!(
+            "{rn}/{rd}. A fraction terminates as a decimal exactly when its denominator, in lowest \
+             terms, is built only from 2s and 5s -- the primes hiding inside ten. {rd} has a factor \
+             of 3, which ten has not, so {rn}/{rd} = {rdec} and the digits never settle. The other \
+             two have denominators of only 2s and 5s, so they stop. Which fractions terminate is \
+             really a question about PRIME FACTORS."
+        ),
+    ));
+
+    // 5. When each notation is the right tool.
+    rounds.push(Round::worded(
+        s,
+        "Which job is a fraction better at than a decimal?",
+        None,
+        "splitting one thing into three exact equal parts",
+        &[
+            "seeing at a glance which of two amounts is bigger",
+            "lining numbers up in columns to add them",
+        ],
+        "Splitting into thirds. A third is exactly 1/3 as a fraction, but only ever 0.333... as a \
+         decimal -- the decimal cannot write it without rounding, so for exact shares and ratios \
+         the fraction is the honest tool. Decimals win the other two jobs: comparing sizes and \
+         adding in columns both want the digits lined up past a point, which is precisely what a \
+         decimal gives you.",
+    ));
+
+    Lesson {
+        slug: "decimals-and-fractions".into(),
+        title: "Two ways to write one number".into(),
+        hook: "0.75 and 3/4 are not close -- they are the SAME number in two notations. One is built for comparing, the other for staying exact.".into(),
+        idea: vec![
+            "A decimal and a fraction can be the very same number wearing different clothes. 0.75 \
+             is three quarters, 0.5 is one half, 0.2 is one fifth. The key that makes converting \
+             easy is this: a decimal is just a fraction whose denominator is a power of ten -- 0.75 \
+             means 75/100 -- written in place-value columns to the right of the point instead of \
+             stacked over a line. So a fraction becomes a decimal by rewriting it with ten, a \
+             hundred or a thousand underneath; a decimal becomes a fraction by reading what it \
+             literally says and cancelling to lowest terms."
+                .into(),
+            "The notation is far younger than the fractions it rewrites. Fractions are ancient -- \
+             Egyptian scribes were writing them four thousand years ago -- but the decimal point \
+             waited until 1585, when the Flemish engineer Simon Stevin argued in a short book, \
+             De Thiende ('The Tenth'), that carrying place value PAST the units would make everyday \
+             calculation far easier. He was right: within a century the point had taken over \
+             arithmetic, banking and science, because it let people add and compare fractional \
+             amounts with the very same column method they already used for whole numbers."
+                .into(),
+            "It is worth learning because the two forms are good at different things, and knowing \
+             which to reach for is half of using them well. Decimals line up in columns, so \
+             comparing them is reading digits left to right and adding them is the ordinary column \
+             method -- which is why money and measurement are written as decimals. Fractions stay \
+             exact: 1/3 is precisely a third, where 0.333... can only be rounded. And there is a \
+             deep fact underneath -- a fraction in lowest terms stops as a decimal exactly when its \
+             denominator is built only from the primes 2 and 5 (the primes inside ten), and \
+             otherwise repeats for ever. That is why 1/2, 1/4, 1/5 and 1/8 terminate and 1/3 and \
+             1/7 do not."
+                .into(),
+            "You meet both forms daily: prices and distances as decimals (3.75, 1.5 metres), recipe \
+             amounts and odds as fractions (2/3 of a cup, a 1/4 chance), scientific measurements as \
+             decimals times a power of ten. A computer stores decimals in binary and cannot hold \
+             0.1 exactly, for the same reason you cannot hold 1/3 in base ten -- which is where the \
+             tiny rounding errors in money software come from. The neighbours you already have are \
+             `tenths`, the first column past the point, and `equal_fractions`, since 3/4, 6/8 and \
+             0.75 are all one number; and which fractions terminate belongs to `prime_factors`."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A decimal is a fraction whose denominator is a power of ten, so the two are \
+                   interchangeable. Reach for decimals to compare and to add, for fractions to \
+                   stay exact."
             .into(),
     }
 }
