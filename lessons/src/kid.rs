@@ -112,6 +112,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, average),
     (3, tenths),
     (3, factors),
+    (2, double_and_halve),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -6859,6 +6860,131 @@ fn near_doubles(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A sum next to a double is that double nudged: 6 + 7 is 6 + 6 and one more. Learn \
                    your doubles and the neighbours come almost free."
+            .into(),
+    }
+}
+
+/// Doubling and halving undo each other -- so halving is just your doubles read
+/// backwards.
+///
+/// `doubles` and `halving` already live on the shelf on their own; what was
+/// missing is the lesson that they are a PAIR, the way `fact_families` pairs
+/// adding and taking away. The move it teaches -- to halve a number, ask "what
+/// doubles to make it?" -- turns halving from a fresh calculation into a lookup
+/// of a fact the child already owns, and plants inverse operations early.
+fn double_and_halve(s: &mut Seed) -> Lesson {
+    // Four distinct starting numbers, one per round, so no two rounds double or
+    // halve the same value. 3..=9 keeps both the number and its double countable
+    // in two rows. See `Seed::spread`.
+    let ns = s.spread(3, 9, 4);
+    // Two equal rows, every dot filled -- the double of `n`, and the picture of
+    // "halve it back to one row".
+    let twin = |n: i64| Visual::Dots { rows: 2, cols: n as u32, lit: (2 * n) as u32, pair: false, struck: 0 };
+    let mut rounds = Vec::new();
+
+    // 1. Doubling makes a second copy.
+    let a = ns[0];
+    rounds.push(Round::numeric(
+        s,
+        format!("Double {a}. How many dots altogether?"),
+        Some(twin(a)),
+        2 * a,
+        &[a, 2 * a - 1],
+        format!(
+            "{}. Doubling {a} means making two {a}s and putting them together \u{2014} two rows of \
+             {a}, which is {a} and {a} more. Count them: {}. It is not {a}, that is only one row; \
+             doubling always grows the number by adding another whole copy of it.",
+            2 * a,
+            2 * a
+        ),
+    ));
+
+    // 2. Halving splits into two equal rows.
+    let b = ns[1];
+    rounds.push(Round::numeric(
+        s,
+        format!("Half of {}. How many in one row?", 2 * b),
+        Some(twin(b)),
+        b,
+        &[2 * b, b + 1],
+        format!(
+            "{b}. Halving splits a number into two equal rows, so half of {} is one of those rows: \
+             {b}. The picture holds {} dots in two equal rows of {b}. Halving is the opposite of \
+             doubling \u{2014} it takes the number back down to a single copy.",
+            2 * b,
+            2 * b
+        ),
+    ));
+
+    // 3. The inverse link: a halving is a doubling read backwards.
+    let c = ns[2];
+    rounds.push(Round::numeric(
+        s,
+        format!("Half of {}: what number doubles to make {}?", 2 * c, 2 * c),
+        Some(twin(c)),
+        c,
+        &[2 * c, c + 1],
+        format!(
+            "{c}. To halve {}, ask what number doubles to make {} \u{2014} and {c} does, because \
+             {c} and {c} is {}. So half of {} is {c}. That is the whole trick: every halving is a \
+             doubling read backwards, so the doubles you know already tell you the halves.",
+            2 * c,
+            2 * c,
+            2 * c,
+            2 * c
+        ),
+    ));
+
+    // 4. Double then halve returns the number you started with.
+    let d = ns[3];
+    rounds.push(Round::numeric(
+        s,
+        format!("Double {d} is {}. So half of {} is...?", 2 * d, 2 * d),
+        Some(twin(d)),
+        d,
+        &[2 * d, d - 1],
+        format!(
+            "{d}. You doubled {d} to get {}, so halving {} simply undoes that and lands back on {d}. \
+             Double and then halve always brings you home, because the two are exact opposites \u{2014} \
+             one makes a second copy, the other takes it away again.",
+            2 * d,
+            2 * d
+        ),
+    ));
+
+    // 5. Name the relationship.
+    rounds.push(Round::worded(
+        s,
+        "Halving a number is the opposite of what?",
+        None,
+        "doubling it",
+        &["adding one to it", "counting it"],
+        "Doubling. Halving splits a number into two equal parts, which is exactly the reverse of \
+         doubling it into two copies \u{2014} so one undoes the other. It is not adding one, and it \
+         is not plain counting; those do not carry you back to where you began the way doubling and \
+         halving do.",
+    ));
+
+    Lesson {
+        slug: "double-and-halve".into(),
+        title: "Doubling and halving undo each other".into(),
+        hook: "Double six is twelve. Half of twelve is six. They are opposites \u{2014} so to halve, ask what doubles to make it.".into(),
+        idea: vec![
+            "Doubling means making two of a number, and halving means splitting a number into two \
+             equal parts. They are opposites, like a door opening and shutting: double a number and \
+             then halve it, and you land right back where you began. Six doubled is twelve, and half \
+             of twelve is six again."
+                .into(),
+            "That is the handy part. You do not have to work a halving out from nothing, because you \
+             already know your doubles \u{2014} so to halve a number you just ask 'what did I double \
+             to make this?' Half of fourteen? Seven doubled is fourteen, so half of fourteen is \
+             seven. Learn your doubles once and every halving comes almost free, read straight off \
+             the same facts backwards."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Doubling and halving undo each other. To halve a number, think: what doubles to \
+                   make it?"
             .into(),
     }
 }
