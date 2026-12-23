@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 30;
+pub const POOL: usize = 31;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -130,7 +130,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         26 => big_numbers(&mut s),
         27 => counting_in_base_two(&mut s),
         28 => decimals_and_fractions(&mut s),
-        _ => prime_factors(&mut s),
+        29 => prime_factors(&mut s),
+        _ => percentage(&mut s),
     }
 }
 
@@ -5153,6 +5154,190 @@ fn prime_factors(s: &mut Seed) -> Lesson {
         takeaway: "Every number above 1 is one unique bag of primes -- the Fundamental Theorem of \
                    Arithmetic. Find the bag and divisibility, HCF, LCM and squareness all read \
                    straight off it."
+            .into(),
+    }
+}
+
+/// Percentage: a fraction with its denominator fixed at 100, so any two compare.
+///
+/// Built on `fraction_of` (a percentage of a quantity is a fraction of it) and
+/// `multiply_by_ten` (10% is a tenth, the mental anchor). The idea it carries is
+/// that agreeing on one denominator -- a hundred -- is what makes otherwise
+/// incommensurable fractions directly comparable, which is the whole reason
+/// scores, rates and chances are quoted this way. Neighbour of
+/// `decimals_and_fractions`: 30% = 0.3 = 3/10 are one number, three ways.
+fn percentage(s: &mut Seed) -> Lesson {
+    // 1. Fraction -> percent, read off a pie. (num, den, right, wrong, wrong).
+    let f1: [(i64, i64, &str, &str, &str); 8] = [
+        (1, 4, "25%", "14%", "40%"),
+        (3, 4, "75%", "34%", "50%"),
+        (2, 5, "40%", "25%", "45%"),
+        (3, 5, "60%", "35%", "65%"),
+        (4, 5, "80%", "45%", "85%"),
+        (1, 2, "50%", "12%", "25%"),
+        (3, 10, "30%", "13%", "35%"),
+        (7, 10, "70%", "17%", "75%"),
+    ];
+    let (n1, d1, p1, p1a, p1b) = f1[s.between(0, f1.len() as i64 - 1) as usize];
+    let mut rounds = Vec::new();
+    rounds.push(Round::worded(
+        s,
+        format!("Write the fraction {n1}/{d1} as a percentage."),
+        Some(Visual::Pie { total: d1 as u32, shaded: n1 as u32 }),
+        p1,
+        &[p1a, p1b],
+        format!(
+            "{p1}. A percentage is a fraction with its bottom rewritten as 100, so you scale {n1}/{d1} \
+             up until the denominator is a hundred: {n1}/{d1} = {p1} means {} out of every 100. The \
+             pie is the same {n1} of {d1} parts; 'per cent' just insists on expressing that share out \
+             of a hundred so it can be set beside any other.",
+            p1.trim_end_matches('%')
+        ),
+    ));
+
+    // 2. "x out of y" -> percent, the awkward denominator made common.
+    let f2: [(i64, i64, &str, &str, &str); 6] = [
+        (15, 50, "30%", "15%", "35%"),
+        (13, 25, "52%", "26%", "50%"),
+        (3, 20, "15%", "23%", "20%"),
+        (9, 20, "45%", "29%", "50%"),
+        (40, 50, "80%", "45%", "90%"),
+        (12, 25, "48%", "37%", "50%"),
+    ];
+    let (pt, wh, p2, p2a, p2b) = f2[s.between(0, f2.len() as i64 - 1) as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("{pt} out of {wh} -- as a percentage?"),
+        Some(Visual::Bars {
+            bars: vec![
+                Bar { label: format!("{pt}"), value: pt as f64, tone: Tone::Key },
+                Bar { label: format!("of {wh}"), value: wh as f64, tone: Tone::Quiet },
+            ],
+        }),
+        p2,
+        &[p2a, p2b],
+        format!(
+            "{p2}. To turn '{pt} out of {wh}' into a percentage, scale the fraction so its bottom is \
+             100: {pt}/{wh} = {}/100 = {p2}. The denominator {wh} is awkward to compare against \
+             anything else, which is exactly the problem percentages solve -- rewrite every fraction \
+             over the same hundred and they line up on one scale.",
+            p2.trim_end_matches('%')
+        ),
+    ));
+
+    // 3. A percent OF a quantity.
+    let f3: [(i64, i64, i64); 7] = [
+        (20, 40, 8),
+        (25, 60, 15),
+        (30, 50, 15),
+        (40, 45, 18),
+        (10, 70, 7),
+        (60, 20, 12),
+        (75, 8, 6),
+    ];
+    let (pc, qty, res) = f3[s.between(0, f3.len() as i64 - 1) as usize];
+    rounds.push(Round::numeric(
+        s,
+        format!("What is {pc}% of {qty}?"),
+        // The percent located on the 0-to-100 scale it names.
+        Some(Visual::Line {
+            from: 0.0,
+            to: 100.0,
+            step: 10.0,
+            marks: vec![Mark { at: pc as f64, label: format!("{pc}%"), tone: Tone::Key }],
+        }),
+        res,
+        // Read the percent as the answer, and took the rest instead of the part.
+        &[pc, qty - res],
+        format!(
+            "{res}. '{pc}% of {qty}' means the fraction {pc}/100 of {qty}, so multiply: {qty} \u{00d7} \
+             {pc} \u{00f7} 100 = {res}. A percentage of an amount is just a FRACTION of it with the \
+             denominator fixed at a hundred -- which is why 10% is the easy anchor (a tenth) and the \
+             rest can be built from it. It is not {pc} itself; that is the rate, not the amount."
+        ),
+    ));
+
+    // 4. The payoff: percentages make unlike fractions comparable.
+    let f4: [(i64, i64, i64, i64, i64, i64, &str); 4] = [
+        (17, 20, 42, 50, 85, 84, "17 out of 20"),
+        (9, 10, 44, 50, 90, 88, "9 out of 10"),
+        (3, 4, 7, 10, 75, 70, "3 out of 4"),
+        (19, 25, 15, 20, 76, 75, "19 out of 25"),
+    ];
+    let (a, b, c, d, apct, cpct, winner) = f4[s.between(0, f4.len() as i64 - 1) as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("Which is the better score: {a} out of {b}, or {c} out of {d}?"),
+        Some(Visual::Bars {
+            bars: vec![
+                Bar { label: format!("{a}/{b}"), value: apct as f64, tone: Tone::Subject },
+                Bar { label: format!("{c}/{d}"), value: cpct as f64, tone: Tone::Other },
+            ],
+        }),
+        winner,
+        &[&format!("{c} out of {d}"), "they are the same"],
+        format!(
+            "{winner}. You cannot compare {a}/{b} and {c}/{d} directly -- the denominators differ -- \
+             so put both over a hundred: {a}/{b} is {apct}% and {c}/{d} is {cpct}%. Now the taller \
+             bar is plain. THIS is what percentages are for: a fraction out of 20 and one out of 50 \
+             are incommensurable until a shared denominator of 100 lays them on the same ruler."
+        ),
+    ));
+
+    // 5. What the word means.
+    rounds.push(Round::worded(
+        s,
+        "The word 'per cent' means...",
+        None,
+        "out of a hundred",
+        &["out of a thousand", "a hundred times as much"],
+        "Out of a hundred -- 'per cent' is Latin for 'by the hundred', and the % sign is a worn-down \
+         way of writing /100. So 30% is simply 30/100: not out of a thousand, and certainly not a \
+         hundred times bigger. Fixing the denominator at a hundred is the entire idea, and the name \
+         says it outright.",
+    ));
+
+    Lesson {
+        slug: "percentage".into(),
+        title: "A fraction with the bottom agreed in advance".into(),
+        hook: "17 out of 20 or 42 out of 50? You cannot tell -- until both are out of a hundred. 85% beats 84%.".into(),
+        idea: vec![
+            "A percentage is a fraction whose denominator has been fixed at 100. 'Per cent' is Latin \
+             for 'by the hundred', so 30% means 30/100 -- which is 0.3, which is three tenths: one \
+             number, three costumes. Fixing the bottom number is the whole trick. A pile of fractions \
+             with different denominators cannot be eyeballed against each other; rewrite every one of \
+             them out of the same hundred and they drop onto a single scale where the larger is \
+             simply the larger."
+                .into(),
+            "The idea grew out of commerce. Roman taxes were sometimes levied in hundredths, and it \
+             was medieval and Renaissance Italian merchants and bankers -- computing interest, which \
+             was naturally quoted 'per hundred' because the sums came in hundreds -- who made the \
+             habit universal. The % sign itself is a worn-down abbreviation of 'per cento'. It is a \
+             near cousin of the decimal point: both extend place value into fractions, and a \
+             percentage is really just a decimal that has agreed always to use hundredths."
+                .into(),
+            "It is worth learning because comparison is the thing fractions are worst at and \
+             percentages are best at. Is 17 out of 20 better than 42 out of 50? The denominators 20 \
+             and 50 give no help, but 85% against 84% settles it instantly. That is why exam marks, \
+             battery levels, interest rates, discounts, opinion polls and nutrition labels are all \
+             quoted as percentages: a hundred is small enough to picture and large enough to be \
+             precise to the whole number, and a shared scale makes otherwise incommensurable \
+             fractions directly comparable."
+                .into(),
+            "You meet it everywhere money or proportion appears: a 20%-off sale, VAT added on, the \
+             interest on a loan (compound interest is just a percentage applied again and again), a \
+             30% chance of rain (30/100), a poll moving by three percentage points. One trap is worth \
+             carrying away: a 50% rise followed by a 50% fall does NOT return you to the start, \
+             because \u{00d7}1.5 then \u{00d7}0.5 is \u{00d7}0.75 -- percentages of different amounts \
+             are not the same size. The neighbours you already have are `fraction_of` (a percentage \
+             of an amount is a fraction of it) and `multiply_by_ten` (10% is a tenth, the anchor for \
+             doing percentages in your head), and `decimals_and_fractions`, since 30% = 0.3 = 3/10."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A percentage is a fraction with its denominator fixed at 100 -- 'per hundred'. \
+                   Fixing the bottom puts every fraction on one scale, which is what makes any two \
+                   directly comparable."
             .into(),
     }
 }

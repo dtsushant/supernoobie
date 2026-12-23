@@ -229,7 +229,6 @@ pub const NEEDS: &[(&str, &[&str])] = &[
 /// `the_derived_order` prints alongside everything else.
 pub const TO_BUILD: &[(&str, &str)] = &[
     ("ratio", "two amounts kept in step -- recipes, mixing, scaling a drawing"),
-    ("percentage", "a fraction with the bottom agreed in advance, so any two can be compared"),
     ("chance", "how likely, as a fraction of the ways it could go"),
     ("rate", "how fast one thing changes per one of another"),
     ("slope", "steepness as a number, which is what a derivative is a question about"),
