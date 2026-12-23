@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 26;
+pub const POOL: usize = 27;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -126,7 +126,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         22 => xor(&mut s),
         23 => build_xor(&mut s),
         24 => powers(&mut s),
-        _ => the_straight_line(&mut s),
+        25 => the_straight_line(&mut s),
+        _ => big_numbers(&mut s),
     }
 }
 
@@ -1546,6 +1547,160 @@ fn the_straight_line(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A straight line is y = mx + c: a constant rate m from a starting height c. Read \
                    them off the picture or run them forward -- and every smooth curve is one up close."
+            .into(),
+    }
+}
+
+/// Big numbers: when the columns run out of names, count the columns.
+///
+/// This is `place_value` continued past where the names stop, using `powers`:
+/// a number is written as a lead between one and ten times 10 to some power,
+/// and that power is simply how many columns along the lead has been shifted.
+/// The lesson's one idea is that a number's SIZE lives in its exponent, not its
+/// digits -- so you compare magnitudes by comparing exponents and multiply by
+/// adding them.
+///
+/// The figure is a staircase of the powers of ten, drawn with each bar's HEIGHT
+/// equal to the exponent rather than the value -- because 10^6 drawn to true
+/// scale beside 10^0 is a tower next to an invisible speck. Height-as-exponent
+/// is the logarithm, and the logarithm is exactly the thing the lesson is
+/// teaching you to read: the size of a number is how tall its column-count is.
+fn big_numbers(s: &mut Seed) -> Lesson {
+    // Three distinct exponents dealt once, for the naming rounds. 2..=9 keeps
+    // them readable and keeps the staircase a sensible height. See `Seed::spread`.
+    let es = s.spread(2, 9, 3);
+    let hi = (*es.iter().max().unwrap()).max(8);
+    // The staircase of powers of ten up to `hi`, with some rungs lit. Height is
+    // the exponent (the log), so each step up is a tenfold jump in the real
+    // value -- the picture of "size is the column-count".
+    let ladder = |keys: &[i64]| -> Visual {
+        Visual::Bars {
+            bars: (0..=hi)
+                .map(|k| Bar {
+                    label: format!("10^{k}"),
+                    // +1 so 10^0 is a visible rung rather than a flat line.
+                    value: (k + 1) as f64,
+                    tone: if keys.contains(&k) { Tone::Key } else { Tone::Quiet },
+                })
+                .collect(),
+        }
+    };
+    let mut rounds = Vec::new();
+
+    // Count the zeros behind a power of ten.
+    let e0 = es[0];
+    rounds.push(Round::numeric(
+        s,
+        format!("Write 10^{e0} out in full. How many zeros follow the 1?"),
+        Some(ladder(&[e0])),
+        e0,
+        // One too many, and the exponent read as the whole value.
+        &[e0 + 1, e0 * 10],
+        format!(
+            "{e0}. A power of ten is a 1 with that many zeros, because each step up the staircase \
+             multiplies by ten and tacks on one more zero: 10^{e0} is 1 followed by {e0} zeros. The \
+             exponent and the zero-count are the same number, and both are just how many columns \
+             past the units the 1 has climbed."
+        ),
+    ));
+
+    // Read an exponent off a written-out number.
+    let e1 = es[1];
+    rounds.push(Round::numeric(
+        s,
+        format!("A 7 followed by {e1} zeros is 7 \u{00d7} 10^(what)?"),
+        Some(ladder(&[e1])),
+        e1,
+        &[e1 + 1, e1 - 1],
+        format!(
+            "{e1}. Scientific notation splits a number into a lead between 1 and 10 and a power of \
+             ten: the 7 is the lead, and the {e1} zeros mean it has been shifted {e1} columns up, so \
+             it is 7 \u{00d7} 10^{e1}. The power carries the SIZE and the lead carries the precision \
+             -- which is the whole point of writing it this way."
+        ),
+    ));
+
+    // Multiply by adding exponents.
+    rounds.push(Round::numeric(
+        s,
+        "A thousand times a hundred thousand: 10^3 \u{00d7} 10^5 = 10^(what)?",
+        Some(ladder(&[3, 5, 8])),
+        8,
+        // Multiplied the exponents, and the thousand alone.
+        &[15, 3],
+        "8. Multiplying powers of ten just ADDS the exponents: 10^3 \u{00d7} 10^5 = 10^(3+5) = 10^8, \
+         because three columns up then five more columns up is eight columns up. This is why \
+         scientific notation makes arithmetic on huge numbers easy -- the hard multiplication \
+         becomes an easy addition of the column-counts, which is exactly what a logarithm does.",
+    ));
+
+    // Orders of magnitude apart.
+    rounds.push(Round::worded(
+        s,
+        "How many times bigger is 10^8 than 10^5?",
+        Some(ladder(&[5, 8])),
+        "10^3 -- a thousand",
+        &["10^13", "3 times", "10^40"],
+        "10^3, a thousand. Dividing powers of ten SUBTRACTS the exponents: 10^8 \u{00f7} 10^5 = \
+         10^(8\u{2212}5) = 10^3. The gap between two numbers' exponents is how many orders of \
+         magnitude apart they are -- three here -- and each order is one rung of the staircase, one \
+         factor of ten. It is not merely 3 times, nor 13 columns; it is the difference of the \
+         exponents.",
+    ));
+
+    // What the exponent is really counting.
+    rounds.push(Round::worded(
+        s,
+        "In 6 \u{00d7} 10^23, what does the 23 tell you?",
+        Some(ladder(&[0])),
+        "how many columns the 6 is shifted up",
+        &["how many sixes to add", "the number of digits that are 6", "23 added to 6"],
+        "The exponent counts the COLUMNS -- it says the 6 has been shifted 23 places up from the \
+         units, making a number with 24 digits. It is not 23 sixes added, nor 6 + 23; it is the \
+         size, written as a column-count instead of a wall of zeros. That is the whole trick: when \
+         the names run out past thousand, million, billion, you stop naming columns and start \
+         counting them.",
+    ));
+
+    Lesson {
+        slug: "big-numbers".into(),
+        title: "When the columns run out, count the columns".into(),
+        hook: "A billion has no more digits worth reading -- what matters is how many columns, and that is the exponent.".into(),
+        idea: vec![
+            "Past a few thousand, the digits of a number stop telling you much and its SIZE is \
+             carried almost entirely by how many columns it has. Scientific notation makes that \
+             explicit: write the number as a lead between 1 and 10 times a power of ten, like \
+             6 \u{00d7} 10^23, and the exponent is simply how many columns the lead has been shifted \
+             up from the units. It is place value carried on past the point where thousand, million \
+             and billion run out of names -- when you cannot name the column, you count it instead."
+                .into(),
+            "The need is ancient. Archimedes, in the Sand-Reckoner, set out to prove that the \
+             number of grains of sand needed to fill the universe was not infinite, and had to \
+             invent a way of naming numbers far beyond anything Greek had words for. Astronomers \
+             measuring the distance to the stars and, later, physicists measuring the size of an \
+             atom hit the same wall from both ends -- numbers too large and too small to write with \
+             zeros -- and the compact a \u{00d7} 10^n grew up with the science that needed it."
+                .into(),
+            "It is worth learning because it moves a number's size out of its digits and into a \
+             single exponent you can reason with. Two numbers are compared by their exponents \
+             first; a thousand and a billion differ by 10^3 against 10^9, six orders of magnitude, \
+             and that gap is the whole story long before any digit matters. Better still, \
+             multiplying becomes adding: 10^3 \u{00d7} 10^5 = 10^8, because column-counts simply \
+             sum. That one fact is why a slide rule worked and why the logarithm, which is this \
+             exponent read on its own, is the tool for everything that spans many scales."
+                .into(),
+            "So it is the native language of every quantity that ranges over many scales: the \
+             physical constants (the speed of light near 3 \u{00d7} 10^8 metres a second, Avogadro's \
+             6 \u{00d7} 10^23), the kilo-, mega-, giga- and tera- of computing, each a thousandfold \
+             step of 10^3, and the log scales for earthquakes, sound and acidity where one step is \
+             one order of magnitude. The neighbour you already know is `powers` -- this is just the \
+             powers of ten put to work -- and behind it `place_value`, since every column you have \
+             ever written is itself the next power of ten."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A big number's size lives in its exponent, not its digits: 10^n is n columns up. \
+                   Compare numbers by their exponents, and multiply them by adding exponents."
             .into(),
     }
 }

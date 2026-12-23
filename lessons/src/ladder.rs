@@ -237,7 +237,6 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("decimals-and-fractions", "the same number written two ways, and when each is easier"),
     ("between-any-two", "the number line never has a gap; name two and there is one between"),
     ("not-a-fraction", "root two cannot be written as a fraction -- proved, with odd and even"),
-    ("big-numbers", "when the columns run out, count the columns"),
     // ---- bits and gates, asked for 2026-12-21 ------------------------------
     ("counting-in-base-two", "the same place-value trick with two symbols instead of ten"),
     ("half-adder", "XOR and one AND gate is addition. You will have built the adder"),
