@@ -229,7 +229,6 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("factors", "what divides a number evenly, and why 12 has more friends than 11"),
     ("ratio", "two amounts kept in step -- recipes, mixing, scaling a drawing"),
     ("percentage", "a fraction with the bottom agreed in advance, so any two can be compared"),
-    ("average", "one number standing for many, and what it hides"),
     ("chance", "how likely, as a fraction of the ways it could go"),
     ("the-straight-line", "a rule drawn as a picture, and the picture read back as a rule"),
     ("rate", "how fast one thing changes per one of another"),

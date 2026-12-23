@@ -108,6 +108,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, a_letter_for_a_number),
     (3, place_value),
     (3, square_root),
+    (3, average),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -6316,6 +6317,155 @@ fn square_root(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A square root is the side read back off the area -- it undoes squaring -- and \
                    only square numbers have a whole one."
+            .into(),
+    }
+}
+
+/// The average (the mean): add up a handful of amounts and share the total out
+/// equally, so one number can stand for the whole group.
+///
+/// This is `middle` stretched past two numbers -- the middle of two is their
+/// average, and the average of any number of them is the same move: add, then
+/// share. It leans on `sharing` for the sharing-out half. The figure is bars of
+/// different heights, because the average is best seen as LEVELLING: pour from
+/// the tall bars into the short ones until they are all the same height, and
+/// that height is the average.
+///
+/// The thing the lesson is careful to teach is what the average HIDES. It need
+/// not be any of the real amounts (4, 4, 6, 6 average 5, and nobody is 5), and
+/// a single big value can drag it well off what is typical. A child who leaves
+/// only knowing "add and share" has half of it; the other half is that the one
+/// tidy number is bought by throwing the spread away.
+fn average(s: &mut Seed) -> Lesson {
+    // Six distinct averages from one shuffle, so no two rounds answer the same
+    // number. 4..=9 keeps every bar a countable height and keeps a-3 >= 1 for
+    // the widest spread used below. See `Seed::spread`.
+    let avgs = s.spread(4, 9, 6);
+    let things = ["shells", "stickers", "coins", "berries", "blocks", "conkers"];
+    let n = 4i64;
+    let mut rounds = Vec::new();
+    for (i, &a) in avgs.iter().enumerate() {
+        let thing = things[i % things.len()];
+        // Four bar heights, always summing to n*a, so the average comes out
+        // whole. The shape depends on the round's job.
+        let heights: Vec<i64> = match i {
+            // "What it hides": the spread is wide and NONE of the bars is the
+            // average, so the made-up, in-between nature of it is unmissable.
+            2 => vec![a - 3, a - 1, a + 1, a + 3],
+            // Backwards: the bars are already level, and the question runs the
+            // average the other way -- given the level height, find the total.
+            4 => vec![a, a, a, a],
+            // An outlier: three tiny bars and one giant, so the one big value is
+            // seen to drag the average up away from the typical amount.
+            5 => vec![2, 2, 2, n * a - 6],
+            // The everyday case: a gentle spread, two bars sitting right on the
+            // average so it is not always a number nobody has.
+            _ => vec![a - 1, a, a, a + 1],
+        };
+        let sum: i64 = heights.iter().sum();
+        let total = n * a;
+        let bars = Visual::Bars {
+            bars: heights
+                .iter()
+                .map(|&h| Bar {
+                    label: h.to_string(),
+                    value: h as f64,
+                    // The levelled, backwards round shows the answer-height
+                    // itself, so it is the Key; the rest is the data to average.
+                    tone: if i == 4 { Tone::Key } else { Tone::Subject },
+                })
+                .collect(),
+        };
+        let (h0, h1, h2, h3) = (heights[0], heights[1], heights[2], heights[3]);
+        let round = if i == 2 {
+            Round::numeric(
+                s,
+                format!("What is the average height of these {thing}?"),
+                Some(bars),
+                a,
+                // The tallest bar (picking a value rather than averaging) and
+                // the total (forgetting to share). Dedup is in `Round::numeric`.
+                &[a + 3, total],
+                format!(
+                    "{a}. Add the heights \u{2014} {h0} + {h1} + {h2} + {h3} = {sum} \u{2014} then \
+                     share that equally between the {n}: {sum} \u{00f7} {n} = {a}. Now look at the \
+                     bars: not one of them is actually {a}. The average is a made-up, in-between \
+                     number that stands for the group \u{2014} it need not match anybody."
+                ),
+            )
+        } else if i == 4 {
+            Round::numeric(
+                s,
+                format!("These {n} are level at {a}. How many {thing} altogether?"),
+                Some(bars),
+                total,
+                // The level height itself (the slip of giving the average back),
+                // and three lots instead of four.
+                &[a, 3 * a],
+                format!(
+                    "{total}. This runs the average backwards. If {n} amounts are level at {a} \
+                     each, together they are {n} lots of {a} = {total}. Average times how many \
+                     gives the total back \u{2014} the very same fact as {total} shared between \
+                     {n} is {a}, read the other way round."
+                ),
+            )
+        } else if i == 5 {
+            let big = n * a - 6;
+            Round::numeric(
+                s,
+                format!("What is the average of these {thing}?"),
+                Some(bars),
+                a,
+                // The giant bar, and the value three of them share.
+                &[big, 2],
+                format!(
+                    "{a}. Add them \u{2014} {h0} + {h1} + {h2} + {h3} = {sum} \u{2014} and share \
+                     between {n} to get {a}. But three bars are only 2 and one is a giant {big}: \
+                     the one big bar dragged the average right up, so here it hides how small the \
+                     usual amount is. A single odd value can pull an average a long way."
+                ),
+            )
+        } else {
+            Round::numeric(
+                s,
+                format!("What is the average of these {thing}?"),
+                Some(bars),
+                a,
+                // The total (forgot to share), and one too many (a miscounted
+                // share).
+                &[total, a + 1],
+                format!(
+                    "{a}. Add the four heights \u{2014} {h0} + {h1} + {h2} + {h3} = {sum} \u{2014} \
+                     then share that equally between the {n}: {sum} \u{00f7} {n} = {a}. The average \
+                     is the height every bar would be if you poured from the tall ones into the \
+                     short ones until they were all level."
+                ),
+            )
+        };
+        rounds.push(round);
+    }
+    Lesson {
+        slug: "average".into(),
+        title: "One number for many".into(),
+        hook: "Pour from the tall piles into the short ones until they are level. That height is the average.".into(),
+        idea: vec![
+            "An average is one number that stands in for a whole group. To find it, add up all \
+             the amounts and then share the total out equally among them \u{2014} exactly the \
+             sharing you already do, except the pile is the total of several different-sized heaps \
+             instead of one. The number you get is the height they would all be if you levelled \
+             them off."
+                .into(),
+            "The quick picture is pouring: tip from the tall bars into the short ones until every \
+             bar is the same height, and that shared height is the average. The catch \u{2014} and \
+             it is the whole point \u{2014} is that the average need not be any of the real \
+             amounts: four children with 4, 4, 6 and 6 sweets average 5, and not one of them has \
+             5. A single very big value can drag it upwards too, so an average can hide as much as \
+             it tells. It is the `middle` of two numbers, stretched to any number of them."
+                .into(),
+        ],
+        rounds,
+        takeaway: "An average is add-them-all-and-share \u{2014} one number for the group. It need \
+                   not be any real value, and one odd amount can pull it right off the typical."
             .into(),
     }
 }
