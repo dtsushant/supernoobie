@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 29;
+pub const POOL: usize = 30;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -129,7 +129,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         25 => the_straight_line(&mut s),
         26 => big_numbers(&mut s),
         27 => counting_in_base_two(&mut s),
-        _ => decimals_and_fractions(&mut s),
+        28 => decimals_and_fractions(&mut s),
+        _ => prime_factors(&mut s),
     }
 }
 
@@ -4981,6 +4982,177 @@ fn decimals_and_fractions(s: &mut Seed) -> Lesson {
         takeaway: "A decimal is a fraction whose denominator is a power of ten, so the two are \
                    interchangeable. Reach for decimals to compare and to add, for fractions to \
                    stay exact."
+            .into(),
+    }
+}
+
+/// Prime factors: every number is one unique bag of primes.
+///
+/// The Fundamental Theorem of Arithmetic. Built on `factors` (what divides a
+/// number evenly) and `multiples`, and the neighbour of `primes_endless` -- but
+/// a different claim from it: that one says the primes never RUN OUT, this says
+/// every number is one specific PRODUCT of them and no other. The bag of primes
+/// is the number's fingerprint, and divisibility, highest common factor, lowest
+/// common multiple and "is it a square" all read straight off it.
+fn prime_factors(s: &mut Seed) -> Lesson {
+    // Composites with their prime bags, and two tempting "stopped too early"
+    // groupings that still multiply to the number but leave a composite in. Two
+    // dealt distinct, so the break-it-down and build-it-up rounds differ.
+    let comps: [(i64, &[i64], &str, &str); 8] = [
+        (12, &[2, 2, 3], "2 \u{00d7} 6", "3 \u{00d7} 4"),
+        (18, &[2, 3, 3], "2 \u{00d7} 9", "3 \u{00d7} 6"),
+        (20, &[2, 2, 5], "4 \u{00d7} 5", "2 \u{00d7} 10"),
+        (30, &[2, 3, 5], "5 \u{00d7} 6", "3 \u{00d7} 10"),
+        (24, &[2, 2, 2, 3], "3 \u{00d7} 8", "4 \u{00d7} 6"),
+        (28, &[2, 2, 7], "4 \u{00d7} 7", "2 \u{00d7} 14"),
+        (45, &[3, 3, 5], "5 \u{00d7} 9", "3 \u{00d7} 15"),
+        (50, &[2, 5, 5], "5 \u{00d7} 10", "2 \u{00d7} 25"),
+    ];
+    let prod_str = |ps: &[i64]| ps.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(" \u{00d7} ");
+    // A prime bag drawn as bars -- one bar per prime, its height the prime.
+    let bag = |ps: &[i64]| Visual::Bars {
+        bars: ps.iter().map(|&p| Bar { label: p.to_string(), value: p as f64, tone: Tone::Subject }).collect(),
+    };
+    let ci = s.spread(0, comps.len() as i64 - 1, 2);
+    let mut rounds = Vec::new();
+
+    // 1. Break a number all the way down to primes.
+    let (n0, ps0, early_a, early_b) = comps[ci[0] as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("Break {n0} all the way down into a product of PRIMES."),
+        // A plain block of n, so the number is a quantity before it is a puzzle.
+        Some(Visual::Dots { rows: (n0 / 10 + 1) as u32, cols: 10, lit: n0 as u32, pair: false, struck: 0 }),
+        prod_str(ps0),
+        &[early_a, early_b],
+        format!(
+            "{}. Keep splitting any factor that is not prime until none are left: {early_a} is a \
+             start, but 6 is still 2 \u{00d7} 3, and {early_b} hides a composite too. Only \
+             {} is all the way down -- every factor there is prime and divides no further. That \
+             fully-broken-down form is what 'prime factorisation' means.",
+            prod_str(ps0),
+            prod_str(ps0)
+        ),
+    ));
+
+    // 2. Uniqueness -- the Fundamental Theorem, in one count.
+    rounds.push(Round::numeric(
+        s,
+        format!("You found {n0} = {}. In how many OTHER ways can {n0} be written as a product of primes, ignoring the order?", prod_str(ps0)),
+        None,
+        0,
+        &[1, 2],
+        format!(
+            "None -- zero. Every whole number above 1 has exactly ONE prime factorisation, order \
+             aside: that is the Fundamental Theorem of Arithmetic. {n0} is {} and nothing else; you \
+             cannot reach it from any other bag of primes. This uniqueness is what makes the prime \
+             bag a reliable fingerprint for a number.",
+            prod_str(ps0)
+        ),
+    ));
+
+    // 3. Build the number back from a given bag.
+    let (n1, ps1, _, _) = comps[ci[1] as usize];
+    let sum1: i64 = ps1.iter().sum();
+    let partial1 = n1 / ps1[ps1.len() - 1];
+    rounds.push(Round::numeric(
+        s,
+        format!("Which number has exactly this bag of primes, {}?", prod_str(ps1)),
+        Some(bag(ps1)),
+        n1,
+        // Added the primes instead of multiplying, and left one prime out.
+        &[sum1, partial1],
+        format!(
+            "{n1}. A prime bag is read by MULTIPLYING its contents, not adding them: \
+             {} = {n1}. Adding would give {sum1}, and leaving a prime out gives {partial1} -- both \
+             the wrong number. The bag and the number determine each other exactly, each the plain \
+             statement of the other.",
+            prod_str(ps1)
+        ),
+    ));
+
+    // 4. Divisibility reads straight off the bag.
+    let div: [(i64, &[i64], i64, i64, i64); 4] = [
+        (36, &[2, 2, 3, 3], 9, 8, 7),
+        (100, &[2, 2, 5, 5], 25, 8, 3),
+        (24, &[2, 2, 2, 3], 8, 9, 5),
+        (60, &[2, 2, 3, 5], 15, 8, 7),
+    ];
+    let (m, mps, ok, too, absent) = div[s.between(0, div.len() as i64 - 1) as usize];
+    rounds.push(Round::numeric(
+        s,
+        format!("Here {m} = {}. Which of these is a factor of {m}?", prod_str(mps)),
+        Some(bag(mps)),
+        ok,
+        &[too, absent],
+        format!(
+            "{ok}. One number divides another exactly when its own prime bag fits INSIDE the \
+             other's. {m}'s bag is {}, and {ok}'s primes all sit inside it, so it divides cleanly. \
+             {too} does not -- it needs more of a prime than {m} carries -- and {absent} is a prime \
+             not in the bag at all. No dividing needed: you just check whether the bag fits.",
+            prod_str(mps)
+        ),
+    ));
+
+    // 5. Where the uniqueness earns its keep.
+    rounds.push(Round::worded(
+        s,
+        "Multiplying two huge primes is instant; finding them again from the product is effectively impossible. That one-way gap is the basis of...",
+        None,
+        "the encryption that protects online payments",
+        &["a faster way to multiply large numbers", "the rounding error in decimals"],
+        "Public-key encryption -- RSA. Because a number has exactly ONE prime factorisation, a \
+         product of two 300-digit primes hides exactly one pair to find, and no known method finds \
+         it in any reasonable time. So the product can be made public while the primes stay secret, \
+         which is what secures https and card payments. A fact about bags of primes is quietly \
+         guarding your money.",
+    ));
+
+    Lesson {
+        slug: "prime-factors".into(),
+        title: "Every number is one bag of primes".into(),
+        hook: "12 is 2 x 2 x 3 -- and there is no other bag of primes that makes 12. That uniqueness is the number's fingerprint.".into(),
+        idea: vec![
+            "The primes -- 2, 3, 5, 7, 11, ... -- are the numbers that divide by nothing but 1 and \
+             themselves, and they are the building blocks of every other number. Take any whole \
+             number above 1 and keep splitting it: 12 is 2 \u{00d7} 6, and 6 is 2 \u{00d7} 3, so 12 \
+             is 2 \u{00d7} 2 \u{00d7} 3. The remarkable part is not that this can be done but that \
+             it comes out the SAME every time, whichever way you start splitting -- there is exactly \
+             one bag of primes for each number, and no other. That is the Fundamental Theorem of \
+             Arithmetic, and it is why the primes deserve to be called the atoms of arithmetic: \
+             every number is one specific molecule."
+                .into(),
+            "The fact is so natural it was used for two thousand years before anyone thought to \
+             prove it. Euclid, around 300 BC, had all the pieces; but it was Gauss, in his \
+             Disquisitiones Arithmeticae of 1801, who stated and proved uniqueness cleanly and made \
+             it a theorem rather than an unspoken assumption. Why bother proving the obvious? \
+             Because in the century after Gauss, mathematicians built other number systems where \
+             unique factorisation FAILS -- where a number genuinely does break into primes two \
+             different ways -- and only then did it become clear how much ordinary arithmetic had \
+             been quietly leaning on the fact that ours does not."
+                .into(),
+            "It is worth learning because the prime bag is a number's fingerprint, and once you \
+             have it a pile of separate skills collapse into one. Whether a divides b is just \
+             'does a's bag fit inside b's'. The highest common factor of two numbers is the primes \
+             their bags share; the lowest common multiple is the primes their bags together need. \
+             Whether a number is a perfect square is whether every prime in its bag appears an even \
+             number of times. Each of these is usually taught as its own trick; through prime \
+             factors they are one idea looked at from different sides."
+                .into(),
+            "Where it is used: reducing a fraction (cancel the primes top and bottom share), finding \
+             a common denominator (the lowest common multiple), and modular arithmetic all run on \
+             it -- but the showpiece is cryptography. RSA, the encryption behind https and card \
+             payments, multiplies two enormous primes to get a public number, trusting that nobody \
+             can factor it back in a lifetime; the uniqueness guarantees there is exactly one pair \
+             to find, and the difficulty of finding it is the lock. The neighbours you already have \
+             are `factors` and `multiples`, the two this is built from, and `primes_endless`, which \
+             promises the atoms this relies on never run out."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Every number above 1 is one unique bag of primes -- the Fundamental Theorem of \
+                   Arithmetic. Find the bag and divisibility, HCF, LCM and squareness all read \
+                   straight off it."
             .into(),
     }
 }
