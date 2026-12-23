@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 24;
+pub const POOL: usize = 25;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -124,7 +124,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         20 => primes_endless(&mut s),
         21 => and_or_not(&mut s),
         22 => xor(&mut s),
-        _ => build_xor(&mut s),
+        23 => build_xor(&mut s),
+        _ => powers(&mut s),
     }
 }
 
@@ -1233,6 +1234,118 @@ fn doublings(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "70 over the rate gives the doubling time. Then count doublings — ten of \
                    them is a thousandfold."
+            .into(),
+    }
+}
+
+/// Powers: repeated multiplication, and why it outruns every other way of
+/// growing. The neighbour `doublings` is the special case base-two; this is the
+/// general engine, and the inverse `doublings` already named is the logarithm.
+fn powers(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct exact powers, dealt once so no two rounds share an answer. Each
+    // is small enough to read off a graph yet already far past its base × exponent.
+    let cases: [(i64, i64); 4] = [(2, 5), (3, 3), (2, 8), (5, 3)];
+    let deal = s.order(cases.len());
+    // The curve b^x up to the exponent asked, with the answer sitting as a dot
+    // high above the line it climbed -- the picture of "outruns everything".
+    let curve = |b: i64, e: i64| -> Visual {
+        let pts: Vec<(f64, f64)> =
+            (0..=60).map(|k| { let x = k as f64 * e as f64 / 60.0; (x, (b as f64).powf(x)) }).collect();
+        Visual::Graph {
+            pts,
+            segs: vec![],
+            dots: vec![Dot {
+                at: (e as f64, (b as f64).powi(e as i32) as f64),
+                label: format!("{b}^{e} = {}", b.pow(e as u32)),
+                tone: Tone::Key,
+            }],
+            xlabel: "times multiplied".into(),
+            ylabel: "size".into(),
+        }
+    };
+
+    for i in 0..4 {
+        let (b, e) = cases[deal[i]];
+        let val = b.pow(e as u32);
+        let prompt = if i == 0 {
+            // The trap, named: a power is not the base times the exponent.
+            format!("{b}^{e} is {b} multiplied by itself {e} times -- NOT {b} \u{00d7} {e}. What is it?")
+        } else {
+            format!("What is {b}^{e}?")
+        };
+        rounds.push(Round::numeric(
+            s,
+            prompt,
+            Some(curve(b, e)),
+            val,
+            // The error that defines the topic -- base times exponent -- then one
+            // fewer multiplication, then just past the answer.
+            &[b * e, b.pow((e - 1) as u32), val + 1],
+            format!(
+                "{val}. The little {e} counts the MULTIPLICATIONS, not a second number to \
+                 multiply by: {b}^{e} is {b} \u{00d7} {b} \u{00d7} {b}... {e} times over, which is \
+                 {val}, while {b} \u{00d7} {e} is only {}. Each extra step multiplies the whole \
+                 running total again, so the answer does not climb by a fixed amount -- it climbs \
+                 by a fixed FACTOR, and that is the difference between walking and taking off.",
+                b * e
+            ),
+        ));
+    }
+
+    // The payoff round: exponential beats polynomial, eventually and for ever.
+    rounds.push(Round::worded(
+        s,
+        "Let n grow without stopping. Which ends up vastly larger, n\u{00b2} or 2\u{207f}?".to_string(),
+        Some(curve(2, 6)),
+        "2\u{207f} -- doubling",
+        &["n\u{00b2} -- squaring", "they keep pace for ever"],
+        "2\u{207f}, and it is not close. Squaring makes n rows of n; doubling multiplies the whole \
+         total again at every step. They happen to tie at n = 4 (16 either way) and from there 2\u{207f} \
+         pulls away without limit -- at n = 20 squaring gives 400 and doubling gives over a million. \
+         ANY power of n is overtaken by ANY exponential in the end, which is exactly why an \
+         algorithm that takes 2\u{207f} steps is hopeless at a size where one taking n\u{00b2} is merely slow."
+            .to_string(),
+    ));
+
+    Lesson {
+        slug: "powers".into(),
+        title: "Repeated multiplying, and why it runs away".into(),
+        hook: "A power is multiplication's own multiplication -- and it outruns everything.".into(),
+        idea: vec![
+            "A power b^n is just b multiplied by itself n times: 2^5 is 2\u{00d7}2\u{00d7}2\u{00d7}2\u{00d7}2 = \
+             32. The small raised number, the exponent, is not something you multiply BY -- it \
+             COUNTS the multiplications. That one distinction is the whole topic, and the \
+             commonest mistake is reading 2^5 as 2\u{00d7}5 = 10, which is off by a factor of three \
+             already and grows wronger every step."
+                .into(),
+            "The idea is far older than the notation. Doubling grains on the squares of a \
+             chessboard -- a power of two per square -- was a puzzle a thousand years ago, and the \
+             answer, more wheat than the world grows, was the point. The compact way we write it, \
+             the raised exponent, is Descartes', from 1637; before that people wrote the word or \
+             the letters out in full, which is part of why the subject looked harder than it is."
+                .into(),
+            "It is worth learning because repeated multiplying runs away from repeated adding so \
+             fast that it governs almost everything that compounds. Addition grows by a fixed \
+             AMOUNT each step; a power grows by a fixed FACTOR, and a fixed factor means the \
+             increase itself keeps increasing. That is why a power eventually overtakes any \
+             multiple, any square, any polynomial at all -- slowly at first, then all at once, \
+             the shape every runaway process on earth shares."
+                .into(),
+            "So it turns up wherever something feeds on its own size: money at compound interest, \
+             a population, a rumour, the transistors on a chip doubling every couple of years. It \
+             runs backwards too -- radioactivity and a cooling cup of coffee are powers with a \
+             factor below one, halving instead of doubling. And it sets the ceiling in computing, \
+             where an algorithm costing 2^n steps is beaten by the problem long before one costing \
+             n^2 breaks a sweat. The neighbour you already know is the staircase it sits on: adding \
+             repeatedly is multiplying, multiplying repeatedly is raising to a power -- each floor \
+             is the one below done over and over. And read the other way, 'how many multiplications \
+             got me here?' is the logarithm, which is why a power and a log never travel apart."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A power counts multiplications, not a thing to multiply by -- and because it \
+                   grows by a factor rather than an amount, it outruns every polynomial in the end."
             .into(),
     }
 }

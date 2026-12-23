@@ -227,7 +227,6 @@ pub const NEEDS: &[(&str, &[&str])] = &[
 /// `the_derived_order` prints alongside everything else.
 pub const TO_BUILD: &[(&str, &str)] = &[
     ("factors", "what divides a number evenly, and why 12 has more friends than 11"),
-    ("powers", "repeated multiplying, and why it outruns everything"),
     ("ratio", "two amounts kept in step -- recipes, mixing, scaling a drawing"),
     ("percentage", "a fraction with the bottom agreed in advance, so any two can be compared"),
     ("average", "one number standing for many, and what it hides"),
