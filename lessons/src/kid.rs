@@ -113,6 +113,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, tenths),
     (3, factors),
     (2, double_and_halve),
+    (2, bonds_to_100),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -768,6 +769,78 @@ fn halves(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Bottom number: how many ways it was shared. More sharing, smaller \
                    share."
+            .into(),
+    }
+}
+
+/// Pairs that make 100. Bonds to ten, grown up a size — the mental-maths
+/// trick behind giving change from a pound and adding in your head.
+fn bonds_to_100(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Every amount worth asking its partner to 100, shuffled once and dealt
+    // from. Tens first (the clean case), then the multiples of five that make
+    // a child think. Two rounds with the same number are one round.
+    let amounts = [10i64, 20, 30, 40, 60, 70, 80, 90, 25, 75, 45, 55, 35, 65];
+    let deal = s.order(amounts.len());
+    for i in 0..6 {
+        let have = amounts[deal[i]];
+        let need = 100 - have;
+        if i == 4 {
+            // The inverse relationship — what the partner does when the amount
+            // changes. This is the idea, not the arithmetic.
+            rounds.push(Round::worded(
+                s,
+                "Two numbers make 100 together. If one of them gets BIGGER, what must the other do?",
+                None,
+                "get smaller",
+                &["get bigger", "stay the same"],
+                "It must get smaller. The two always have to add up to 100, and there is only so much \
+                 room: if one takes more of the 100, there is less left for the other. That is why \
+                 every pair that makes 100 comes in a seesaw — push one up and the other goes down by \
+                 exactly as much.",
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("You have {have}. How many MORE to make 100?"),
+                Some(Visual::Bars {
+                    bars: vec![
+                        Bar { label: format!("have {have}"), value: have as f64, tone: Tone::Subject },
+                        Bar { label: "want 100".into(), value: 100.0, tone: Tone::Quiet },
+                    ],
+                }),
+                need,
+                // Counted the wrong way (to ten not a hundred), overshot, undershot.
+                &[need + 10, need - 10, have],
+                format!(
+                    "{need}. Look at how far the short bar is from 100 — that gap is the answer. \
+                     {have} and {need} make 100, because {have} + {need} = 100. The quick way: count \
+                     on in tens from {have} up to 100, and the jumps you make are the {need} you \
+                     needed."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "bonds-to-100".into(),
+        title: "Making a hundred".into(),
+        hook: "The pairs that make 100 are the bonds to ten wearing a bigger coat — and the trick behind giving change from a pound.".into(),
+        idea: vec![
+            "Two numbers that add up to 100 are called a bond to 100. 40 and 60. 30 and 70. 25 and \
+             75. Once you know a pair, you know it both ways round — 60 needs 40, and 40 needs 60."
+                .into(),
+            "They are the bonds to ten grown a size. You already know 4 and 6 make 10; stick a zero \
+             on each and 40 and 60 make 100. So you do not have to learn them all again — you count \
+             on in tens, or lean on the ten-bond you already have."
+                .into(),
+            "This is the trick behind change. If something costs 70p and you pay with a pound, the \
+             change is the partner of 70 — 30p. Shopkeepers do not take 70 from 100 in their head; \
+             they count UP from 70 to 100, which is faster and is exactly a bond to 100."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Pairs that make 100 are bonds to ten with a zero on the end. Count up to fill the \
+                   gap — that is how you give change."
             .into(),
     }
 }
