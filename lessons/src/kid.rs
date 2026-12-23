@@ -25,7 +25,7 @@
 //! reading it for the first time. "A pair" rather than "a two-element subset".
 
 use crate::day::{attempt_salt, slot, Seed};
-use crate::{Bar, Lesson, Mark, Round, Tone, Topic, Track, Visual};
+use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Tone, Topic, Track, Visual};
 
 /// Every lesson the kid track knows, each with the level it is written for.
 ///
@@ -103,6 +103,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, add_and_take_ten),
     (2, more_or_less_than_half),
     (3, doubling_grows),
+    (3, coordinates),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -5783,6 +5784,138 @@ fn negatives(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Every number has an opposite the same distance from zero on the far side, and a \
                    minus sign is the instruction to face the other way."
+            .into(),
+    }
+}
+
+/// Coordinates: two numbers name a place -- the number line, twice.
+///
+/// The idea is that a single number names a spot on a LINE, but a spot on the
+/// FLAT page needs two: how far across, then how far up. The grid is drawn
+/// centred on zero, so the corner the child counts from is the middle cross,
+/// and a star sits up-and-right of it. The order is the whole lesson: (3, 2) is
+/// not (2, 3), which is why half the rounds are "which pair", with the swapped
+/// pair sitting right there as the tempting wrong answer.
+fn coordinates(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Six distinct places from one shuffle, so no two rounds draw the same star.
+    // Across is dealt from 2..=7 so there is always a step to its LEFT for the
+    // "how far across" distractors; up from 1..=6. See `Seed::spread`.
+    let xs = s.spread(2, 7, 6);
+    let ys = s.spread(1, 6, 6);
+    let pts: Vec<(i64, i64)> = (0..6)
+        .map(|i| {
+            let x = xs[i];
+            let mut y = ys[i];
+            // Across and up must differ, or the swapped pair (y, x) is the same
+            // pair and the "which pair" round has two identical buttons.
+            if y == x {
+                y = if y == 6 { 1 } else { y + 1 };
+            }
+            (x, y)
+        })
+        .collect();
+
+    // The star, and the two legs that reach it: across from the origin, then up.
+    // Which leg is the question, and which is given, changes with the round.
+    let scene = |x: i64, y: i64, across: (&str, Tone), up: (&str, Tone)| Visual::Plane {
+        span: (x.max(y) as f64) + 1.0,
+        arrows: vec![
+            Arrow {
+                from: (0.0, 0.0),
+                to: (x as f64, 0.0),
+                label: across.0.into(),
+                tone: across.1,
+            },
+            Arrow {
+                from: (x as f64, 0.0),
+                to: (x as f64, y as f64),
+                label: up.0.into(),
+                tone: up.1,
+            },
+        ],
+        dots: vec![Dot { at: (x as f64, y as f64), label: "\u{2b50}".into(), tone: Tone::Key }],
+        fill: vec![],
+    };
+
+    for (i, &(x, y)) in pts.iter().enumerate() {
+        match i % 3 {
+            // Count one leg: how far ACROSS, with the up-distance given. The
+            // answer is the MIDDLE of its three choices (one short, one long),
+            // which also keeps it from ever colliding with an "up" round, where
+            // the answer is the smallest.
+            0 => rounds.push(Round::numeric(
+                s,
+                format!("\u{2b50} is {y} steps up. How many steps ACROSS to reach it?"),
+                Some(scene(x, y, ("?", Tone::Key), (&y.to_string(), Tone::Quiet))),
+                x,
+                &[x - 1, x + 1],
+                format!(
+                    "{x}. Start at the middle cross and count the squares along the bottom to get \
+                     under the star: {x}. The 'up' part does not change how far ACROSS it is -- \
+                     across is one question, up is a different one, and this round only asks the \
+                     first. That is the whole reason a place needs TWO numbers and a line needs \
+                     only one."
+                ),
+            )),
+            // The other leg: how far UP, with the across-distance given. Answer
+            // is the SMALLEST of its choices, so it differs in shape from an
+            // "across" round and the two can never read as the same question.
+            1 => rounds.push(Round::numeric(
+                s,
+                format!("\u{2b50} is {x} steps across. How many steps UP to reach it?"),
+                Some(scene(x, y, (&x.to_string(), Tone::Quiet), ("?", Tone::Key))),
+                y,
+                &[y + 1, y + 2],
+                format!(
+                    "{y}. Now count the squares going UP from the bottom to the star: {y}. Across \
+                     tells you which column, up tells you which floor of it -- you need both to \
+                     land on one spot, because many places are {x} across and only one of them is \
+                     also {y} up."
+                ),
+            )),
+            // Both legs, as a pair -- and the order is the lesson. The swapped
+            // pair sits right there as the wrong answer a child reaching for it
+            // has to rule out by looking.
+            _ => {
+                let off = if y == 6 { y - 1 } else { y + 1 };
+                rounds.push(Round::worded(
+                    s,
+                    "Count across first, then up. Which pair of numbers names \u{2b50}?".to_string(),
+                    Some(scene(x, y, (&x.to_string(), Tone::Subject), (&y.to_string(), Tone::Other))),
+                    format!("({x}, {y})"),
+                    &[&format!("({y}, {x})"), &format!("({x}, {off})")],
+                    format!(
+                        "({x}, {y}): {x} across, then {y} up, always in that order. ({y}, {x}) is \
+                         the same two numbers swapped, and it points at a DIFFERENT place -- that \
+                         is why the order is agreed in advance and never guessed. The first number \
+                         is always the across one, the second always the up one."
+                    ),
+                ));
+            }
+        }
+    }
+
+    Lesson {
+        slug: "coordinates".into(),
+        title: "Two numbers for a place".into(),
+        hook: "One number finds a spot on a line. A spot on the page needs two.".into(),
+        idea: vec![
+            "A single number can say where you are on a LINE -- step 3, step 7. But a star on the \
+             flat page is not on a line, it is somewhere on a whole field, and one number cannot \
+             find it. So you use two: first how far ACROSS from the corner, then how far UP. The \
+             two of them written together, like (3, 2), are the star's address."
+                .into(),
+            "The order is the whole trick, and it is agreed in advance so nobody has to guess: \
+             across first, up second. (3, 2) means 3 across and 2 up; (2, 3) means 2 across and 3 \
+             up, which is a different place entirely. It is exactly the number line used twice -- \
+             once lying down, once standing up -- and from here it grows into graphs, maps, and \
+             every picture in mathematics that has two directions in it."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A place on the page is named by two numbers -- across, then up -- and swapping \
+                   them names a different place, so the order is never guessed."
             .into(),
     }
 }
