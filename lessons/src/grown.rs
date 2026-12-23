@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 31;
+pub const POOL: usize = 32;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -131,7 +131,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         27 => counting_in_base_two(&mut s),
         28 => decimals_and_fractions(&mut s),
         29 => prime_factors(&mut s),
-        _ => percentage(&mut s),
+        30 => percentage(&mut s),
+        _ => ratio(&mut s),
     }
 }
 
@@ -5338,6 +5339,201 @@ fn percentage(s: &mut Seed) -> Lesson {
         takeaway: "A percentage is a fraction with its denominator fixed at 100 -- 'per hundred'. \
                    Fixing the bottom puts every fraction on one scale, which is what makes any two \
                    directly comparable."
+            .into(),
+    }
+}
+
+/// Ratio: two amounts kept in step, compared by division not difference.
+///
+/// Built on `sharing` (dividing into parts) and `equal_fractions` (equivalent
+/// ratios are equal fractions). The idea it carries is that a ratio is a
+/// RELATIONSHIP, unchanged when both sides scale together -- and that it is
+/// part-to-part, which is the one thing that separates it from a fraction and
+/// the source of the commonest mistake. Next door to `percentage` (a ratio with
+/// its second part fixed at 100) and the thing `rate` is built from.
+fn ratio(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+
+    // 1. Equivalent ratios -- scale both sides by the same number.
+    let eq: [(i64, i64, i64); 6] = [
+        (2, 3, 2),
+        (3, 4, 2),
+        (2, 5, 3),
+        (3, 5, 2),
+        (4, 5, 2),
+        (1, 4, 3),
+    ];
+    let (ea, eb, ek) = eq[s.between(0, eq.len() as i64 - 1) as usize];
+    rounds.push(Round::numeric(
+        s,
+        format!("{ea}:{eb} is the same ratio as {}:?", ea * ek),
+        Some(Visual::Bars {
+            bars: vec![
+                Bar { label: format!("{ea}"), value: ea as f64, tone: Tone::Subject },
+                Bar { label: format!("{eb}"), value: eb as f64, tone: Tone::Other },
+            ],
+        }),
+        eb * ek,
+        // Copied the left side, and off by the scale.
+        &[ea * ek, eb * ek - 1],
+        format!(
+            "{}. A ratio is unchanged when you multiply BOTH sides by the same number, because it \
+             measures how the two amounts stand relative to each other, not their sizes. The left \
+             went from {ea} to {} -- times {ek} -- so the right must do the same: {eb} \u{00d7} {ek} \
+             = {}. That is exactly why {ea}:{eb}, {}:{} and beyond are all one ratio.",
+            eb * ek,
+            ea * ek,
+            eb * ek,
+            ea * ek,
+            eb * ek
+        ),
+    ));
+
+    // 2. Share a total in a ratio.
+    let sh: [(i64, i64, i64); 7] = [
+        (20, 2, 3),
+        (24, 1, 2),
+        (25, 2, 3),
+        (30, 2, 3),
+        (18, 1, 2),
+        (20, 1, 4),
+        (28, 3, 4),
+    ];
+    let (tot, sa, sb) = sh[s.between(0, sh.len() as i64 - 1) as usize];
+    let part = tot / (sa + sb);
+    let larger = sb * part;
+    let smaller = sa * part;
+    rounds.push(Round::numeric(
+        s,
+        format!("Share {tot} in the ratio {sa}:{sb}. How big is the LARGER share?"),
+        Some(Visual::Bars {
+            bars: vec![
+                Bar { label: format!("{sa}"), value: sa as f64, tone: Tone::Other },
+                Bar { label: format!("{sb}"), value: sb as f64, tone: Tone::Subject },
+            ],
+        }),
+        larger,
+        // Split evenly (ignored the ratio), and gave the smaller share.
+        &[smaller, larger - sa],
+        format!(
+            "{larger}. The ratio {sa}:{sb} cuts {tot} into {sa} + {sb} = {} equal parts, so one part \
+             is {tot} \u{00f7} {} = {part}. The larger share is {sb} of those parts: {sb} \u{00d7} \
+             {part} = {larger} (the smaller is {smaller}, and together they make {tot}). Sharing in a \
+             ratio is just sharing into UNEQUAL parts -- count the parts first.",
+            sa + sb,
+            sa + sb
+        ),
+    ));
+
+    // 3. Scaling, in step -- the recipe.
+    let rc: [(i64, i64, i64); 5] = [
+        (2, 3, 6),
+        (4, 6, 2),
+        (3, 2, 9),
+        (2, 5, 8),
+        (5, 2, 10),
+    ];
+    let (p0, eggs, p1) = rc[s.between(0, rc.len() as i64 - 1) as usize];
+    let need = eggs * p1 / p0;
+    rounds.push(Round::numeric(
+        s,
+        format!("A recipe for {p0} people needs {eggs} eggs. How many eggs for {p1} people?"),
+        None,
+        need,
+        // Added the extra people, and scaled the wrong thing.
+        &[eggs + (p1 - p0), eggs * p1],
+        format!(
+            "{need}. Feeding {p1} instead of {p0} is scaling by {p1} \u{00f7} {p0} = {}, and to keep \
+             the recipe tasting the same EVERYTHING scales by that factor in step: {eggs} \u{00d7} {} \
+             = {need} eggs. You do not add on the extra mouths ({eggs} + {} would be wrong) -- a \
+             ratio multiplies, it does not add.",
+            p1 / p0,
+            p1 / p0,
+            p1 - p0
+        ),
+    ));
+
+    // 4. Part-to-part vs part-to-whole -- the classic trap.
+    let pw: [(i64, i64); 6] = [(2, 3), (1, 3), (3, 5), (2, 5), (1, 4), (3, 4)];
+    let (ba, gi) = pw[s.between(0, pw.len() as i64 - 1) as usize];
+    rounds.push(Round::worded(
+        s,
+        format!("In a class the ratio of boys to girls is {ba}:{gi}. What fraction of the class is boys?"),
+        Some(Visual::Bars {
+            bars: vec![
+                Bar { label: "boys".into(), value: ba as f64, tone: Tone::Subject },
+                Bar { label: "girls".into(), value: gi as f64, tone: Tone::Other },
+            ],
+        }),
+        format!("{ba}/{}", ba + gi),
+        // The ratio read as a fraction (the trap), and the girls' fraction.
+        &[&format!("{ba}/{gi}"), &format!("{gi}/{}", ba + gi)],
+        format!(
+            "{ba}/{}. A ratio is part-to-PART: {ba}:{gi} says boys to girls, so the whole class is \
+             {ba} + {gi} = {} parts and boys are {ba} of them -- {ba}/{}. The tempting {ba}/{gi} is \
+             the ratio written as a fraction, which answers 'boys compared to girls', a different \
+             question. Keeping part-to-part apart from part-to-whole is the single commonest slip \
+             with ratios.",
+            ba + gi,
+            ba + gi,
+            ba + gi
+        ),
+    ));
+
+    // 5. What actually stays fixed when a ratio scales.
+    rounds.push(Round::worded(
+        s,
+        "Why are 2:3 and 10:15 the same ratio?",
+        None,
+        "both sides were multiplied by the same number",
+        &["the difference between the sides is equal", "five was added to each side"],
+        "Because 10:15 is 2:3 with both sides times 5, and multiplying both sides by one number \
+         leaves a ratio unchanged. It is NOT that the differences match (3\u{2212}2 = 1 but \
+         15\u{2212}10 = 5) nor that the same amount was added -- a ratio is about dividing, not \
+         subtracting, so what must stay constant is the FACTOR between the sides, not the gap.",
+    ));
+
+    Lesson {
+        slug: "ratio".into(),
+        title: "Two amounts kept in step".into(),
+        hook: "2:3 is not two things and three things -- it is a relationship that survives doubling, trebling, scaling to any size.".into(),
+        idea: vec![
+            "A ratio compares two quantities by DIVISION rather than difference. 2:3 means that for \
+             every 2 of the first there are 3 of the second -- and the heart of it is that this \
+             survives scaling: 2:3, 4:6 and 10:15 are all one and the same ratio, because both sides \
+             were multiplied by the same number and their relationship did not change. That is the \
+             whole idea in a sentence: a ratio is about how two amounts stand relative to each other, \
+             so it stays fixed while their actual sizes change together."
+                .into(),
+            "It is one of the oldest pieces of mathematics, older than algebra and older than a \
+             usable notation for fractions. The Greeks reasoned almost entirely in ratios -- the \
+             whole of Book V of Euclid's Elements is a theory of ratio and proportion, built because \
+             'numbers' then meant whole numbers and a ratio was how you spoke of 'twice as much' or \
+             'three parts to two' without them. Pythagoras found music hiding in it: pluck a string, \
+             then halve it, and the two notes are an octave apart -- a ratio of 2:1 -- while 3:2 is a \
+             perfect fifth. Consonance is simple ratio, which is as pure as applied mathematics gets."
+                .into(),
+            "It is worth learning because 'keep two things in step' is one of the most reused shapes \
+             in all of practical life, and a ratio is the exact tool for it: scaling a recipe up for \
+             more guests, reading a map drawn at 1:50000, mixing paint or concrete, gearing a \
+             bicycle, converting currency, recognising similar triangles. Every one is the same move \
+             -- hold the ratio fixed and let the sizes grow. And the part-to-part nature heads off \
+             the commonest error: boys to girls 2:3 means boys are 2/5 of the class, never 2/3."
+                .into(),
+            "You meet it as map and model scales, screen aspect ratios (16:9), gear and lever ratios, \
+             betting odds, the financial ratios that describe a company, and the 'unitary method' you \
+             use to compare shop prices. Two neighbours sharpen it: a percentage is just a ratio with \
+             its second part pinned at 100 (so it can be compared with any other), and a `rate` -- \
+             which this unlocks -- is a ratio between quantities in DIFFERENT units, like miles per \
+             hour. The ones you already have are `sharing`, since dividing in a ratio is sharing into \
+             unequal parts, and `equal_fractions`, since equivalent ratios are equal fractions wearing \
+             a colon."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A ratio compares two amounts by division and stays the same when both sides scale \
+                   by one number. It is part-to-part -- keep that clear of part-to-whole, or 2:3 \
+                   becomes a wrong 2/3."
             .into(),
     }
 }
