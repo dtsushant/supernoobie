@@ -80,6 +80,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, compare_fractions),
     (2, add_in_any_order),
     (2, double_to_multiply),
+    (2, near_doubles),
     (2, multiples),
     (2, digits_and_numbers),
     (3, tens_and_ones),
@@ -6761,6 +6762,103 @@ fn factors(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A factor divides a number with nothing left over \u{2014} a full rectangle of \
                    dots. Rich numbers make many rectangles; a prime makes only one."
+            .into(),
+    }
+}
+
+/// Near doubles: reach a sum you do not know by leaning on a double you do.
+///
+/// This is the first time a child uses a fact they KNOW to get one they do not,
+/// rather than counting from one every time -- the move that turns counting
+/// into adding. It rests on `doubles` (the anchor fact) and `counting_on` (the
+/// small step past it). 6 + 7 is 6 + 6 and one more; and the lovely cousin,
+/// 6 + 8, is a double in disguise, because stepping one down and one up from 7
+/// cancels, so 6 + 8 = 7 + 7. The figure is a ten-frame-style pair of rows so
+/// the double is visible as two equal rows and the near-double as that same
+/// block with a single dot over or under.
+fn near_doubles(s: &mut Seed) -> Lesson {
+    // Five distinct doubles-bases, so no two rounds lean on the same double and
+    // every sum is different. 4..=9 keeps both rows inside a drawable frame. See
+    // `Seed::spread`.
+    let bases = s.spread(4, 9, 5);
+    let mut rounds = Vec::new();
+    for (i, &n) in bases.iter().enumerate() {
+        let dbl = 2 * n;
+        match i {
+            // The anchor: the plain double, named as the fact to lean on.
+            2 => rounds.push(Round::numeric(
+                s,
+                format!("What is {n} add {n}?"),
+                Some(Visual::Dots { rows: 2, cols: n as u32, lit: dbl as u32, pair: false, struck: 0 }),
+                dbl,
+                &[dbl + 1, dbl - 2],
+                format!(
+                    "{dbl}. Two equal rows of {n} \u{2014} a double, and doubles are the sums worth \
+                     knowing on sight because so many others sit right beside them. Count one row, \
+                     {n}, and it twice is {dbl}. Hold on to this one: the next rounds lean on it."
+                ),
+            )),
+            // The double in disguise: (n-1) + (n+1) = 2n, the two steps cancel.
+            4 => rounds.push(Round::numeric(
+                s,
+                format!("What is {} add {}?", n - 1, n + 1),
+                // Top row n-1, bottom row n+1: the frame still holds 2n, one gap
+                // up top and one extra below, so the double is hiding in it.
+                Some(Visual::Dots { rows: 2, cols: (n + 1) as u32, lit: dbl as u32, pair: false, struck: 0 }),
+                dbl,
+                &[dbl + 2, dbl - 1],
+                format!(
+                    "{dbl}. This is a double wearing a disguise: {} is one below {n} and {} is one \
+                     above, and the step down cancels the step up, so {} + {} = {n} + {n} = {dbl}. \
+                     Whenever two numbers are the same distance either side of a middle one, their \
+                     sum is just double that middle.",
+                    n - 1,
+                    n + 1,
+                    n - 1,
+                    n + 1
+                ),
+            )),
+            // Near double, one more than the double.
+            _ => rounds.push(Round::numeric(
+                s,
+                format!("What is {n} add {}?", n + 1),
+                // 2n+1 dots in a 2-by-(n+1) frame: the double block, plus one.
+                Some(Visual::Dots { rows: 2, cols: (n + 1) as u32, lit: (dbl + 1) as u32, pair: false, struck: 0 }),
+                dbl + 1,
+                // The bare double (forgot the extra one) and one too many.
+                &[dbl, dbl + 2],
+                format!(
+                    "{}. Do not count from one \u{2014} lean on the double. {n} + {n} is {dbl}, and \
+                     {n} + {} is just that double with one more on top, so {}. A sum sitting right \
+                     next to a double you know is that double and a single step, which is far \
+                     quicker and surer than starting over.",
+                    dbl + 1,
+                    n + 1,
+                    dbl + 1
+                ),
+            )),
+        }
+    }
+    Lesson {
+        slug: "near-doubles".into(),
+        title: "Lean on a double".into(),
+        hook: "You know 6 and 6 is 12. Then 6 and 7 is that, and one more.".into(),
+        idea: vec![
+            "A near double is a sum that sits right next to one you already know. If 6 + 6 = 12 is \
+             in your head, then 6 + 7 is not a fresh sum to work out \u{2014} it is that same 12 with \
+             one more on top, so 13. You lean on the double and take one small step, instead of \
+             counting all the way up from one."
+                .into(),
+            "This is the first time you use a fact you KNOW to reach one you do not, which is the \
+             move that quietly turns counting into real adding. It has a lovely cousin, too: 6 + 8 \
+             is a double in disguise, because stepping one down from 7 and one up from 7 cancel each \
+             other out, so 6 + 8 = 7 + 7 = 14. That is exactly why doubles are worth knowing by \
+             heart \u{2014} so many other sums are only a nudge away from one."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A sum next to a double is that double nudged: 6 + 7 is 6 + 6 and one more. Learn \
+                   your doubles and the neighbours come almost free."
             .into(),
     }
 }
