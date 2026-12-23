@@ -63,6 +63,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("bits", &[]),
     // ---- what counting immediately lets you do ----------------------------
     ("biggest", &["more-or-fewer"]),
+    ("nearer", &["how-many", "more-or-fewer"]),
     ("one-more-one-less", &["how-many"]),
     ("pieces", &["how-many"]),
     ("altogether", &["how-many"]),

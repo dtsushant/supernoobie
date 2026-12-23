@@ -60,6 +60,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, matching),
     (1, how_many_pairs),
     (1, number_track),
+    (1, nearer),
     (2, bonds_to_ten),
     (2, fact_families),
     (2, doubles),
@@ -6141,6 +6142,78 @@ fn place_value(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "A digit's worth is its face value times its column, and each column left is \
                    tenfold more -- so where a digit sits matters more than what the digit is."
+            .into(),
+    }
+}
+
+/// Nearer: comparing two DISTANCES rather than two amounts -- the first time
+/// "how far" is the question, and the seed of rounding, estimation and measuring.
+///
+/// A level-1 lesson, so it obeys the no-reading promise: a flag sits on the
+/// number line and two numbered dots sit elsewhere, and the answer is the dot
+/// whose run of ticks to the flag is shorter. A four-year-old wins by looking --
+/// one dot is plainly closer -- or by counting the gaps, so no round is ever
+/// unwinnable. It is distinct from `more-or-fewer`, which weighs how BIG two
+/// amounts are; here both the size and the comparison are about DISTANCE along
+/// the line, which is the idea the ruler, the thermometer and "round to the
+/// nearest ten" all stand on.
+fn nearer(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct flag positions from one shuffle, kept to 3..=7 so a near dot
+    // one step out and a far dot three steps out both stay on the 0..10 line. No
+    // two rounds share a flag, so every figure differs and every answer is
+    // distinct. See `Seed::spread`.
+    let flags = s.spread(3, 7, 5);
+    for (i, &f) in flags.iter().enumerate() {
+        // The near dot is one step from the flag, the far dot three -- so the
+        // nearer is never a toss-up, and the side they sit on alternates so the
+        // answer is not always on the same hand.
+        let (near, far) = if i % 2 == 0 { (f - 1, f + 3) } else { (f + 1, f - 3) };
+        rounds.push(Round::numeric(
+            s,
+            "Which number is nearer the flag?",
+            Some(Visual::Line {
+                from: -1.0,
+                to: 11.0,
+                step: 1.0,
+                marks: vec![
+                    Mark { at: f as f64, label: "\u{1f6a9}".into(), tone: Tone::Key },
+                    Mark { at: near as f64, label: near.to_string(), tone: Tone::Subject },
+                    Mark { at: far as f64, label: far.to_string(), tone: Tone::Other },
+                ],
+            }),
+            near,
+            // The far dot -- the whole point is not to pick it -- and the flag's
+            // own number, the "I picked where the flag is" slip.
+            &[far, f],
+            format!(
+                "{near}. Put a finger on each dot and hop along the line to the flag, counting the \
+                 jumps: {near} is only 1 hop away, {far} is 3. Nearer means fewer hops, so {near} \
+                 wins -- and notice it is not about which NUMBER is bigger, only about which sits \
+                 closer on the line. That is how a ruler and 'round to the nearest ten' both work."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "nearer".into(),
+        title: "Which is nearer?".into(),
+        hook: "Not which is bigger -- which is closer along the line.".into(),
+        idea: vec![
+            "A flag sits somewhere on the number line, and two dots sit elsewhere. The question \
+             is not which dot is the bigger number -- it is which one is CLOSER to the flag. Put \
+             a finger on a dot and hop stone to stone until you reach the flag; the dot that took \
+             fewer hops is the nearer one."
+                .into(),
+            "This is the first time the question is 'how far', not 'how many', and distance is a \
+             new kind of thing to measure. A dot can be a big number and still be close, or a \
+             small number and far away -- nearness is about the GAP, not the size. It is the idea \
+             underneath a ruler, a thermometer, and rounding a number to the nearest ten: all of \
+             them ask which marked spot your number is closest to."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Nearer means a shorter run of hops along the line -- a question about the gap, \
+                   not about which number is bigger."
             .into(),
     }
 }
