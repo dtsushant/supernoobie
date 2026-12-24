@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 35;
+pub const POOL: usize = 36;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -135,7 +135,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         31 => ratio(&mut s),
         32 => chance(&mut s),
         33 => between_any_two(&mut s),
-        _ => half_adder(&mut s),
+        34 => half_adder(&mut s),
+        _ => not_a_fraction(&mut s),
     }
 }
 
@@ -5993,6 +5994,150 @@ fn between_any_two(s: &mut Seed) -> Lesson {
         takeaway: "Between any two numbers lies their average, so there are infinitely many between \
                    any two -- the line is dense. That is why there is no next number and no smallest \
                    step above zero."
+            .into(),
+    }
+}
+
+/// The jewel of the number system: a PROOF that root two is not any fraction.
+///
+/// Sits above `square-root` (what root two is), `prime-factors` (every number is
+/// one unique bag of primes) and `odd-even` (an odd number squared is odd) --
+/// and it is reachable from exactly those, which is to say reachable by a bright
+/// child, which is the whole reason it is worth having. It is the oldest proof
+/// by contradiction there is: assume root two IS a fraction in lowest terms, and
+/// watch the assumption destroy itself. The spine is the odd-even lever; the
+/// closing round names the prime-factor view, the neighbour the reader now has.
+fn not_a_fraction(s: &mut Seed) -> Lesson {
+    // One seed-varied grounding fact so the lesson re-rolls like the rest: an
+    // odd number, to make "odd squared is odd" concrete before the proof leans
+    // on it. The proof itself is about root two and cannot move.
+    let odds: [i64; 5] = [3, 5, 7, 9, 11];
+    let n = odds[s.between(0, odds.len() as i64 - 1) as usize];
+
+    let rounds = vec![
+        // 1. The lever the whole proof turns on: parity survives squaring.
+        Round::worded(
+            s,
+            format!(
+                "First the one fact the proof needs. Take an ODD number, say {n}. Is {n} \u{00d7} {n} = {} \
+                 odd or even?",
+                n * n
+            ),
+            None,
+            "odd",
+            &["even", "it depends on the number"],
+            format!(
+                "Odd. An odd number times an odd number is always odd -- {n} \u{00d7} {n} = {}, and 3\u{00d7}3=9, \
+                 5\u{00d7}5=25, all odd. Turn that around and you have the lever for everything below: if a \
+                 square comes out EVEN, the number that was squared cannot have been odd, so it must \
+                 have been even. 'Even square \u{21d2} even root' is the single fact the proof uses, twice.",
+                n * n
+            ),
+        ),
+        // 2. Set up the contradiction: assume it IS a fraction, lowest terms.
+        Round::worded(
+            s,
+            "Now suppose, to see what breaks, that \u{221a}2 CAN be written as a fraction p/q, already \
+             cancelled down to lowest terms (p and q share no common factor). Square both sides: \
+             2 = p\u{00b2}/q\u{00b2}, so p\u{00b2} = 2q\u{00b2}. What does that tell you about p\u{00b2}?",
+            None,
+            "it is even -- it is 2 times something",
+            &["it is odd", "it must be a prime"],
+            "p\u{00b2} = 2q\u{00b2} is two times a whole number, so p\u{00b2} is even. The whole method is this: we do \
+             not know \u{221a}2 is a fraction -- we are ASSUMING it, and following the assumption until it \
+             contradicts itself. That is proof by contradiction, and the Greeks' name for it, \
+             reductio ad absurdum, is literally 'reduction to the absurd'.",
+        ),
+        // 3. First use of the lever: p is even, so p = 2k.
+        Round::worded(
+            s,
+            "p\u{00b2} is even. By the fact from the first round, what must p itself be?",
+            None,
+            "even, so we can write p = 2k",
+            &["odd", "either odd or even"],
+            "p is even. An odd p would give an odd p\u{00b2} (round one), but p\u{00b2} is even -- so p is even, and \
+             every even number is 2 times something: p = 2k. We have squeezed real information out of \
+             the assumption. Now substitute it back and the same lever fires a second time.",
+        ),
+        // 4. Second use: q is even too -- and that is the absurdity.
+        Round::worded(
+            s,
+            "Put p = 2k into p\u{00b2} = 2q\u{00b2}: that gives 4k\u{00b2} = 2q\u{00b2}, so q\u{00b2} = 2k\u{00b2}. So q is even as well. \
+             Both p and q are even -- but what did we SAY about p/q at the start?",
+            None,
+            "that it was in lowest terms -- yet both being even means they share a factor 2",
+            &[
+                "that p was bigger than q",
+                "nothing we can check now",
+            ],
+            "There it is. q\u{00b2} = 2k\u{00b2} is even, so q is even -- by the very same lever. But we chose p/q in \
+             LOWEST terms, with no common factor, and we have just shown both are divisible by 2. The \
+             assumption has contradicted itself: it cannot be true. (It is really infinite descent -- \
+             cancel the 2 and you could run the argument again, for ever, which no whole numbers allow.)",
+        ),
+        // 5. The conclusion, and the prime-factor view that is the neighbour.
+        Round::worded(
+            s,
+            "So what has been proved about \u{221a}2?",
+            None,
+            "it cannot be written as any fraction of whole numbers -- it is irrational",
+            &[
+                "that \u{221a}2 is exactly 1.41",
+                "that \u{221a}2 is a fraction with very large numbers",
+            ],
+            "\u{221a}2 is irrational: NO fraction of whole numbers equals it, so its decimal 1.41421356... \
+             runs for ever without repeating. The neighbour you now hold makes it even starker -- by \
+             prime factors, a square has every prime an EVEN number of times, so p\u{00b2} and q\u{00b2} both do; \
+             but p\u{00b2} = 2q\u{00b2} gives p\u{00b2} one EXTRA factor of 2, an odd count against an even one. Same \
+             contradiction, seen through the fundamental theorem. This discovery reputedly horrified \
+             the Pythagoreans, who had believed every length was a ratio of whole numbers.",
+        ),
+    ];
+
+    Lesson {
+        slug: "not-a-fraction".into(),
+        title: "The number that is no fraction".into(),
+        hook: "The diagonal of a 1-by-1 square is \u{221a}2 -- a real, drawable length. Yet no fraction of \
+               whole numbers equals it, and you can PROVE that in five steps a child can follow."
+            .into(),
+        idea: vec![
+            "\u{221a}2 is the number that, times itself, makes 2 -- the length of the diagonal of a unit \
+             square, so it is as real as any ruler. The astonishing claim is that it is not a fraction: \
+             there are no whole numbers p and q with p/q = \u{221a}2, however large you let them be. A number \
+             that is a ratio of whole numbers is called RATIONAL; \u{221a}2 is the first and simplest number \
+             shown to be IRRATIONAL, meaning 'not a ratio'. Its decimal, 1.41421356..., therefore never \
+             ends and never falls into a repeating block -- because a repeating or terminating decimal \
+             is exactly what a fraction gives."
+                .into(),
+            "Where it comes from: this is one of the oldest theorems in mathematics, from the Pythagorean \
+             school around 500 BC, and it was a genuine crisis. Their creed was that number -- meaning \
+             whole numbers and their ratios -- was the fabric of reality, and here was a length, sitting \
+             in the simplest square imaginable, that no ratio could name. Legend has it the man who let \
+             the secret out, Hippasus, was drowned for it. The proof you just walked is essentially the \
+             one Euclid wrote down in the Elements, Book X -- reductio ad absurdum, assume-and-destroy."
+                .into(),
+            "Why it is worth learning: not for \u{221a}2 itself but for the SHAPE of the argument, which is the \
+             most important move in mathematics. You cannot check infinitely many fractions one by one \
+             to show none works; instead you assume one does, in lowest terms, and force the assumption \
+             to contradict itself. That is proof by contradiction, and once you have felt it here you \
+             have the tool that proves the primes never run out, that some infinities are bigger than \
+             others, and that some problems no program can ever solve. It is also the honest answer to \
+             'is every number a fraction?' -- no, and most are not."
+                .into(),
+            "Where it is used: irrational numbers are not exotic -- they are the rule, and the fractions \
+             are the rare exceptions. \u{221a}2 is the paper-size ratio (A4 folded in half is another A-sheet \
+             precisely because its sides are in ratio \u{221a}2 : 1), the diagonal of every square screen and \
+             tile, and the step between musical semitones is \u{221a}[12]{2}. The neighbour you already have is \
+             `prime-factors`: the cleanest version of this proof counts the prime 2 on each side of \
+             p\u{00b2} = 2q\u{00b2} and finds an even count forced to equal an odd one -- the fundamental theorem of \
+             arithmetic doing the work. `square-root` is where \u{221a}2 came from; this is why it will not sit \
+             still as a fraction."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Assume \u{221a}2 = p/q in lowest terms; then p\u{00b2} = 2q\u{00b2} forces both p and q even, so they \
+                   shared a factor after all -- a contradiction. \u{221a}2 is irrational: no fraction equals it, \
+                   and its decimal never ends or repeats. The lever is 'even square \u{21d2} even root'."
             .into(),
     }
 }
