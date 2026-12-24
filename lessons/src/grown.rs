@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 37;
+pub const POOL: usize = 38;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -137,7 +137,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         33 => between_any_two(&mut s),
         34 => half_adder(&mut s),
         35 => not_a_fraction(&mut s),
-        _ => rate(&mut s),
+        36 => rate(&mut s),
+        _ => slope(&mut s),
     }
 }
 
@@ -6307,6 +6308,191 @@ fn rate(s: &mut Seed) -> Lesson {
                    multiply to use it. It makes unlike things comparable, and drawn against time a \
                    steady rate is a straight line whose steepness is the rate -- the seed of the \
                    derivative."
+            .into(),
+    }
+}
+
+/// Slope: steepness written as a single number, rise divided by run.
+///
+/// The last node off `ladder::TO_BUILD`, and the rung between `the_straight_line`
+/// and `the_derivative`. Where `the_straight_line` reads a line's slope off the
+/// picture as 'one step right, how far up', this lesson is the NUMBER itself:
+/// measured as rise \u{00f7} run between any two points, the same wherever you measure
+/// it on a line (which is why one number describes the whole line), signed by
+/// direction, and -- on a curve -- the thing 'the slope at a point' means, which
+/// is exactly the question a derivative answers. It leans on `rate`: a slope is a
+/// rate, y per one x. Figures use the Graph renderer with a rise/run triangle.
+fn slope(s: &mut Seed) -> Lesson {
+    // A line through two whole points, with the rise/run triangle drawn between
+    // them and a dot on each. Integer m keeps every rise, run and slope whole.
+    let fig = |m: i64, c: i64, x1: i64, x2: i64, xmax: f64| -> Visual {
+        let y = |x: f64| m as f64 * x + c as f64;
+        let pts: Vec<(f64, f64)> =
+            (0..=60).map(|k| { let x = k as f64 * xmax / 60.0; (x, y(x)) }).collect();
+        let (a, b) = (x1 as f64, x2 as f64);
+        let run = x2 - x1;
+        let rise = m * run;
+        let segs = vec![
+            Seg { from: (a, y(a)), to: (b, y(a)), label: format!("{run} across"), tone: Tone::Quiet },
+            Seg { from: (b, y(a)), to: (b, y(b)), label: format!("{rise} up"), tone: Tone::Key },
+        ];
+        let dots = vec![
+            Dot { at: (a, y(a)), label: "A".into(), tone: Tone::Subject },
+            Dot { at: (b, y(b)), label: "B".into(), tone: Tone::Subject },
+        ];
+        Visual::Graph { pts, segs, dots, xlabel: "x".into(), ylabel: "y".into() }
+    };
+
+    // Distinct whole slopes dealt once, so no two rounds show the same climb.
+    let ms = s.spread(2, 5, 4);
+    let mut rounds = Vec::new();
+
+    // 1. The definition: rise divided by run.
+    let m1 = ms[0];
+    let run1 = 2i64;
+    let rise1 = m1 * run1;
+    rounds.push(Round::numeric(
+        s,
+        format!("From A to B the line rises {rise1} over a run of {run1}. The slope?"),
+        Some(fig(m1, 1, 1, 1 + run1, 6.0)),
+        m1,
+        // Forgot to divide (quoted the rise), and added instead of divided.
+        &[rise1, rise1 + run1],
+        format!(
+            "{m1}. Slope is rise \u{00f7} run -- the climb divided by the distance sideways that bought \
+             it: {rise1} \u{00f7} {run1} = {m1}. It answers 'how much y for one x', so it is a RATE (see \
+             `rate`), y per one x. Quoting the rise alone ({rise1}) forgets that climbing {rise1} over a \
+             long run is gentler than climbing it over a short one -- which is the whole reason you \
+             divide."
+        ),
+    ));
+
+    // 2. Measured over a different stretch of the SAME line -- still the same.
+    let run2 = 3i64;
+    let rise2 = m1 * run2;
+    rounds.push(Round::numeric(
+        s,
+        "Measure the SAME line over a longer stretch. What slope now?",
+        Some(fig(m1, 1, 2, 2 + run2, 6.0)),
+        m1,
+        // The new rise (fell for the bigger number), and one off.
+        &[rise2, m1 + 1],
+        format!(
+            "{m1} -- unchanged. Over a run of {run2} the line now rises {rise2}, and {rise2} \u{00f7} {run2} \
+             is still {m1}. Rise and run both grow together, so their ratio does not move: that is \
+             precisely why ONE number can describe a whole straight line. Steepness is a property of \
+             the line, not of which two points you happened to pick."
+        ),
+    ));
+
+    // 3. Direction is the sign of the slope -- a downhill line.
+    rounds.push(Round::worded(
+        s,
+        "This line heads downhill as x increases. Its slope is...?",
+        Some(fig(-2, 12, 1, 4, 5.0)),
+        "negative -- below zero",
+        &["still positive", "zero", "undefined"],
+        "Negative. Going right, the line goes DOWN, so the rise is negative and rise \u{00f7} run comes \
+         out below zero. The sign of the slope is just its direction: uphill is positive, downhill \
+         negative, flat is zero, and a vertical line has no slope at all (a run of zero, and you \
+         cannot divide by zero). The number carries both how steep AND which way.",
+    ));
+
+    // 4. Slope as a real gradient -- the rate reading, whole answer.
+    let along = 20i64;
+    let up = along / 5;
+    rounds.push(Round::numeric(
+        s,
+        format!("A ramp climbs 1 for every 5 along -- a slope of 1 in 5. Over {along} along, how far up?"),
+        Some(fig(1, 0, 0, along, along as f64)),
+        up,
+        // Multiplied by 5 instead of dividing, and read the run as the answer.
+        &[along * 5, along],
+        format!(
+            "{up}. 'One in five' IS a slope -- rise \u{00f7} run = 1/5 -- so it is a rate of 1 up per 5 \
+             along. Over {along} along it climbs {along} \u{00d7} 1/5 = {up}. Road signs saying '20%' or '1 \
+             in 5' are quoting exactly this number; a slope is steepness turned into a figure you can \
+             compare between one hill and another without standing on either."
+        ),
+    ));
+
+    // 5. The bridge: slope at a point on a curve = the derivative's question.
+    let curve: Vec<(f64, f64)> =
+        (0..=60).map(|k| { let x = k as f64 * 6.0 / 60.0; (x, 0.25 * (x - 3.0) * (x - 3.0) + 1.0) }).collect();
+    rounds.push(Round::worded(
+        s,
+        "A curve bends, so its steepness changes. What is 'the slope AT a point'?",
+        Some(Visual::Graph {
+            pts: curve,
+            segs: vec![Seg {
+                from: (3.0, 0.25 * 4.0 + 1.0 - 0.25 * 2.0),
+                to: (5.0, 0.25 * 4.0 + 1.0 + 0.25 * 2.0),
+                label: "tangent".into(),
+                tone: Tone::Key,
+            }],
+            dots: vec![Dot { at: (4.0, 0.25 * 1.0 + 1.0), label: "here".into(), tone: Tone::Subject }],
+            xlabel: "x".into(),
+            ylabel: "y".into(),
+        }),
+        "the slope of the straight line that just touches there -- the tangent",
+        &[
+            "the height of the curve at that point",
+            "the curve's largest value",
+            "always zero on a curve",
+        ],
+        "The slope at a point is the slope of the TANGENT -- the straight line that grazes the curve \
+         there, matching its steepness for an instant. A curve has no single slope, but every point \
+         has one, and finding that number for every point is exactly what a derivative does. So slope \
+         is the question and the derivative is the answer-for-all-points: a rate of change read off a \
+         shape that will not sit still. The neighbours you now hold are `the_straight_line`, `rate`, \
+         and next `the_derivative`.",
+    ));
+
+    Lesson {
+        slug: "slope".into(),
+        title: "Steepness as a number".into(),
+        hook: "Rise divided by run: one number that says both how steep a line is and which way it \
+               tilts -- and the exact question a derivative asks of a curve."
+            .into(),
+        idea: vec![
+            "Slope is steepness written as a single number: the rise divided by the run, how far the \
+             line climbs for how far it travels sideways. Two points are all you need -- take the \
+             change in y and divide by the change in x. The dividing is the heart of it: climbing 6 \
+             over a run of 2 is steep (slope 3), while the same 6 over a run of 12 is gentle (slope \
+             1/2), so the rise alone tells you nothing until you say what distance bought it. On a \
+             straight line this number is the same wherever you measure it, which is exactly why one \
+             number can stand for the whole line."
+                .into(),
+            "The idea is as old as building and surveying -- a Roman aqueduct held a slope of a foot \
+             or two per thousand so the water ran but did not scour, and the Egyptians had a word, the \
+             'seked', for the run per unit of rise of a pyramid's face. The sign came later and matters: \
+             a positive slope climbs to the right, a negative one falls, zero is flat, and a vertical \
+             line has no slope at all because its run is zero and nothing may be divided by zero. The \
+             word is literally geometry's version of `rate` -- rise per run is y per x, the same 'per \
+             one' move made visible as a tilt."
+                .into(),
+            "It is worth learning because slope is where rate becomes geometry, and geometry is where \
+             calculus lives. Once steepness is a number you can compare hills, roads and trends without \
+             standing on them, you can say precisely what 'twice as steep' means, and -- the real prize \
+             -- you can ask the question a whole branch of mathematics answers: a straight line has one \
+             slope, but what is the slope of a CURVE, whose steepness changes at every point? Holding \
+             slope clearly is the difference between the derivative later being a new idea and its being \
+             obviously the only sensible question to ask."
+                .into(),
+            "You meet it as the gradient on a road sign (a '1 in 5' or '20%' hill is a slope), the \
+             pitch of a roof and a wheelchair ramp's legal limit, the grade of a railway, the steepness \
+             of any trend line on a chart (sales per month, cost per unit), and the fall a drain or \
+             aqueduct needs to run. Its nearest neighbour is `rate` -- a slope is a rate, y per one x, \
+             drawn as a tilt -- and `the_straight_line`, where you read this slope straight off the \
+             graph. It opens directly onto `the_derivative`, which is nothing but the slope of a curve, \
+             measured point by point."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Slope = rise \u{00f7} run: one number for steepness, the same everywhere on a straight \
+                   line, signed by direction (up positive, down negative, flat zero, vertical none). It \
+                   is a rate drawn as a tilt -- and the slope of a curve at a point, the tangent's \
+                   slope, is what a derivative measures."
             .into(),
     }
 }
