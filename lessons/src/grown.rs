@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 34;
+pub const POOL: usize = 35;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -134,7 +134,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         30 => percentage(&mut s),
         31 => ratio(&mut s),
         32 => chance(&mut s),
-        _ => between_any_two(&mut s),
+        33 => between_any_two(&mut s),
+        _ => half_adder(&mut s),
     }
 }
 
@@ -4797,6 +4798,139 @@ fn build_xor(_s: &mut Seed) -> Lesson {
         takeaway: "XOR is not a basic gate -- you build it: (a OR b) AND NOT (a AND b), which is \
                    just 'at least one, but not both' turned into wire. Add one AND for the carry \
                    and you have a one-bit adder, the first brick of every processor."
+            .into(),
+    }
+}
+
+/// The payoff of the whole gate chain: XOR and one AND, side by side, ARE the
+/// circuit that adds two bits.
+///
+/// Sits above `build-xor` (you have now wired XOR by hand) and
+/// `counting-in-base-two` (you know 1 + 1 is '10', a sum digit and a carry). It
+/// is deliberately NOT a construction round: a half adder has TWO outputs, and
+/// the `Build` workbench targets one, so the construction showcase stays in
+/// `build-xor` and this lesson does the thing that round could not -- read the
+/// two output columns side by side and watch them turn out to be two gates you
+/// already own. That reading is the teaching; buttons are the right shape for it.
+fn half_adder(_s: &mut Seed) -> Lesson {
+    let s = _s;
+    let rounds = vec![
+        // The problem that forces a second output: 1 + 1 overflows one bit.
+        Round::numeric(
+            s,
+            "Add two single bits. The biggest total is 1 + 1. Written as an ordinary number, what \
+             is that total?",
+            None,
+            2,
+            &[1, 0, 11],
+            "2 -- and that is the whole problem in one line. A single bit can only say 0 or 1, but \
+             1 + 1 is 2, which in binary is '10': it does not fit in one digit. So adding two bits \
+             needs TWO output bits -- a units digit (the 'sum') and a carry into the next column. \
+             A half adder is exactly the circuit that produces both.",
+        ),
+        // Output column 1: the sum digit. 0,1,1,0 -- which is XOR.
+        Round::worded(
+            s,
+            "Write the UNITS digit of each total: 0+0 gives 0, 0+1 gives 1, 1+0 gives 1, 1+1 gives \
+             0 (carry the 1). That column -- 0, 1, 1, 0 -- is which gate you have already met?",
+            None,
+            "XOR",
+            &["AND", "OR", "NOT"],
+            "XOR. The units digit is 0, 1, 1, 0 -- yes exactly when the two inputs DIFFER, which \
+             is XOR to the letter. That is why the last lesson called XOR the 'sum bit': adding two \
+             bits and ignoring the carry IS asking 'are they different?'. The XOR you wired by hand \
+             in the previous lesson is already half of this adder.",
+        ),
+        // Output column 2: the carry digit. 0,0,0,1 -- which is AND.
+        Round::worded(
+            s,
+            "Now the CARRY digit: a carry happens only when both bits are 1, so that column is 0, \
+             0, 0, 1. Which gate gives exactly that?",
+            None,
+            "AND",
+            &["OR", "XOR", "NOT"],
+            "AND. A carry is produced only by 1 + 1, i.e. only when BOTH inputs are yes -- 0, 0, \
+             0, 1 -- and that is AND exactly. So the second output needs nothing clever: one AND \
+             gate across the same two inputs. The sum is XOR, the carry is AND, read off the two \
+             columns of the very same truth table.",
+        ),
+        // Put it together: what a half adder IS.
+        Round::worded(
+            s,
+            "So what is a half adder, in parts?",
+            None,
+            "one XOR for the sum and one AND for the carry, both reading the same two bits",
+            &[
+                "two XOR gates, one after the other",
+                "an AND gate feeding into an OR gate",
+                "a single XOR gate and nothing else",
+            ],
+            "An XOR and an AND, side by side on the same two inputs -- the XOR gives the sum digit, \
+             the AND gives the carry. That is it: two gates you now understand completely, placed \
+             next to each other, and the pair ADDS two bits. The thing that adds is not mysterious \
+             hardware; it is XOR and AND, which is why this chain was worth climbing.",
+        ),
+        // Why "half", and the ladder to full binary addition.
+        Round::worded(
+            s,
+            "It is called a HALF adder. What can it NOT do, that a 'full' adder can?",
+            None,
+            "accept a carry coming IN from the column before it",
+            &[
+                "add numbers larger than 2",
+                "work with more than two gates",
+                "produce a carry of its own",
+            ],
+            "It cannot take a carry IN. Adding real binary numbers goes column by column, and every \
+             column past the first receives a carry from the one below -- so it has THREE inputs, \
+             not two. A 'full' adder is two half adders plus an OR, and chaining one full adder per \
+             column lets you add numbers of any size. Every processor on Earth adds exactly this \
+             way: a row of these, carrying.",
+        ),
+    ];
+
+    Lesson {
+        slug: "half-adder".into(),
+        title: "The circuit that adds".into(),
+        hook: "You wired XOR by hand last lesson. Put one AND gate beside it and you have built the \
+               thing that adds -- the half adder every computer's arithmetic is stacked from."
+            .into(),
+        idea: vec![
+            "A half adder is the smallest circuit that adds, and it answers one question: what do \
+             you get when you add two single bits? The totals are 0, 1, 1, and -- for 1 + 1 -- two, \
+             which in binary is '10'. Two does not fit in one bit, so the answer needs TWO output \
+             bits: a units digit (the 'sum') and a carry into the next column. Write the sum column \
+             out -- 0, 1, 1, 0 -- and it is XOR; write the carry column -- 0, 0, 0, 1 -- and it is \
+             AND. A half adder is just those two gates reading the same two inputs at once."
+                .into(),
+            "Where it comes from: this is binary column addition, the schoolroom 'carry the one' \
+             done in base two, built out of logic. Shannon's 1937 insight (see `and-or-not`) was \
+             that arithmetic and logic are the same subject -- that a switch circuit can compute a \
+             sum -- and the half adder is the cleanest possible demonstration of it. It is the \
+             bridge from `counting-in-base-two`, where you learned 1 + 1 is '10', to a piece of \
+             hardware that produces that '10' on two wires."
+                .into(),
+            "Why it is worth learning: because it dissolves the mystery of how a machine does \
+             sums. A computer feels like it must contain some special adding essence; it does not. \
+             It contains XOR and AND -- gates you can now draw -- wired so the output bits spell the \
+             answer. Understanding the half adder is understanding that a processor is logic \
+             repeated, not arithmetic hidden. It is also where 'why does it carry?' finally has a \
+             mechanical answer: the carry wire is literally an AND gate noticing both bits were 1."
+                .into(),
+            "Where it is used: the arithmetic logic unit (ALU) of every CPU and GPU is stacks of \
+             these. One half adder plus a way to take a carry IN makes a FULL adder -- two half \
+             adders and an OR -- and a row of full adders, each passing its carry to the next, adds \
+             two whole binary numbers of any width. That ripple of carries is how 32- and 64-bit \
+             addition physically happens. The neighbour you already have is column addition with \
+             'carry the one': a half adder is one column of it, and the carry you were taught to \
+             write above the next column is this AND gate's output wire."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Adding two bits needs two outputs: the sum (0,1,1,0 -- that is XOR) and the \
+                   carry (0,0,0,1 -- that is AND). An XOR and an AND side by side ARE a half adder. \
+                   Give it a carry-in and chain one per column, and you have built binary addition \
+                   itself."
             .into(),
     }
 }

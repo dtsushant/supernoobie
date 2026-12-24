@@ -233,8 +233,6 @@ pub const TO_BUILD: &[(&str, &str)] = &[
     ("slope", "steepness as a number, which is what a derivative is a question about"),
     // ---- the number system, asked for 2026-12-21 ---------------------------
     ("not-a-fraction", "root two cannot be written as a fraction -- proved, with odd and even"),
-    // ---- bits and gates, asked for 2026-12-21 ------------------------------
-    ("half-adder", "XOR and one AND gate is addition. You will have built the adder"),
 ];
 
 /// How deep each lesson sits: 1 for something that assumes nothing, otherwise
