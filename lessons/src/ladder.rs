@@ -166,6 +166,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("negatives", &["below-zero", "difference"]),
     ("factors", &["grouping", "arrays"]),
     ("powers", &["square-numbers", "doublings"]),
+    ("logarithm", &["powers", "multiply-by-ten"]),
     ("ratio", &["sharing", "equal-fractions"]),
     ("percentage", &["fraction-of", "multiply-by-ten"]),
     ("average", &["sharing", "middle"]),

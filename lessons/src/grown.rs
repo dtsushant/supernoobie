@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 38;
+pub const POOL: usize = 39;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -138,7 +138,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         34 => half_adder(&mut s),
         35 => not_a_fraction(&mut s),
         36 => rate(&mut s),
-        _ => slope(&mut s),
+        37 => slope(&mut s),
+        _ => logarithm(&mut s),
     }
 }
 
@@ -6493,6 +6494,166 @@ fn slope(s: &mut Seed) -> Lesson {
                    line, signed by direction (up positive, down negative, flat zero, vertical none). It \
                    is a rate drawn as a tilt -- and the slope of a curve at a point, the tangent's \
                    slope, is what a derivative measures."
+            .into(),
+    }
+}
+
+/// The logarithm: a power read backwards. `powers` asks "what is ten to the
+/// third?" and answers 1000; the logarithm asks the reverse -- "ten to WHAT
+/// power is 1000?" -- and answers 3. So the log of a number is simply the
+/// exponent, the count of tens multiplied together, and the whole subject is
+/// that one swap of what is given for what is wanted.
+///
+/// It sits a rung above `powers` because it is literally its inverse, and it
+/// leans on place value (`multiply-by-ten`): the base-ten ladder a child climbs
+/// writing 10, 100, 1000 IS a logarithm, one step per zero. The figure draws
+/// that ladder -- numbers ten and a thousand apart made into evenly spaced
+/// heights -- because seeing the runaway range squeezed flat is the fastest way
+/// to feel what a log does. Every answer is a whole exponent, so nothing here
+/// needs a table or a calculator.
+fn logarithm(s: &mut Seed) -> Lesson {
+    // A ladder of the powers of a base: the label is the number, the HEIGHT is
+    // its logarithm -- the exponent. `mark` tones the rungs a round leans on, so
+    // the figure can point at the operands without pre-answering the step the
+    // prose is asking the reader to take.
+    let ladder = |base: i64, rungs: i64, mark: &[i64]| -> Visual {
+        let mut v = 1i64;
+        let bars = (1..=rungs)
+            .map(|e| {
+                v *= base;
+                Bar {
+                    label: v.to_string(),
+                    value: e as f64,
+                    tone: if mark.contains(&e) { Tone::Key } else { Tone::Subject },
+                }
+            })
+            .collect();
+        Visual::Bars { bars }
+    };
+
+    let mut rounds = Vec::new();
+
+    // Read a logarithm straight off the base-ten ladder: the height IS the log.
+    rounds.push(Round::numeric(
+        s,
+        "Each step up this ladder multiplies by ten. What height does 1000 reach?",
+        Some(ladder(10, 5, &[3])),
+        3,
+        // Counted the digits (1000 has four) instead of the tens; and one short.
+        &[4, 2],
+        "3, because 1000 is 10\u{00d7}10\u{00d7}10 -- three tens multiplied -- and the logarithm is \
+         exactly that count. log\u{2081}\u{2080}(1000) = 3 says 'ten to the third power is a \
+         thousand'. It is the same as the number of zeros here only because the base is ten; what \
+         it really counts is the multiplications, not the noughts.",
+    ));
+
+    // The defining trick, and the whole reason logs were invented: a log turns
+    // multiplying into adding. The ladder stops at 10000 so 100000 is OFF it --
+    // the reader has to extend by ADDING the heights, not read the answer off.
+    rounds.push(Round::numeric(
+        s,
+        "100 sits at height 2 and 1000 at height 3. Multiply them -- 100 \u{00d7} 1000 -- and the \
+         result lands at what height?",
+        Some(ladder(10, 4, &[2, 3])),
+        5,
+        // Multiplied the heights instead of adding them; and read just one.
+        &[6, 2],
+        "5. This is the whole point of logarithms: multiplying the numbers ADDS their heights. \
+         100\u{00d7}1000 = 100000, which is ten to the fifth, and 2 + 3 = 5. Napier built logs in \
+         1614 for exactly this -- to turn every hard multiplication into an easy addition -- and it \
+         is why a slide rule multiplies by sliding two scales past each other and reading off a sum.",
+    ));
+
+    // Base two: the same idea, and the bridge to information.
+    rounds.push(Round::numeric(
+        s,
+        "Now each step is a DOUBLING, not a tenfold. How many doublings climb from 1 up to 32?",
+        Some(ladder(2, 6, &[5])),
+        5,
+        // One too many (counted 1 as a rung) and one too few.
+        &[6, 4],
+        "5: 1\u{2192}2\u{2192}4\u{2192}8\u{2192}16\u{2192}32 is five doublings, so log\u{2082}(32) = 5. \
+         Read the base and the answer changes but not the idea -- the log is still the count of \
+         factors. Base two is the natural one for computing: log\u{2082} of a number is how many bits \
+         it takes to write, which is why `bits` and `counting-in-base-two` are this lesson in binary.",
+    ));
+
+    // Where it is used, and why the compression matters.
+    rounds.push(Round::worded(
+        s,
+        "The Richter scale is this base-ten ladder. A quake releasing 1000 times the energy of \
+         another sits how far above it?",
+        Some(ladder(10, 5, &[3])),
+        "3 points higher",
+        &["1000 points higher", "1 point higher"],
+        "3 points, because 1000 is three tens multiplied and the scale counts those tens, not the \
+         energy itself. That is why a magnitude 7 is not 'a bit worse' than a 4 but a thousand times \
+         the release. The same squeeze lets decibels, pH and stellar magnitude put enormous ranges on \
+         a scale you can actually read -- a logarithm is a ruler for things that grow by multiplying.",
+    ));
+
+    // The why, stated plainly: what a log scale really represents.
+    rounds.push(Round::worded(
+        s,
+        "Why do loudness, earthquakes and musical pitch all get measured on a log scale?",
+        Some(ladder(2, 6, &[])),
+        "because equal steps mean multiplying by the same factor",
+        &[
+            "because equal steps mean adding the same amount",
+            "because the raw numbers are too big to write down",
+        ],
+        "Because our senses respond to ratios, not raw amounts: a sound feels 'one step' louder when \
+         its intensity multiplies, and an octave up is a doubling of frequency, not a fixed number of \
+         hertz added. A log scale makes equal steps equal MULTIPLYINGS, which is how nature scales, \
+         so it matches how we actually perceive the world. The log is the bridge between multiplying \
+         (how things grow) and adding (how we count), which is the same service `powers` names from \
+         the other side.",
+    ));
+
+    Lesson {
+        slug: "logarithm".into(),
+        title: "The power, read backwards".into(),
+        hook: "A log asks a power's question in reverse: ten to WHAT makes a thousand? Three. That \
+               count of tens is the whole idea."
+            .into(),
+        idea: vec![
+            "A logarithm is a power read backwards. Raising to a power starts with the exponent and \
+             finds the number: ten to the third is a thousand. The logarithm starts with the number \
+             and finds the exponent: 'ten to what power is a thousand?' -- three, written \
+             log\u{2081}\u{2080}(1000) = 3. That is all a log ever is, the exponent that produced the \
+             number, the answer to 'how many of the base, multiplied together, got me here?'. Fix the \
+             base and a power and a logarithm are the same fact looked at from its two ends, which is \
+             why neither makes sense without the other."
+                .into(),
+            "The idea arrived as a labour-saving device. In 1614 John Napier published tables of \
+             logarithms so that astronomers and navigators -- drowning in long multiplications and \
+             divisions of many-figure numbers -- could look each number's log up, ADD instead of \
+             multiply, and look the answer back out. For three hundred years, until the pocket \
+             calculator, that was simply how serious arithmetic was done, and the slide rule is a log \
+             table made of two sliding sticks: line up lengths that stand for logs and you read off a \
+             product as a sum of distances."
+                .into(),
+            "It is worth learning because it is the inverse of the runaway thing. `powers` grow by a \
+             fixed factor and sprint out of sight; the logarithm is the scale that walks back in step \
+             with them, turning a range of 1 to a billion into a tidy 0 to 9. That single move -- \
+             multiplying becomes adding, a factor becomes a step -- is what tames exponential data onto \
+             a graph you can read, and it is why 'log n' is the cost of any method that halves its \
+             problem each time, the quiet reason binary search and a balanced tree are fast."
+                .into(),
+            "So it turns up wherever quantities span huge ranges or are sensed multiplicatively: the \
+             decibel for sound, the Richter scale for earthquakes, pH for acidity, stellar magnitude \
+             for brightness, the octave for pitch (a doubling of frequency), and the time for money at \
+             compound interest to double. In computing, log\u{2082} of a number is the count of bits it \
+             takes to store -- the same lesson in base two. Its nearest neighbour is `powers`, which it \
+             simply undoes; stand them side by side and 'raise to a power' and 'take a logarithm' are \
+             the forward and reverse of one journey."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A logarithm is the exponent: log_b(x) answers 'the base to what power is x?'. It is \
+                   the inverse of a power, it turns multiplying into adding, and it is the natural scale \
+                   for anything -- sound, quakes, bits, growth -- that moves by factors rather than by \
+                   fixed amounts."
             .into(),
     }
 }
