@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 36;
+pub const POOL: usize = 37;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -136,7 +136,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         32 => chance(&mut s),
         33 => between_any_two(&mut s),
         34 => half_adder(&mut s),
-        _ => not_a_fraction(&mut s),
+        35 => not_a_fraction(&mut s),
+        _ => rate(&mut s),
     }
 }
 
@@ -6138,6 +6139,174 @@ fn not_a_fraction(s: &mut Seed) -> Lesson {
         takeaway: "Assume \u{221a}2 = p/q in lowest terms; then p\u{00b2} = 2q\u{00b2} forces both p and q even, so they \
                    shared a factor after all -- a contradiction. \u{221a}2 is irrational: no fraction equals it, \
                    and its decimal never ends or repeats. The lever is 'even square \u{21d2} even root'."
+            .into(),
+    }
+}
+
+/// A rate: a ratio between quantities in DIFFERENT units, reduced to 'per one'.
+///
+/// Sits above `ratio` (which compares like with like and ends by naming this as
+/// the thing it unlocks) and `percentage` (a ratio with its second part pinned
+/// at 100). The one idea is 'per ONE': fix the second quantity at a single unit
+/// -- one hour, one kilo, one minute -- and a single number then stands for the
+/// whole relationship, which is what makes miles-per-hour comparable and
+/// scalable. The closing round is the bridge the derivative is built on: a
+/// steady rate drawn against time is a straight line whose steepness IS the rate,
+/// so `slope` (next on the ladder) and `the_derivative` are this idea made
+/// geometric. Rounds are mostly numeric with whole-number per-one values; the
+/// first carries a Bars figure so the two rates can be compared by length.
+fn rate(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+
+    // 1. The core move: reduce two different totals to 'per one' and compare.
+    //    The figure shows the per-one values as bars, so the comparison the
+    //    prompt asks for is the comparison the eye can make.
+    let cmp: [(i64, i64, i64, i64); 5] = [
+        // (miles_a, hours_a, miles_b, hours_b) -- both speeds whole, b faster.
+        (150, 3, 120, 2),
+        (120, 3, 90, 2),
+        (200, 4, 180, 3),
+        (160, 4, 150, 3),
+        (100, 5, 90, 3),
+    ];
+    let (ma, ha, mb, hb) = cmp[s.between(0, cmp.len() as i64 - 1) as usize];
+    let va = ma / ha;
+    let vb = mb / hb;
+    rounds.push(Round::numeric(
+        s,
+        format!("Car A does {ma} miles in {ha} hours, car B {mb} in {hb}. Faster, in mph?"),
+        Some(Visual::Bars {
+            bars: vec![
+                Bar { label: format!("A {va}"), value: va as f64, tone: Tone::Other },
+                Bar { label: format!("B {vb}"), value: vb as f64, tone: Tone::Subject },
+            ],
+        }),
+        vb,
+        // The slower car, and the raw mile totals that tempt before you divide.
+        &[va, (va + vb) / 2],
+        format!(
+            "{vb}. Different distances over different times cannot be compared head to head -- until \
+             you reduce each to PER ONE HOUR. A is {ma} \u{00f7} {ha} = {va} mph, B is {mb} \u{00f7} {hb} = {vb} \
+             mph, and now the bars line up: B is faster. That is the whole move of a rate -- pin the \
+             second quantity at one, and a single number speaks for the lot.",
+        ),
+    ));
+
+    // 2. The unit rate itself, from a total.
+    let ur: [(i64, i64); 6] = [(24, 4), (36, 6), (30, 5), (42, 6), (40, 8), (27, 3)];
+    let (vol, min) = ur[s.between(0, ur.len() as i64 - 1) as usize];
+    let per = vol / min;
+    rounds.push(Round::numeric(
+        s,
+        format!("A tap fills {vol} litres in {min} minutes. Litres per minute?"),
+        None,
+        per,
+        &[vol + min, vol - min],
+        format!(
+            "{per}. 'Per minute' means FOR ONE minute, so divide the {vol} litres by the {min} minutes: \
+             {vol} \u{00f7} {min} = {per}. Dividing is how you get to 'per one', and once you have the \
+             per-one figure the rate is captured in a single number -- it no longer matters that the \
+             measurement happened to take {min} minutes.",
+        ),
+    ));
+
+    // 3. A rate multiplies to predict -- the add-vs-multiply trap again.
+    let future = per * (min + 2);
+    rounds.push(Round::numeric(
+        s,
+        format!("At {per} litres per minute, how many litres in {} minutes?", min + 2),
+        None,
+        future,
+        // Added the minutes on, and forgot to scale at all.
+        &[per + (min + 2), per],
+        format!(
+            "{future}. A rate MULTIPLIES: {per} litres for each of the {} minutes is {per} \u{00d7} {} = \
+             {future}. You do not add the minutes on ({per} + {} would be wrong) -- 'per one' times the \
+             number of ones is the whole point, which is exactly the scaling you met in `ratio`, now \
+             across two different units.",
+            min + 2,
+            min + 2,
+            min + 2,
+        ),
+    ));
+
+    // 4. What makes a rate a rate -- unlike units -- distinct worded set.
+    rounds.push(Round::worded(
+        s,
+        "What separates a rate from an ordinary ratio?",
+        None,
+        "it compares two DIFFERENT kinds of thing -- miles against hours",
+        &[
+            "its two sides are always equal",
+            "it can only use whole numbers",
+        ],
+        "A ratio compares like with like (boys to girls, both people); a rate compares UNLIKE units -- \
+         miles per hour, pounds per kilo, beats per minute -- and fixes the second at one so a single \
+         number carries the relationship. That 'per' is the signature of a rate, and it is why speed, \
+         price and density are each just one number rather than a pair.",
+    ));
+
+    // 5. The bridge to slope and the derivative -- name the neighbour.
+    rounds.push(Round::worded(
+        s,
+        "A steady rate, drawn as distance against time, is what shape?",
+        None,
+        "a straight line -- and the rate is its steepness",
+        &[
+            "a curve that bends steeper and steeper",
+            "a flat, horizontal line",
+        ],
+        "A straight line. A constant rate adds the same distance every hour, so equal steps across give \
+         equal steps up -- which is a straight line, and its steepness (rise per one across) IS the \
+         rate. This is the doorway to calculus: when the rate itself changes moment to moment the line \
+         bends into a curve, and the rate right now becomes the steepness of the tangent there. That \
+         steepness is `slope`, and measuring it on a curve is what a derivative does -- so a rate is \
+         the plain-language ancestor of both.",
+    ));
+
+    Lesson {
+        slug: "rate".into(),
+        title: "Per one".into(),
+        hook: "Miles per hour, pounds per kilo, beats per minute -- a rate pins the second thing at ONE \
+               so a single number can speak for the whole relationship."
+            .into(),
+        idea: vec![
+            "A rate is a ratio between two quantities measured in DIFFERENT units -- distance and time, \
+             money and weight, drips and minutes -- boiled down to 'per one' of the second. 'Sixty \
+             miles per hour' does not describe a particular journey; it says that FOR EACH ONE hour, \
+             sixty miles go by. Fixing the second quantity at a single unit is the whole trick, because \
+             it turns a relationship between two changing amounts into one fixed number you can compare, \
+             scale and reason with. Get the per-one figure by dividing, and use it by multiplying."
+                .into(),
+            "The idea is old wherever trade and motion are. Merchants have always needed a price per \
+             measure to compare a big sack with a small one, and the study of motion turned on it: \
+             Nicole Oresme in the 14th century, and Galileo decisively in the 17th, treated speed as \
+             distance per time and drew it against time, which is the picture the last round points at. \
+             The word itself is from the Latin 'rata', a reckoned amount -- the same root as 'ratio' and \
+             'ration', because a rate is a ratio you have settled down to a single unit."
+                .into(),
+            "It is worth learning because 'per one' is the universal way to make unlike things \
+             comparable, and almost every number in public life is secretly a rate: speed limits, wages, \
+             interest, inflation, mortality, fuel economy, exchange rates, a heartbeat. Miss the 'per \
+             one' and you compare raw totals and get fooled -- the bigger shop bill is not the dearer \
+             shop, the longer drive is not the faster car. More deeply, a rate is the first form of the \
+             single most important idea in calculus: a rate of CHANGE. Grasp 'per one' here and the \
+             derivative later is not a new idea, only a sharper one."
+                .into(),
+            "You meet rates as speed (mph, m/s), unit prices (the small print on a supermarket shelf), \
+             density (people per square kilometre), flow (litres per minute), wages (pounds per hour), \
+             interest and exchange rates, dosage (mg per kg), and every 'miles per gallon' comparison. \
+             The neighbour you already hold is `ratio`, which ends by naming this as what it unlocks: a \
+             rate is a ratio across different units. `percentage` is its cousin, a ratio pinned at 100 \
+             rather than at 1. And it opens straight onto `slope` and `the_derivative`, where a rate \
+             becomes the steepness of a line -- or, on a curve, of its tangent."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A rate is a ratio across different units, reduced to 'per one': divide to find it, \
+                   multiply to use it. It makes unlike things comparable, and drawn against time a \
+                   steady rate is a straight line whose steepness is the rate -- the seed of the \
+                   derivative."
             .into(),
     }
 }
