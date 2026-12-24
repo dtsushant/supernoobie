@@ -116,6 +116,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, bonds_to_100),
     (2, add_three),
     (2, take_through_ten),
+    (2, ordinals),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4730,6 +4731,124 @@ fn take_through_ten(s: &mut Seed) -> Lesson {
         takeaway: "To take away across ten, land on ten first: drop the ones to reach ten, then take \
                    what is left. Ten-and-under is easy."
             .into(),
+    }
+}
+
+/// Ordinal numbers -- the words for a PLACE in a line (first, second, third),
+/// as opposed to the words for HOW MANY there are. A five-year-old who can count
+/// a row of ducks does not yet have the words for "the one at the front" or "the
+/// third from the left", and the two ideas are genuinely different: "three" is a
+/// size that survives any shuffle, "third" is one exact spot that moves the
+/// moment the ducks do. This is the first time a number names WHERE rather than
+/// HOW MANY, and it is a strand of early number the pool was missing entirely.
+///
+/// The figure is a row coloured in from the left, so the place a dot sits in is
+/// exactly how far you counted to reach it -- the third place is where the third
+/// dot you colour lands. That grounds the new words in the counting the child
+/// already has (`how_many`), read along an ordered line (`number_track`):
+/// position is counting with "which one?" asked on the end instead of "how many?".
+fn ordinals(s: &mut Seed) -> Lesson {
+    const N: i64 = 8; // a line of eight, long enough that a place past the colour always exists
+    // Five distinct places dealt from one shuffle -- four asked as positions, one
+    // counted as a quantity. The places run 2..=7 so both neighbours (one before,
+    // one after) are real words and there is always an empty dot left to point
+    // at. Distinct places give distinct answers, so no two rounds collide even
+    // though the position prompts carry no number of their own. See `Seed::spread`.
+    let deal = s.spread(2, 7, 5);
+    let mut rounds = Vec::new();
+    for i in 0..4 {
+        let p = deal[i];
+        // "Last coloured" lights p dots; "first empty" lights p-1 so the gap
+        // begins at the p-th. Two honestly different ordinal questions off the
+        // same kind of row -- one names the end of the colour, one the start of
+        // the gap -- and both answers are the p-th place.
+        let last_coloured = i % 2 == 0;
+        let lit = if last_coloured { p } else { p - 1 };
+        let fig = Visual::Dots { rows: 1, cols: N as u32, lit: lit as u32, pair: false, struck: 0 };
+        let prompt = if last_coloured {
+            "Colour the dots from the left. The LAST coloured one is in which place?"
+        } else {
+            "Colour the dots from the left. The FIRST empty one is in which place?"
+        };
+        rounds.push(Round::worded(
+            s,
+            prompt,
+            Some(fig),
+            ordinal(p),
+            &[ordinal(p - 1), ordinal(p + 1)],
+            format!(
+                "The {} place. Count along from the left: {} coloured means the colour ends at the \
+                 {} dot and the empty run starts at the very next one, so either way the place in \
+                 question is the {}. 'The {}' is not HOW MANY, it is WHICH ONE -- it names a spot in \
+                 the line, and the spot is just how far you counted to reach it.",
+                ordinal(p),
+                lit,
+                ordinal(lit),
+                ordinal(p),
+                ordinal(p),
+            ),
+        ));
+    }
+    // The contrast that is the whole point: the SAME kind of row answers "how
+    // many?" with a plain number and "which place?" with an ordinal, and they
+    // are different questions about different things.
+    let c = deal[4];
+    let fig = Visual::Dots { rows: 1, cols: N as u32, lit: c as u32, pair: false, struck: 0 };
+    rounds.push(Round::numeric(
+        s,
+        "How MANY dots are coloured?",
+        Some(fig),
+        c,
+        &[c + 1, c - 1],
+        format!(
+            "{c}. This time the answer is a plain {c}, not '{}': 'how many' asks for the SIZE of the \
+             coloured group, and a size is a counting number with nothing on its end. Those very \
+             same {c} dots also make the last one the {} in line -- one picture, but 'how many' and \
+             'which place' are two different questions, and only one of them wears a 'th'.",
+            ordinal(c),
+            ordinal(c),
+        ),
+    ));
+    Lesson {
+        slug: "ordinals".into(),
+        title: "Which place in the line?".into(),
+        hook: "Ducks in a row -- but which one is the THIRD? 'How many' and 'which place' are not \
+               the same question."
+            .into(),
+        idea: vec![
+            "Numbers do two jobs. One is counting: three ducks, five fingers, how MANY there are. \
+             The other is naming a PLACE in a line: the first duck, the third from the front, the \
+             last one. 'Three' is a size you could put in any order; 'third' is one exact spot, and \
+             shuffling the ducks changes which one is third without changing how many there are."
+                .into(),
+            "The two jobs are joined at the hip, which is why the place-words can ride on the \
+             counting a child already has (`how_many`). Lay the row out left to right \
+             (`number_track`) and colour the dots in one at a time: the THIRD place is simply where \
+             the third dot you colour lands. So the place a thing sits in is how far you counted to \
+             reach it -- position is counting with 'which one?' asked at the end instead of 'how \
+             many?'. First, second, third, fourth, fifth: the counting numbers wearing a hat that \
+             says WHERE."
+                .into(),
+        ],
+        rounds,
+        takeaway: "'How many' is a size; 'which place' is a spot in the line. The third place is \
+                   where you land after counting three -- position is counting, asked a new way."
+            .into(),
+    }
+}
+
+/// The place-word for a counting number, 1 through 8 (the longest row a kid
+/// ordinals round draws). Kept small on purpose: nothing here needs "ninth".
+fn ordinal(p: i64) -> &'static str {
+    match p {
+        1 => "first",
+        2 => "second",
+        3 => "third",
+        4 => "fourth",
+        5 => "fifth",
+        6 => "sixth",
+        7 => "seventh",
+        _ => "eighth",
     }
 }
 

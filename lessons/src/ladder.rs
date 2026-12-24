@@ -76,6 +76,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("count-in-threes", &["how-many"]),
     ("number-track", &["one-more-one-less"]),
     ("count-back", &["one-more-one-less"]),
+    ("ordinals", &["how-many", "number-track"]),
     // ---- counting in steps, and the shape of ten --------------------------
     ("count-in-fives", &["count-in-twos"]),
     ("count-in-tens", &["count-in-twos"]),
