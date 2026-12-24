@@ -114,6 +114,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (3, factors),
     (2, double_and_halve),
     (2, bonds_to_100),
+    (2, add_three),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4628,6 +4629,102 @@ fn make_ten(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "To cross ten, fill ten first: give the bigger number just enough to reach ten, \
                    then add what is left. Ten-and-a-bit is easy."
+            .into(),
+    }
+}
+
+/// Adding THREE numbers by hunting for the pair that makes ten -- the first time
+/// a child chooses the ORDER of a sum to make it easy, rather than grinding
+/// left to right.
+///
+/// It stands on two earlier lessons and could not exist without either. From
+/// `bonds_to_ten` comes knowing at a glance which two numbers make ten; from
+/// `add_in_any_order` comes the licence to add them FIRST even when they are not
+/// written next to each other. Distinct from `make_ten`, which bridges a single
+/// pair across ten (8 + 5): here the ten is already sitting inside the three
+/// numbers, hidden by their order, and the skill is spotting it. The figure is a
+/// double ten-frame holding the answer -- the first row fills to ten and the rest
+/// spills over -- so a child who does not yet trust the trick can still count
+/// every dot and land on the same total.
+fn add_three(s: &mut Seed) -> Lesson {
+    // Five distinct ten-bonds and five distinct thirds, dealt from two shuffles
+    // so no two rounds add the same three numbers. `a` and `b = 10 - a` are the
+    // hidden ten; `c` is the leftover, drawn so every total (10 + c) is distinct
+    // and fits the twenty-dot frame. The third is written BETWEEN the pair, so
+    // the ten is never the first two numbers and the child has to find it. See
+    // `Seed::spread`.
+    let aa = s.spread(1, 9, 5);
+    let cc = s.spread(2, 8, 5);
+    let mut rounds = Vec::new();
+    for i in 0..5 {
+        let a = aa[i];
+        let b = 10 - a;
+        let c = cc[i];
+        let total = a + b + c;
+        if i == 4 {
+            // Name the strategy, not just the number: which move comes first.
+            // Wrong answers carry no digits, so they cannot collide with the
+            // right one whatever a, b and c came out as.
+            rounds.push(Round::worded(
+                s,
+                format!("Quick first step for {a} + {c} + {b}?"),
+                Some(Visual::Dots { rows: 2, cols: 10, lit: total as u32, pair: false, struck: 0 }),
+                format!("spot {a} and {b} \u{2014} they make ten"),
+                &["just add left to right", "add the two biggest"],
+                format!(
+                    "Spot the pair that makes ten first: {a} and {b}. Then it is only ten and {c}, \
+                     which is {total} \u{2014} a sum your eyes read without counting. Adding left to right \
+                     reaches the same {total} but drags you across ten the hard way, and 'the two \
+                     biggest' is a red herring: it is TEN you are hunting for, not the biggest number. \
+                     Because order never changes a sum, you are free to take the easy pair first."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("What is {a} + {c} + {b}?"),
+                // A double ten-frame holding the answer: the first row fills to
+                // ten, the leftover spills into the second -- ten-and-a-bit.
+                Some(Visual::Dots { rows: 2, cols: 10, lit: total as u32, pair: false, struck: 0 }),
+                total,
+                // Stopped at the ten and forgot the leftover; and a one-off slip.
+                &[10, total + 1],
+                format!(
+                    "{total}. Do not plod left to right \u{2014} look for the pair that makes ten. Here \
+                     {a} and {b} make ten, even with the {c} written between them, so add those first: \
+                     ten, then {c} more is {total}. The frame shows it \u{2014} the top row fills right up \
+                     to ten and only {c} spills below. Hunting for the ten turns three numbers into an \
+                     easy ten-and-a-bit."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "add-three".into(),
+        title: "Adding three \u{2014} find a ten".into(),
+        hook: "Three numbers to add? Do not plod left to right \u{2014} hunt for the pair that makes \
+               ten, and do that bit first."
+            .into(),
+        idea: vec![
+            "When you add three numbers, you do not have to take them in the order they are written. \
+             Look first for two that make ten \u{2014} like 7 and 3, or 6 and 4 \u{2014} and add those \
+             together first. Now you have a ten, and a ten plus the leftover is easy: 7 + 4 + 3 is not \
+             'seven, then eleven, then fourteen', it is 'the 7 and the 3 make ten, and ten and four is \
+             fourteen'. The ten was hiding inside the three numbers all along; the skill is seeing it."
+                .into(),
+            "This leans on two things you already have. Knowing the pairs that make ten by heart \
+             (`bonds_to_ten`) is what lets you spot the ten in a blink. And the rule that numbers can \
+             be added in any order (`add_in_any_order`) is what makes it allowed to grab that pair \
+             first, even when a different number sits between them. It is the same idea as \
+             `make_ten`, but turned around: there you SPLIT a number to build a ten; here the ten is \
+             already present among the three, waiting to be found. Choosing the easy order is the \
+             first real piece of mental arithmetic \u{2014} the moment adding stops being a march and \
+             starts being a choice."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Adding three numbers, hunt for the pair that makes ten and add it first \u{2014} order \
+                   never changes a sum, and ten-and-a-bit is easy."
             .into(),
     }
 }
