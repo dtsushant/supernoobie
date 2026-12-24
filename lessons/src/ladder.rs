@@ -99,6 +99,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("add-three", &["bonds-to-ten", "add-in-any-order"]),
     ("bonds-to-100", &["make-ten", "count-in-tens"]),
     ("adding-nine", &["make-ten"]),
+    ("take-through-ten", &["make-ten", "count-back"]),
     ("arrays", &["count-in-twos", "altogether"]),
     ("sharing", &["matching", "halving"]),
     ("grouping", &["sharing", "count-in-twos"]),

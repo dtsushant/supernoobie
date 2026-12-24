@@ -115,6 +115,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, double_and_halve),
     (2, bonds_to_100),
     (2, add_three),
+    (2, take_through_ten),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4629,6 +4630,105 @@ fn make_ten(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "To cross ten, fill ten first: give the bigger number just enough to reach ten, \
                    then add what is left. Ten-and-a-bit is easy."
+            .into(),
+    }
+}
+
+/// Subtraction's bridge: the mirror of `make_ten`. To take 5 from 13 you do not
+/// count back five stones; you drop just enough to land ON ten -- here 3, the
+/// ones of 13 -- and then take the rest from below ten. 13 take 3 is 10, take 2
+/// more is 8. Ten is the easy place to pass through going down, exactly as it is
+/// the easy place to build going up.
+///
+/// Distinct from `take_away` and `count_back` (remove one at a time) and from
+/// `difference` (the gap between two numbers): here the METHOD is the lesson --
+/// break the number you are taking at ten so you never cross it the hard way. It
+/// rests on `make_ten` (the same bridge, going up) and on the bonds to ten
+/// (`bonds_to_ten`), which say at a glance how big that first step down is.
+///
+/// The figure is a ten-frame holding the ANSWER, so a child who does not trust
+/// the trick yet counts the dots left and lands on the same number -- and sees
+/// it sitting just short of a full row of ten.
+fn take_through_ten(s: &mut Seed) -> Lesson {
+    // Every (minuend, taken) that genuinely crosses ten: the number taken is
+    // bigger than the ones of the minuend, so it cannot come off without passing
+    // ten, and what is left is a single digit from 2 to 9. Dealt from one shuffle
+    // so no two rounds subtract the same pair. See `Seed::spread`.
+    let cases: Vec<(i64, i64)> = (11..=18)
+        .flat_map(|m| (2..=9).map(move |t| (m, t)))
+        .filter(|&(m, t)| t > m - 10 && (2..=9).contains(&(m - t)))
+        .collect();
+    let deal = s.order(cases.len());
+    let mut rounds = Vec::new();
+    for i in 0..5 {
+        let (m, t) = cases[deal[i]];
+        let left = m - t; // the answer
+        let down_to_ten = m - 10; // the ones of the minuend: step one, down to ten
+        let below = t - down_to_ten; // step two, below ten
+        if i == 4 {
+            // Name the move, not the number. The wrong answers carry no digits,
+            // so they cannot collide with the right one whatever m and t were.
+            rounds.push(Round::worded(
+                s,
+                format!("Taking {t} from {m}, what is the easy first step?"),
+                Some(Visual::Dots { rows: 2, cols: 10, lit: left as u32, pair: false, struck: 0 }),
+                format!("drop {down_to_ten} to land on ten"),
+                &["take all of it off in one jump", "count back one at a time"],
+                format!(
+                    "Drop {down_to_ten} first to land exactly on ten, because {down_to_ten} is the \
+                     ones of {m}. That leaves {below} still to take, and ten take {below} is {left} \
+                     \u{2014} a step below ten your eyes read without counting. Counting back one at \
+                     a time reaches the same {left} the slow way, and taking all {t} off at once is \
+                     the very crossing-ten you are trying to dodge. Break the {t} at ten and you \
+                     never meet the hard number head on."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                format!("What is {m} take away {t}?"),
+                // A double ten-frame holding what is LEFT: count the filled dots,
+                // and see the answer sitting just short of a full row of ten.
+                Some(Visual::Dots { rows: 2, cols: 10, lit: left as u32, pair: false, struck: 0 }),
+                left,
+                // Stopped on ten and forgot the rest of the step; and counted the
+                // whole pile as if nothing had gone.
+                &[10, m],
+                format!(
+                    "{left}. Do not count back {t} stones \u{2014} drop just enough to land on ten \
+                     first. {m} take {down_to_ten} is ten (that {down_to_ten} is the ones of {m}), \
+                     and then ten take the last {below} is {left}. The frame shows it \u{2014} {left} \
+                     dots left, a whisker short of a full ten. Landing on ten on the way down turns a \
+                     hard take-away into an easy ten-and-under."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "take-through-ten".into(),
+        title: "Take away through ten".into(),
+        hook: "13 take 5? Drop 3 to land on ten, then 2 more. Eight \u{2014} and you never crossed \
+               ten the hard way."
+            .into(),
+        idea: vec![
+            "Crossing ten going DOWN is the hard part of taking away, and the same trick that makes \
+             adding across ten easy makes it easy too: stop ON ten on the way. To take 5 from 13, do \
+             not count back five \u{2014} notice 13 is just 3 past ten, so drop that 3 first and you \
+             are standing on ten. Now there are only 2 left to take, and ten take 2 is 8. You never \
+             had to count across ten; you landed on it and stepped down from there."
+                .into(),
+            "This is `make_ten` read backwards. There you gave the bigger number just enough to \
+             BUILD a ten; here you take just enough to LAND on a ten, and both work because ten is \
+             the number your eyes know best. It is why the pairs that make ten (`bonds_to_ten`) are \
+             worth knowing cold: they tell you in a blink how far a number is from ten, which is the \
+             size of that first step. And it is a different route from counting back one stone at a \
+             time (`count_back`) \u{2014} one clean step to ten, then one easy step below it, instead \
+             of a long nervous shuffle across the hardest number there is."
+                .into(),
+        ],
+        rounds,
+        takeaway: "To take away across ten, land on ten first: drop the ones to reach ten, then take \
+                   what is left. Ten-and-under is easy."
             .into(),
     }
 }
