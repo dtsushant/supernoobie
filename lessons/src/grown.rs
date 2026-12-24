@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 39;
+pub const POOL: usize = 40;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -139,7 +139,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         35 => not_a_fraction(&mut s),
         36 => rate(&mut s),
         37 => slope(&mut s),
-        _ => logarithm(&mut s),
+        38 => logarithm(&mut s),
+        _ => combinations(&mut s),
     }
 }
 
@@ -6654,6 +6655,185 @@ fn logarithm(s: &mut Seed) -> Lesson {
                    the inverse of a power, it turns multiplying into adding, and it is the natural scale \
                    for anything -- sound, quakes, bits, growth -- that moves by factors rather than by \
                    fixed amounts."
+            .into(),
+    }
+}
+
+/// `n choose k`, exact. The running product is a binomial coefficient at every
+/// step, so each division is whole -- no factorials big enough to overflow for
+/// the small rows a lesson draws.
+fn choose(n: i64, k: i64) -> i64 {
+    if k < 0 || k > n {
+        return 0;
+    }
+    let k = k.min(n - k);
+    let mut c = 1i64;
+    for i in 0..k {
+        c = c * (n - i) / (i + 1);
+    }
+    c
+}
+
+/// Combinations -- "n choose k", the number of ways to pick k things from n when
+/// the order of the picking does not matter. The gap it fills: the pool could
+/// count arrangements (a permutation is multiplication) but had no lesson on the
+/// far commoner question, where a hand of cards is the same hand however it is
+/// dealt and a committee is the same committee whoever was named first. The
+/// whole idea is one correction: count the ORDERED ways, then divide out the
+/// orderings you were never asked to distinguish.
+///
+/// The figure is a row of Pascal's triangle drawn as bars -- the k-th bar is
+/// C(n,k) tall -- so the symmetric hump that `bell_curve` is built from is on
+/// screen from the first round, and "choose 3 from 6" is literally the tallest
+/// bar. It leans on `arrays` (arranging is multiplying) and `grouping` (dividing
+/// out the duplicates), and every answer is a small whole number read off or
+/// checked by hand.
+fn combinations(s: &mut Seed) -> Lesson {
+    // A row of Pascal's triangle as bars: bar j is C(n,j) tall and labelled with
+    // j, the size of the group you are choosing. `mark` tones the entries a round
+    // is pointing at, Key, without hiding the rest of the hump they sit in.
+    let pascal = |n: i64, mark: &[i64]| -> Visual {
+        let bars = (0..=n)
+            .map(|j| Bar {
+                label: j.to_string(),
+                value: choose(n, j) as f64,
+                tone: if mark.contains(&j) { Tone::Key } else { Tone::Subject },
+            })
+            .collect();
+        Visual::Bars { bars }
+    };
+
+    let mut rounds = Vec::new();
+
+    // Start with the smallest case where order mattering is visible: pairs.
+    rounds.push(Round::numeric(
+        s,
+        "In how many ways can you choose 2 people from 4 to sit together?",
+        Some(pascal(4, &[2])),
+        6,
+        // The ordered count (4\u{00d7}3, forgot that a pair is one pair either way),
+        // and a naive 4\u{00d7}2.
+        &[12, 8],
+        "6. There are 4 choices for one seat and 3 for the other, which is 12 ORDERED pairs -- but \
+         'Ann then Bob' and 'Bob then Ann' are the same two people sitting together, so every pair \
+         got counted twice. Divide the 12 by the 2 orderings and you get 6. That single division, \
+         ordered-count over the orderings you do not care about, is the whole of 'choosing'.",
+    ));
+
+    // Make the division by k! explicit, with k = 3.
+    rounds.push(Round::numeric(
+        s,
+        "Out of 5 players, how many different teams of 3 can you pick (a team is the same team \
+         whoever was chosen first)?",
+        Some(pascal(5, &[3])),
+        10,
+        // The ordered line-up 5\u{00d7}4\u{00d7}3, and a plausible near-miss.
+        &[60, 15],
+        "10. Picking them in order gives 5\u{00d7}4\u{00d7}3 = 60 line-ups, but a team of 3 can itself \
+         be ordered 3\u{00d7}2\u{00d7}1 = 6 ways, and all 6 are the SAME team. So divide: 60 \u{00f7} 6 \
+         = 10. In general 'n choose k' is the ordered count n\u{00d7}(n-1)\u{00d7}\u{2026} down k terms, \
+         divided by k! -- arrange, then unarrange exactly the part you did not want to see.",
+    ));
+
+    // The peak of the row -- and the explicit bridge to the bell curve.
+    rounds.push(Round::numeric(
+        s,
+        "This is a row of Pascal's triangle. How many ways are there to choose 3 things from 6 -- the \
+         tallest bar?",
+        Some(pascal(6, &[3])),
+        20,
+        // Ordered count 6\u{00d7}5\u{00d7}4, and one just off the peak.
+        &[120, 18],
+        "20. It is 6\u{00d7}5\u{00d7}4 \u{00f7} 3! = 120 \u{00f7} 6 = 20, and it is the tallest bar \
+         because the middle is where the most groups live. This is the very '20 ways to get 3 heads \
+         in 6 tosses' that `bell_curve` is made of: the heights of a binomial are these choose-counts, \
+         which is why the curve humps in the middle and thins at the edges.",
+    ));
+
+    // Symmetry, as reasoning rather than a remembered fact.
+    rounds.push(Round::worded(
+        s,
+        "Choosing 2 from 6 and choosing 4 from 6 both give 15. Why is that no coincidence?",
+        Some(pascal(6, &[2, 4])),
+        "every group of 2 you take leaves a group of 4 behind, so the choices pair up exactly",
+        &[
+            "because 2 and 4 happen to add up to 6",
+            "a coincidence for small numbers that stops for larger ones",
+        ],
+        "Every time you choose 2 to keep, you have AT THE SAME TIME chosen the 4 to leave -- each \
+         selection of 2 is matched one-to-one with a selection of 4, so there must be exactly as many \
+         of each. That is C(n,k) = C(n,n-k), the mirror symmetry you can see in the row, and it is why \
+         a long computation of 'choose 98 from 100' is really the easy 'choose 2 from 100'.",
+    ));
+
+    // Why it is worth knowing, and where it lives.
+    rounds.push(Round::worded(
+        s,
+        "These row entries 1, 4, 6, 4, 1 are not only a counting curiosity. What else are they?",
+        Some(pascal(4, &[])),
+        "the coefficients when you multiply (a + b) out four times",
+        &[
+            "the first four square numbers",
+            "a pattern with no use outside games of chance",
+        ],
+        "They are the binomial coefficients: (a+b)\u{2074} = a\u{2074} + 4a\u{00b3}b + 6a\u{00b2}b\u{00b2} \
+         + 4ab\u{00b3} + b\u{2074}, and the 1, 4, 6, 4, 1 are exactly '4 choose 0, 1, 2, 3, 4' -- because \
+         each term counts how many ways to pick b from the four brackets. That is why choosing turns up \
+         everywhere from the bell curve and `chance` to error-correcting codes: whenever something can \
+         happen in several indistinguishable ways, this is the count of them.",
+    ));
+
+    Lesson {
+        slug: "combinations".into(),
+        title: "Choosing, when order does not matter".into(),
+        hook: "A hand of five cards is the same hand however it is dealt. Counting things that do not \
+               care about order is its own arithmetic -- and the shape of the bell curve."
+            .into(),
+        idea: vec![
+            "'n choose k' is the number of ways to pick k things out of n when the order you pick them \
+             in does not matter. It is the quieter twin of arranging. Arranging cares about order -- \
+             three runners finishing gold, silver, bronze is a different result from bronze, silver, \
+             gold -- and you count arrangements by plain multiplication: 5 ways for first, 4 for \
+             second, 3 for third. Choosing throws that order away: a team, a hand of cards, a committee \
+             is the same whoever was named first. So you count the ordered ways and then DIVIDE by the \
+             number of orderings you were never asked to tell apart. Written out that is n!/(k!(n-k)!), \
+             but the sentence matters more than the symbols: arrange everything, then unarrange the \
+             part you did not care about."
+                .into(),
+            "The triangle of these numbers is ancient -- Pingala in India wrote about it over two \
+             thousand years ago, and it carries the names of al-Karaji, Omar Khayyam, and Yang Hui long \
+             before Pascal. What Pascal added, in a famous 1654 exchange of letters with Fermat over how \
+             to fairly split the stakes of an interrupted gambling game, was to tie this counting to \
+             chance -- and in doing so the two of them founded probability theory. The rule that builds \
+             the triangle, each number the sum of the two above it, is itself a piece of reasoning: a \
+             group of k from n either does or does not contain the last item, and those two cases are \
+             the two numbers overhead."
+                .into(),
+            "It is worth learning because an enormous fraction of 'how likely' questions are really \
+             'how many ways' questions wearing a disguise, and the ways are combinations. You cannot \
+             work out the chance of a flush, or of exactly three heads in ten tosses, or of two people \
+             in a room sharing a birthday, without counting selections -- and once you can count them, \
+             the probability is just that count over the total. The coefficients you get are the same \
+             numbers that appear when you multiply out (a+b) raised to a power, so choosing is also the \
+             engine of the binomial theorem; algebra and probability turn out to be counting the same \
+             thing."
+                .into(),
+            "So it shows up wherever outcomes come in indistinguishable bundles: the odds in poker and \
+             the lottery, the binomial distribution and every bell curve built from it, how many teams \
+             or committees or subsets a set has, the number of paths through a grid, and the design of \
+             error-correcting codes. Its nearest neighbour is the permutation -- arranging, where order \
+             DOES matter -- and a combination is simply a permutation with the k! orderings divided \
+             out; stand them together and the whole subject is that one division. From there it opens \
+             straight onto `bell_curve`, whose heights are these counts, and `chance`, where they \
+             become probabilities."
+                .into(),
+        ],
+        rounds,
+        takeaway: "'n choose k' counts selections where order is ignored: take the ordered count and \
+                   divide by the k! reorderings, giving n!/(k!(n-k)!). These are Pascal's triangle and \
+                   the binomial coefficients, they are symmetric because choosing k also chooses the \
+                   n-k left behind, and they turn 'how likely' into 'how many ways' -- the counting \
+                   underneath the bell curve."
             .into(),
     }
 }
