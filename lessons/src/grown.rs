@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 40;
+pub const POOL: usize = 41;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -140,7 +140,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         36 => rate(&mut s),
         37 => slope(&mut s),
         38 => logarithm(&mut s),
-        _ => combinations(&mut s),
+        39 => combinations(&mut s),
+        _ => inclusion_exclusion(&mut s),
     }
 }
 
@@ -6834,6 +6835,170 @@ fn combinations(s: &mut Seed) -> Lesson {
                    the binomial coefficients, they are symmetric because choosing k also chooses the \
                    n-k left behind, and they turn 'how likely' into 'how many ways' -- the counting \
                    underneath the bell curve."
+            .into(),
+    }
+}
+
+/// Inclusion-exclusion -- counting "A or B" when the two groups overlap. The gap
+/// it fills: `and_or_not` names union and intersection as logic, and `chance`
+/// uses the addition rule, but nothing on the site COUNTS a union, and the one
+/// correction it needs -- subtract the overlap, because adding the groups counts
+/// the shared part twice -- is the counting skeleton under both. One idea: to
+/// count everyone in A or B, add the two sizes, then take the overlap back out
+/// once.
+///
+/// The figure cuts the union into its three disjoint pieces as bars -- only-A,
+/// both, only-B -- so the thing being double-counted is the middle bar you can
+/// point at, and the answer is just the three heights added. Every count is a
+/// small whole number; it leans on `altogether` (adding the groups) and
+/// `take_away` (subtracting the overlap).
+fn inclusion_exclusion(s: &mut Seed) -> Lesson {
+    // The union split into the three parts that do not overlap: only-A, both,
+    // only-B. Their heights add to |A or B|, and the shared middle -- the part
+    // adding the two groups counts twice -- is toned Key.
+    let split = |only_a: i64, both: i64, only_b: i64| -> Visual {
+        Visual::Bars {
+            bars: vec![
+                Bar { label: "only first".into(), value: only_a as f64, tone: Tone::Subject },
+                Bar { label: "both".into(), value: both as f64, tone: Tone::Key },
+                Bar { label: "only second".into(), value: only_b as f64, tone: Tone::Other },
+            ],
+        }
+    };
+
+    let mut rounds = Vec::new();
+
+    // The basic correction: add, then subtract the overlap once.
+    rounds.push(Round::numeric(
+        s,
+        "20 people like tea, 15 like coffee, and 8 like BOTH. How many like at least one of them?",
+        Some(split(12, 8, 7)),
+        27,
+        // Forgot the overlap entirely (just added); and added the overlap a third
+        // time instead of subtracting it.
+        &[35, 43],
+        "27. Adding 20 + 15 = 35 counts the 8 who like both ONCE in the tea pile and again in the \
+         coffee pile -- twice over. Subtract that 8 back out once and you get 27. In symbols \
+         |A \u{222a} B| = |A| + |B| \u{2212} |A \u{2229} B|: add the parts, then remove the double-counted \
+         middle. The bars show it -- 12 only-tea, 8 both, 7 only-coffee, which add straight to 27.",
+    ));
+
+    // A second instance, so the rule is seen not just read.
+    rounds.push(Round::numeric(
+        s,
+        "In a class, 18 play football and 12 play chess; 5 play both. How many play at least one?",
+        Some(split(13, 5, 7)),
+        25,
+        // Added without correcting; and subtracted twice.
+        &[30, 20],
+        "25. 18 + 12 = 30, but the 5 who do both are in each of those counts, so they are counted \
+         twice -- take the 5 out once to get 25. Not twice: the overlap was double-counted, not \
+         triple-counted, so it comes out exactly one time. |A \u{222a} B| = 18 + 12 \u{2212} 5 = 25.",
+    ));
+
+    // Run the formula backwards to find the overlap -- the same rule, rearranged.
+    rounds.push(Round::numeric(
+        s,
+        "14 pupils own a cat, 9 own a dog, and 20 own at least one of the two. How many own BOTH?",
+        Some(split(11, 3, 6)),
+        3,
+        // |A|+|B| (ignored the union figure); and |union|-one-group only.
+        &[23, 6],
+        "3. The same rule read in reverse: 14 + 9 = 23 counts the both-owners twice, and the true \
+         total of distinct owners is 20, so the extra 23 \u{2212} 20 = 3 IS the overlap. Rearranging \
+         |A \u{222a} B| = |A| + |B| \u{2212} |A \u{2229} B| gives |A \u{2229} B| = |A| + |B| \u{2212} \
+         |A \u{222a} B| -- whenever three of the four counts are known, the fourth drops out.",
+    ));
+
+    // Why the subtraction is forced, as reasoning rather than a recipe.
+    rounds.push(Round::worded(
+        s,
+        "Why can you not simply add the two group sizes to count how many are in one group or the \
+         other?",
+        Some(split(9, 4, 6)),
+        "anyone in both groups gets counted once in each, so adding counts them twice",
+        &[
+            "because the two groups are usually different sizes",
+            "you can, as long as both groups are small enough",
+        ],
+        "Because the overlap belongs to both groups, so plain addition lists each shared member \
+         twice -- once under A, once under B. Size has nothing to do with it; a single person in \
+         both is already one too many. The fix is to subtract the overlap exactly once, which is why \
+         the rule is called inclusion-exclusion: include everything, then exclude what you \
+         double-counted. If the groups do not overlap at all, the overlap is zero and plain adding \
+         was right all along.",
+    ));
+
+    // Where the same skeleton turns up.
+    rounds.push(Round::worded(
+        s,
+        "This 'add the parts, subtract the overlap' rule is the counting skeleton of which everyday \
+         formula?",
+        Some(split(10, 5, 8)),
+        "the probability rule P(A or B) = P(A) + P(B) \u{2212} P(A and B)",
+        &[
+            "the rule for independent chances, P(A and B) = P(A) \u{00d7} P(B)",
+            "the order of operations, brackets before multiplying",
+        ],
+        "The addition rule for probability is inclusion-exclusion with the counts turned into \
+         fractions of the whole: the chance of A or B is the chance of A plus the chance of B minus \
+         the chance of both, for exactly the same reason -- the overlap would otherwise be counted \
+         twice. The same idea sweeps far wider: a database counting rows matching one condition OR \
+         another, a survey with people in several categories, and the sieve that counts how many \
+         numbers up to n dodge every small prime. Its logical neighbour is the OR of `and_or_not` \
+         (union is OR), and its probabilistic one is `chance`.",
+    ));
+
+    Lesson {
+        slug: "inclusion-exclusion".into(),
+        title: "Counting 'A or B' when they overlap".into(),
+        hook: "20 like tea, 15 like coffee -- but not 35 like one or the other, because some like \
+               both and you just counted them twice."
+            .into(),
+        idea: vec![
+            "Inclusion-exclusion is the rule for counting how many things are in one group OR \
+             another when the groups can share members. The naive move -- add the two sizes -- is \
+             wrong the moment they overlap, because anyone who belongs to both has been counted once \
+             in each group, so they appear twice in the sum. The correction is a single subtraction: \
+             add the two sizes, then take the overlap back out once. Written down it is \
+             |A \u{222a} B| = |A| + |B| \u{2212} |A \u{2229} B|, but the sentence is the thing to keep -- \
+             include both groups whole, then exclude the part you double-counted. If the groups never \
+             overlap, that shared part is zero and the rule collapses back to plain addition, which is \
+             the special case people wrongly assume always holds."
+                .into(),
+            "The picture behind it is the Venn diagram, two overlapping circles that John Venn drew in \
+             1880 to make exactly this visible: the lens where the circles cross is the piece the two \
+             counts share. The idea does not stop at two groups. For three it becomes add the three, \
+             subtract the three pairwise overlaps, then ADD the triple overlap back -- the \
+             corrections alternate in and out, which is where the long name comes from, and the \
+             pattern runs on for any number of sets. That alternating sieve was put on a firm footing \
+             by de Moivre and Legendre as a way of counting what is left after you strike out several \
+             overlapping families."
+                .into(),
+            "It is worth learning because overlapping groups are the normal case, not a special one, \
+             and almost every attempt to count 'how many altogether' across categories goes wrong in \
+             precisely this way. It is the counting that sits underneath the addition rule of \
+             probability -- P(A or B) = P(A) + P(B) \u{2212} P(A and B) is this exact rule with the \
+             counts written as fractions of the whole -- so understanding it once fixes a whole class \
+             of probability mistakes at their root. Rearranged, it also lets you find a hidden overlap \
+             from three totals you can measure, which is how surveys recover 'how many do both' \
+             without asking."
+                .into(),
+            "So it turns up wherever things fall into categories that are not tidy and separate: a \
+             database counting records that match one condition or another, a survey where people tick \
+             several boxes, the count of how many numbers up to a million are divisible by 2 or 3 or 5, \
+             the sieve of Eratosthenes made quantitative, and the derangement count of how many ways \
+             nothing lands in its own place. Its nearest neighbour on this site is the OR of \
+             `and_or_not` -- a union is an OR, and this counts it -- with `chance` on the probability \
+             side, where the very same subtraction keeps the overlap from being counted twice."
+                .into(),
+        ],
+        rounds,
+        takeaway: "To count A or B, add the two sizes and subtract the overlap once: \
+                   |A \u{222a} B| = |A| + |B| \u{2212} |A \u{2229} B|, because adding alone counts the \
+                   shared members twice. Rearrange it to find a hidden overlap, extend it with \
+                   alternating signs for more groups, and recognise it as the counting skeleton of \
+                   probability's addition rule."
             .into(),
     }
 }

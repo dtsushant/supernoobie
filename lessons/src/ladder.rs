@@ -139,6 +139,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("expected-value", &["fractions", "doubles", "chance"]),
     ("natural-frequencies", &["expected-value", "percentage"]),
     ("combinations", &["arrays", "grouping"]),
+    ("inclusion-exclusion", &["altogether", "take-away"]),
     ("bell-curve", &["expected-value", "reading-a-chart", "average"]),
     ("big-o", &["doublings", "square-numbers", "powers"]),
     ("dot-product", &["area", "coordinates"]),
