@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 42;
+pub const POOL: usize = 43;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -142,7 +142,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         38 => logarithm(&mut s),
         39 => combinations(&mut s),
         40 => inclusion_exclusion(&mut s),
-        _ => taylor_series(&mut s),
+        41 => taylor_series(&mut s),
+        _ => sine_and_cosine(&mut s),
     }
 }
 
@@ -6697,6 +6698,211 @@ fn taylor_series(s: &mut Seed) -> Lesson {
         takeaway: "A Taylor series rebuilds a curved function from its derivatives at one point -- the \
                    tangent first, then a power-over-factorial term for each further wrinkle -- which is \
                    how sin, e\u{02E3} and the rest become polynomials a machine can actually add up."
+            .into(),
+    }
+}
+
+/// Sine and cosine, read off a circle rather than a triangle.
+///
+/// The site referenced sines and cosines in `dot_product` and `complex_rotation`
+/// but never taught them, and the owner named "trigonometry as circles rather
+/// than triangles" as a missing area outright. This is that lesson, and it is
+/// deliberately the circle picture, not the SOH-CAH-TOA one: a point goes round
+/// a circle of radius 1, its height above the middle IS the sine of the angle
+/// and its distance across IS the cosine. The right triangle a textbook draws is
+/// just this picture with the radius as its hypotenuse -- which is why
+/// sin\u{00b2} + cos\u{00b2} = 1 is nothing but Pythagoras on a radius of 1.
+///
+/// It sits on `coordinates` (height and across are a point's two coordinates)
+/// and `pythagoras` (the identity), and it opens the door to Fourier later --
+/// the fact that a circle, unrolled, is a wave is the whole reason sine outgrew
+/// triangles. Every answer is a whole number read off a cardinal point of the
+/// circle (0, 1, -1), never a value needing a table or calculator.
+fn sine_and_cosine(s: &mut Seed) -> Lesson {
+    use std::f64::consts::TAU;
+    // A point on the unit circle, with the circle sketched as a ring of faint
+    // dots and the radius drawn to the point. The height and across LEGS are
+    // added only for a slanted point: on a cardinal point one leg has zero
+    // length, and a zero-length arrow has no direction to draw -- exactly the
+    // NaN the figure checker exists to catch.
+    let circ = |px: f64, py: f64, legs: bool| -> Visual {
+        let rim: Vec<Dot> = (0..24)
+            .map(|i| {
+                let a = i as f64 * TAU / 24.0;
+                Dot { at: (a.cos(), a.sin()), label: String::new(), tone: Tone::Quiet }
+            })
+            .collect();
+        let mut arrows = vec![Arrow {
+            from: (0.0, 0.0),
+            to: (px, py),
+            label: "radius 1".into(),
+            tone: Tone::Subject,
+        }];
+        if legs {
+            arrows.push(Arrow {
+                from: (px, 0.0),
+                to: (px, py),
+                label: "height = sin".into(),
+                tone: Tone::Key,
+            });
+            arrows.push(Arrow {
+                from: (0.0, 0.0),
+                to: (px, 0.0),
+                label: "across = cos".into(),
+                tone: Tone::Other,
+            });
+        }
+        Visual::Plane {
+            span: 1.6,
+            arrows,
+            dots: vec![Dot { at: (px, py), label: "P".into(), tone: Tone::Subject }],
+            fill: rim,
+        }
+    };
+
+    let mut rounds = Vec::new();
+
+    // 1. What sine actually IS -- the height of a point on the circle.
+    rounds.push(Round::worded(
+        s,
+        "A point sits on a circle of radius 1. What does the SINE of its angle measure?",
+        Some(circ(0.6, 0.8, true)),
+        "how high the point is above the middle",
+        &[
+            "how far the point has travelled around the rim",
+            "the length of the radius",
+            "the angle itself, counted in degrees",
+        ],
+        "The sine is the HEIGHT of the point above the middle line, and the cosine is how far ACROSS it \
+         is -- the point's two coordinates, nothing more. The right-angled triangle in a textbook is \
+         just this picture with the radius as its sloping side, so sine and cosine were never really \
+         about triangles; they are about going round. Seeing them as a point's `coordinates` is the \
+         whole shift this lesson is for.",
+    ));
+
+    // 2. At the top, the height is the whole radius: sin = 1, its largest ever.
+    rounds.push(Round::numeric(
+        s,
+        "The point has gone a quarter of the way round, to the very top. How high is it above the \
+         middle -- its sine?",
+        Some(circ(0.0, 1.0, false)),
+        1,
+        // Thought the top means zero height, and doubled the radius.
+        &[0, 2],
+        "One. At the top the point is a full radius up, so its height equals the radius: sin = 1. That \
+         is the largest a sine is ever allowed to be, because nothing on a circle of radius 1 can sit \
+         higher than 1 above the middle. A quarter turn is the 90\u{00b0} you know; here it is simply \
+         'straight up', and the number is just the height.",
+    ));
+
+    // 3. Out to the left, the across is one radius in the NEGATIVE direction.
+    rounds.push(Round::numeric(
+        s,
+        "Now the point is halfway round, out to the far left. How far ACROSS from the middle is it -- \
+         its cosine?",
+        Some(circ(-1.0, 0.0, false)),
+        -1,
+        // Forgot the sign (left is negative), and confused it with the height.
+        &[1, 0],
+        "Minus one. Cosine is the sideways coordinate, and on the far left the point is one whole radius \
+         to the LEFT of the middle -- so cos = -1, the minus meaning 'left' exactly as it does on a \
+         number line. Its height there is 0. Round the circle the pair (across, up) = (cos, sin) walks \
+         (1,0) \u{2192} (0,1) \u{2192} (-1,0) \u{2192} (0,-1) and home, which is the whole of where the \
+         signs come from.",
+    ));
+
+    // 4. sin^2 + cos^2 = 1 -- Pythagoras on a radius of 1.
+    rounds.push(Round::numeric(
+        s,
+        "Back at a slanted point: its height is sin, its across is cos, and the radius is 1. What is \
+         sin\u{00b2} + cos\u{00b2}?",
+        Some(circ(0.6, 0.8, true)),
+        1,
+        // Thought the squares cancel to 0, and added the two radii to 2.
+        &[0, 2],
+        "One, always -- for every angle there is. The height and the across are the two short sides of \
+         a right triangle whose sloping side is the radius, so by `pythagoras` their squares add to the \
+         radius squared: sin\u{00b2} + cos\u{00b2} = 1\u{00b2} = 1. This single identity is the backbone \
+         of all trigonometry, and it is not a new fact to memorise -- it is Pythagoras standing on a \
+         circle of radius 1.",
+    ));
+
+    // 5. Round and round makes a wave -- why sine describes everything cyclic.
+    let wave: Vec<(f64, f64)> = (0..=120)
+        .map(|k| {
+            let turns = k as f64 * 2.0 / 120.0;
+            (turns, (turns * TAU).sin())
+        })
+        .collect();
+    rounds.push(Round::worded(
+        s,
+        "As the point keeps going round and round, what does its height do over time?",
+        Some(Visual::Graph {
+            pts: wave,
+            segs: vec![],
+            dots: vec![Dot { at: (0.25, 1.0), label: "top".into(), tone: Tone::Key }],
+            xlabel: "turns".into(),
+            ylabel: "height (sin)".into(),
+        }),
+        "rises and falls, over and over -- it traces a wave",
+        &[
+            "climbs higher and higher without stopping",
+            "settles down onto a single value",
+            "jumps about with no pattern",
+        ],
+        "It makes a wave. Going round once, the height runs 0 \u{2192} 1 \u{2192} 0 \u{2192} -1 \u{2192} 0 \
+         and then repeats every full turn; drawn against the angle, that is the sine wave itself. This is \
+         why sine is the natural language of everything that cycles -- a plucked string and the sound it \
+         makes, the tides, a child on a swing, the alternating voltage in the wall, a light wave. A \
+         circle unrolled is a wave, and that one fact is why trigonometry grew far past the triangle it \
+         started in, and how any repeating signal can be built from sines added together.",
+    ));
+
+    Lesson {
+        slug: "sine-and-cosine".into(),
+        title: "Sine and cosine, read off a circle".into(),
+        hook: "Walk a point round a circle of radius 1: its height is the sine of the angle and its \
+               across is the cosine. Trigonometry is about going round, not about triangles."
+            .into(),
+        idea: vec![
+            "Draw a circle of radius 1 and send a point walking around its rim. At any moment the point \
+             has two coordinates: how far ACROSS the middle it is, and how high ABOVE the middle. That \
+             across-value is called the cosine of the angle turned, and that height is the sine -- and \
+             that is the whole definition. No triangle required: sine and cosine are just the two \
+             coordinates of a point going round a circle. The right-angled triangle a textbook leads \
+             with is only this same picture with the radius drawn in as its sloping side, which is why \
+             the two pictures never disagree."
+                .into(),
+            "The triangle version came first -- Greek and Indian and Islamic astronomers built tables of \
+             chords and half-chords to predict where the stars and planets would be, and our word 'sine' \
+             is a chain of mistranslations of the Sanskrit jya, a bowstring. The circle picture is the \
+             deeper one and was understood much later: once you let the angle run past a right angle and \
+             keep going round, the triangle breaks down but the point on the circle does not, and the \
+             sine simply goes negative below the middle. The sign is not an extra rule; it is just which \
+             side of the middle the point is on, read exactly like a `coordinates` axis."
+                .into(),
+            "It is worth learning because the circle view is the one that scales. Stuck on triangles, \
+             sine is a lookup for surveying and nothing more. Seen as a point going round, sine and \
+             cosine become the mathematics of ROTATION and of everything that repeats, and the one \
+             identity you ever truly need -- sin\u{00b2} + cos\u{00b2} = 1 -- stops being a formula to \
+             memorise and becomes `pythagoras` on a radius of 1, obvious the moment you see the triangle \
+             inside the circle. Hold it this way and rotations, waves and oscillations are one subject \
+             rather than three."
+                .into(),
+            "You meet it anywhere something turns or repeats: a point rotated about the origin lands at \
+             (cos\u{03B8}, sin\u{03B8}) times its distance, which is the engine under `complex_rotation` \
+             and every spinning thing a computer draws; the alternating current in the wall is literally \
+             a sine in time; sound, light, radio, tides, springs and pendulums are all described by \
+             sines, and the astonishing fact that ANY repeating signal is a sum of them is what makes \
+             music compression and signal processing possible. Its nearest neighbours here are \
+             `coordinates` -- sine and cosine ARE coordinates -- and `pythagoras`, which is their one \
+             unbreakable relationship."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Sine is the height and cosine the across of a point on a circle of radius 1, so \
+                   sin\u{00b2} + cos\u{00b2} = 1 is just Pythagoras -- and a point going round traces the \
+                   sine wave, which is why sine describes everything that rotates or repeats."
             .into(),
     }
 }
