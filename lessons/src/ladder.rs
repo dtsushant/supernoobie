@@ -151,6 +151,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("chain-rule", &["derivative"]),
     ("gradient-descent", &["derivative"]),
     ("why-e", &["doublings", "derivative"]),
+    ("taylor-series", &["derivative", "powers"]),
     // ---- THE MISSING MIDDLE ------------------------------------------------
     //
     // These are nodes with no lesson behind them yet, and they are the whole

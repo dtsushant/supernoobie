@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 41;
+pub const POOL: usize = 42;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -141,7 +141,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         37 => slope(&mut s),
         38 => logarithm(&mut s),
         39 => combinations(&mut s),
-        _ => inclusion_exclusion(&mut s),
+        40 => inclusion_exclusion(&mut s),
+        _ => taylor_series(&mut s),
     }
 }
 
@@ -6496,6 +6497,206 @@ fn slope(s: &mut Seed) -> Lesson {
                    line, signed by direction (up positive, down negative, flat zero, vertical none). It \
                    is a rate drawn as a tilt -- and the slope of a curve at a point, the tangent's \
                    slope, is what a derivative measures."
+            .into(),
+    }
+}
+
+/// The Taylor series: a curved function rewritten as an ordinary polynomial.
+///
+/// This sits directly on top of `the_derivative` and `powers`, and it is the
+/// idea that makes a derivative pay off: once you can read the slope of a curve
+/// at a point, you can also read its bend, and the bend of its bend, and a
+/// Taylor series is simply that whole stack of derivatives reassembled into the
+/// function it came from. The tangent line is the first term; each further term
+/// is a power divided by a factorial, tuned so it fixes one more derivative and
+/// disturbs none of the lower ones.
+///
+/// Numbers stay whole: the figure anchors on e^x around zero (tangent `y = 1 +
+/// x`), and the questions ask for a count of coefficients, a factorial, or a
+/// yes/no about termination -- never a value of the series itself, which would
+/// be the `6.4823` kind of answer this track refuses. The factorial round deals
+/// its power from one `spread`, so "practise more" re-rolls which denominator is
+/// asked for without ever repeating it inside a single sitting.
+fn taylor_series(s: &mut Seed) -> Lesson {
+    // e^x and its tangent at 0 (y = 1 + x), the curve just touching the line.
+    // e^x is the canonical example -- its own derivative, so its series is the
+    // cleanest there is -- and the picture a reader should carry is a straight
+    // line grazing a curve that then peels away from it.
+    let fig = || -> Visual {
+        let pts: Vec<(f64, f64)> = (0..=60)
+            .map(|k| {
+                let x = -1.5 + k as f64 * 3.0 / 60.0;
+                (x, x.exp())
+            })
+            .collect();
+        Visual::Graph {
+            pts,
+            segs: vec![Seg {
+                from: (-1.5, 1.0 + -1.5),
+                to: (1.5, 1.0 + 1.5),
+                label: "tangent: 1 + x".into(),
+                tone: Tone::Key,
+            }],
+            dots: vec![Dot { at: (0.0, 1.0), label: "here".into(), tone: Tone::Subject }],
+            xlabel: "x".into(),
+            ylabel: "y".into(),
+        }
+    };
+
+    // Two distinct powers for the factorial round, dealt once so practising
+    // re-rolls the denominator asked for without repeating it. Only the first is
+    // asked; the second keeps the deal honest and leaves room to grow the round.
+    let powers = s.spread(3, 6, 2);
+    let n = powers[0];
+    let fact = |k: i64| (1..=k).product::<i64>();
+
+    let mut rounds = Vec::new();
+
+    // 1. The first approximation IS the tangent line.
+    rounds.push(Round::worded(
+        s,
+        "Near a point, a smooth curve is almost a straight line. Which straight line matches it best?",
+        Some(fig()),
+        "the tangent -- the line through the point with the curve's own slope",
+        &[
+            "a flat line at the curve's height there",
+            "the line from the origin out to the point",
+            "the steepest line you can draw through the point",
+        ],
+        "The tangent. It is the only line that agrees with the curve on two things at once -- where it \
+         is AND how fast it is climbing -- so for a moment either side of the point the two are almost \
+         the same. That is the first and crudest Taylor approximation: f(x) \u{2248} f(0) + f'(0)x, value \
+         plus slope. You already met this as the slope of a curve in `the_derivative`; a Taylor series \
+         is what happens when you refuse to stop at the straight line.",
+    ));
+
+    // 2. Each coefficient buys one matched derivative -- count them.
+    rounds.push(Round::numeric(
+        s,
+        "A straight line is fixed by 2 numbers -- a height and a slope. A parabola, bent to hug the \
+         curve more closely, is fixed by how many?",
+        Some(fig()),
+        3,
+        // Thought bending adds nothing (still a line's two), and over-counted.
+        &[2, 4],
+        "Three: a height, a slope, and now a bend. Every number you are allowed to choose lets the \
+         approximation match one more thing about the curve at the point -- the parabola's extra \
+         coefficient pins the SECOND derivative, the curvature, which a straight line cannot touch. A \
+         polynomial of degree n carries n+1 coefficients and so can match the value and the first n \
+         derivatives exactly. Adding terms is adding agreement.",
+    ));
+
+    // 3. Where the dividing comes from: the factorial under each power.
+    let terms = "1, x, x\u{00b2}/2, x\u{00b3}/6, x\u{2074}/24, \u{2026}";
+    rounds.push(Round::numeric(
+        s,
+        format!(
+            "Written around zero the terms run {terms} -- each power x\u{1D4F} sits over k!. What number \
+             sits under x to the {n}?"
+        ),
+        None,
+        fact(n),
+        // k squared (a common wrong guess for the denominator) and one factorial
+        // short. Both stay clear of k! and of each other for every n in 3..=6.
+        &[n * n, fact(n - 1)],
+        format!(
+            "{}. The denominator is {n}! = {} -- the factorial, not the square. It is there for one \
+             exact reason: differentiating x to the {n} exactly {n} times produces {n}! as a leftover \
+             factor, so dividing by {n}! cancels it and leaves that term contributing precisely 1 to the \
+             {n}th derivative and 0 to every other. Each term is tuned to fix a single derivative and \
+             leave its neighbours alone -- that is the whole trick, and why the series is built from \
+             powers over factorials rather than powers alone.",
+            fact(n),
+            fact(n),
+        ),
+    ));
+
+    // 4. For a polynomial the series terminates -- it gives the polynomial back.
+    rounds.push(Round::worded(
+        s,
+        "Run this on a function that is ALREADY a polynomial, say x\u{00b3} + 2x + 1. What comes out?",
+        None,
+        "the same polynomial back -- the series simply stops",
+        &[
+            "an endless series anyway",
+            "a different, simpler polynomial",
+            "always just the number 1",
+        ],
+        "The same polynomial, and then nothing. A cubic's fourth derivative and every one after it is \
+         zero, so every term past x\u{00b3} is zero and the 'series' has only four terms. The sum is \
+         endless only for genuinely curved functions -- e\u{02E3}, sin, log -- whose derivatives never \
+         die out. So a polynomial is its own Taylor series: the machine does not approximate it, it \
+         reproduces it. That is the sense in which Taylor turns EVERY smooth function into 'a polynomial, \
+         possibly an infinitely long one'.",
+    ));
+
+    // 5. Why it is worth it, and where it is actually used.
+    rounds.push(Round::worded(
+        s,
+        "Why rewrite e\u{02E3} or sin x as this endless polynomial in the first place?",
+        None,
+        "a machine can only add and multiply -- a polynomial is how it computes them at all",
+        &[
+            "to make easy functions look harder",
+            "because polynomials are always exactly equal",
+            "it is a trick that only works for e\u{02E3}",
+        ],
+        "Because adding and multiplying is all a processor can really do, and a polynomial is nothing \
+         but adds and multiplies. Your calculator finds sin(0.1), e, and ln 2 by summing a handful of \
+         Taylor terms -- there is no other route to them. Physics leans on the FIRST term alone: 'for \
+         small angles sin \u{03B8} \u{2248} \u{03B8}' is just Taylor stopped after one step, and it is \
+         what makes a pendulum solvable. The neighbour you already half-know is `the_derivative`: a \
+         Taylor series is a function's entire stack of derivatives at one point, folded back up into the \
+         function -- and e\u{02E3} from `why_e`, being its own derivative, has the tidiest series of all.",
+    ));
+
+    Lesson {
+        slug: "taylor-series".into(),
+        title: "Any curve is a polynomial in disguise".into(),
+        hook: "Start with the tangent line, then add a term for each further wrinkle: a Taylor series \
+               rebuilds a curved function from its derivatives at a single point, and turns sin and \
+               e\u{02E3} into sums a machine can add up."
+            .into(),
+        idea: vec![
+            "A Taylor series rewrites a curved function as an ordinary polynomial -- an endless sum like \
+             1 + x + x\u{00b2}/2 + x\u{00b3}/6 + \u{2026} -- chosen so that at one point it agrees with \
+             the function on everything: the same value, the same slope, the same bend, and so on for \
+             every derivative. Begin with the tangent line, which already matches the value and the \
+             slope. It is straight and the curve is not, so add an x\u{00b2} term to match the curvature; \
+             it is still not quite right, so add an x\u{00b3} term for the next wrinkle. Each term fixes \
+             one more derivative and leaves the ones below it untouched, and with enough terms the \
+             polynomial and the function are, near that point, the same curve."
+                .into(),
+            "Approximating a curve by its tangent is old, but Brook Taylor wrote the general series down \
+             in 1715; the around-zero case is often named for Colin Maclaurin, and it was Lagrange and \
+             Cauchy who later pinned down exactly when the infinite sum truly equals the function rather \
+             than merely resembling it. The division by k! is the mechanism's heart: differentiating \
+             x\u{1D4F} k times leaves a factor of k! behind, so dividing each power by its factorial makes \
+             that term contribute exactly 1 to its own derivative and 0 to all the others -- which is why \
+             the terms are powers over factorials and not powers alone."
+                .into(),
+            "It is worth learning because it is how the smooth functions of calculus become computable \
+             and comparable at all. 'What is sin(0.1)?' is a question no amount of triangle-drawing \
+             answers, and Taylor turns it into a sum you could add up by hand. It is also the honest \
+             content of every 'for small x, f(x) \u{2248} f(0) + f'(0)x' in physics and engineering: that \
+             approximation is just the first two Taylor terms, and the series tells you precisely what \
+             you discarded and how big the error can be. Hold this clearly and a great deal of applied \
+             mathematics stops being a bag of named approximations and becomes one idea, stopped early."
+                .into(),
+            "You meet it wherever a smooth function has to be evaluated or tamed: a calculator and every \
+             maths library computing sin, cos, e\u{02E3}, ln from a few Taylor terms; the small-angle \
+             approximation that makes a pendulum solvable; the linearisations behind control systems, \
+             orbits and economics; and the error terms that put the bars on a numerical answer. The \
+             neighbour you already half-know is `the_derivative` -- a Taylor series is nothing but a \
+             function's whole stack of derivatives at one point, reassembled into the function -- and \
+             `why_e`, since e\u{02E3} is its own derivative and therefore has the cleanest series of all, \
+             every term a plain power over a factorial."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A Taylor series rebuilds a curved function from its derivatives at one point -- the \
+                   tangent first, then a power-over-factorial term for each further wrinkle -- which is \
+                   how sin, e\u{02E3} and the rest become polynomials a machine can actually add up."
             .into(),
     }
 }
