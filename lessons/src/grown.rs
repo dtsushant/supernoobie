@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 44;
+pub const POOL: usize = 45;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -144,7 +144,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         40 => inclusion_exclusion(&mut s),
         41 => taylor_series(&mut s),
         42 => sine_and_cosine(&mut s),
-        _ => fourier(&mut s),
+        43 => fourier(&mut s),
+        _ => permutations(&mut s),
     }
 }
 
@@ -7433,6 +7434,185 @@ fn combinations(s: &mut Seed) -> Lesson {
                    the binomial coefficients, they are symmetric because choosing k also chooses the \
                    n-k left behind, and they turn 'how likely' into 'how many ways' -- the counting \
                    underneath the bell curve."
+            .into(),
+    }
+}
+
+/// `n!`, exact. Small by design -- the largest a lesson draws is 6! = 720 -- so
+/// there is no overflow and no need for anything cleverer than a product. 0! is
+/// 1, the empty product, which is the whole point of one of the rounds.
+fn fact(n: i64) -> i64 {
+    (1..=n.max(0)).product::<i64>().max(1)
+}
+
+/// Permutations -- arranging, where order matters -- and the factorial that
+/// counts them. This is the twin `combinations` leaned on but never taught in its
+/// own right: that lesson treats "a permutation is just multiplication" as the
+/// stepping stone to choosing, and this one gives the arranging its due. The
+/// whole idea is one product: n choices for the first slot, n-1 for the next, on
+/// down to 1, which is n!. Arranging k of n stops the product after k terms;
+/// dividing by k! to forget the order is exactly how you cross back to a
+/// combination, so the two lessons are the two directions of one door.
+///
+/// The figure is the factorial itself drawn as bars, 1! up to 6!, so the
+/// runaway growth -- 720 towering over 1, 2, 6 -- is on screen as the reason
+/// "just try all the orders" is hopeless. Every answer is a small whole number.
+fn permutations(s: &mut Seed) -> Lesson {
+    // The factorials as bars: bar n is n! tall, labelled with n. `mark` tones the
+    // one a round is pointing at. The range is the teaching -- 6! = 720 dwarfs the
+    // rest -- so it is left unflattened on purpose.
+    let facts = |up_to: i64, mark: &[i64]| -> Visual {
+        let bars = (1..=up_to)
+            .map(|n| Bar {
+                label: n.to_string(),
+                value: fact(n) as f64,
+                tone: if mark.contains(&n) { Tone::Key } else { Tone::Subject },
+            })
+            .collect();
+        Visual::Bars { bars }
+    };
+
+    let mut rounds = Vec::new();
+
+    // 1. The smallest arrangement you can feel: order 3 distinct things.
+    rounds.push(Round::numeric(
+        s,
+        "In how many different ORDERS can 3 distinct books stand on a shelf?",
+        Some(facts(6, &[3])),
+        6,
+        // Just the count of books, and 3 squared.
+        &[3, 9],
+        "6. Pick any of the 3 books for the left slot, either of the remaining 2 for the middle, and \
+         the last one is forced: 3 \u{00d7} 2 \u{00d7} 1 = 6. That running-down product is what the \
+         exclamation mark means -- 3! = 6 -- and it is the number of ways to put distinct things in \
+         order. Order is the whole point here: ABC and CBA are different shelves.",
+    ));
+
+    // 2. 4! = 24 -- the growth is already outrunning intuition.
+    rounds.push(Round::numeric(
+        s,
+        "Four people take four chairs in a row. How many different seatings are there?",
+        Some(facts(6, &[4])),
+        24,
+        // 4 squared, and 4 doubled.
+        &[16, 8],
+        "24. Four choices for the first chair, 3 for the next, then 2, then 1: 4! = 4 \u{00d7} 3 \u{00d7} \
+         2 \u{00d7} 1 = 24. Notice how fast it climbs -- adding one more person did not add a little, it \
+         MULTIPLIED by 4. Factorials outrun every power and every exponential you will meet, which is \
+         exactly why 'just try all the orderings' stops being possible almost at once.",
+    ));
+
+    // 3. Why n! -- the reasoning, not the symbol.
+    rounds.push(Round::worded(
+        s,
+        "Why does arranging n distinct things in a row always come to n factorial?",
+        Some(facts(6, &[])),
+        "n choices for the first place, n-1 for the next, down to 1 -- all multiplied",
+        &[
+            "you add the whole numbers from 1 up to n",
+            "n multiplied by itself n times",
+        ],
+        "Because each slot you fill uses one thing up. There are n candidates for the first place; \
+         whichever you pick, n-1 are left for the second; n-2 for the third, and so on until a single \
+         thing is forced into the last place. Multiply those independent choices together and you get \
+         n \u{00d7} (n-1) \u{00d7} \u{2026} \u{00d7} 1 = n!. Adding would count something, but not \
+         arrangements; and n-to-the-n would let things repeat, which arranging distinct items never \
+         does.",
+    ));
+
+    // 4. Arrange k of n -- the ordered count that choosing later divides down.
+    rounds.push(Round::numeric(
+        s,
+        "From 5 runners, how many different gold-silver-bronze podiums are possible (the order on the \
+         podium matters)?",
+        Some(facts(6, &[])),
+        60,
+        // The unordered TEAM count C(5,3), and 5 cubed.
+        &[10, 125],
+        "60. You are arranging 3 of the 5, so the product simply stops after three terms: 5 \u{00d7} 4 \
+         \u{00d7} 3 = 60. In factorial form that is 5!/(5-3)! = 120/2. This is the ordered count -- \
+         and if you stopped caring WHICH medal each runner got, you would divide by the 3! = 6 orders a \
+         fixed trio can stand in and land on 10, which is `combinations`. Arranging is the first step; \
+         choosing is arranging with the order divided back out.",
+    ));
+
+    // 5. The neighbour, made explicit: what the division in 'choose' removes.
+    rounds.push(Round::worded(
+        s,
+        "A gold-silver-bronze podium of 3 from 5 has 60 possibilities, but a TEAM of 3 from 5 has only \
+         10. What did dividing the 60 by 6 throw away?",
+        Some(facts(6, &[3])),
+        "the 3! = 6 orders the same three people can be arranged in",
+        &[
+            "two of the five runners, who could not be on the team",
+            "the slower half of the possible podiums",
+        ],
+        "The 6 = 3! different orders that one single team of three can line up in. The podium cares \
+         about order, so it counts each trio 6 times, once per arrangement; a team does not, so you \
+         divide those 6 out and 60 becomes 10. That is the exact seam between this lesson and \
+         `combinations`: a combination is a permutation with the orderings you do not care about \
+         divided away, nothing more.",
+    ));
+
+    // 6. 0! = 1 -- not a convention from nowhere, but the empty arrangement.
+    rounds.push(Round::numeric(
+        s,
+        "How many ways are there to arrange ZERO things -- to lay out an empty shelf?",
+        Some(facts(6, &[])),
+        1,
+        // The tempting 'none', and a stray 2.
+        &[0, 2],
+        "1. There is exactly one way to arrange nothing: the empty arrangement, where you do nothing \
+         and are done. That is why 0! = 1, and it is not a rule invented to be tidy -- it is what keeps \
+         every formula working, since n!/(n-k)! with k = n must give n! itself, which forces 0! = 1. An \
+         empty product is 1 for the same reason an empty sum is 0: it is the starting value that \
+         changes nothing.",
+    ));
+
+    Lesson {
+        slug: "permutations".into(),
+        title: "Arranging, when order matters".into(),
+        hook: "Three books have six orders, four have twenty-four, ten have over three million. \
+               Counting arrangements is one running-down product -- the factorial -- and it explodes."
+            .into(),
+        idea: vec![
+            "A permutation is an arrangement: a way of putting distinct things in order, where changing \
+             the order makes it a different arrangement. The number of ways to order n distinct things \
+             is n factorial, written n!, which means n \u{00d7} (n-1) \u{00d7} \u{2026} \u{00d7} 2 \
+             \u{00d7} 1 -- you have n choices for the first place, one fewer for each place after, and \
+             you multiply them. If you only want to arrange k of the n, you stop the product after k \
+             terms, which is n!/(n-k)!. That is the whole machinery, and the sentence carries it: fill \
+             the slots one at a time, multiplying the choices as you go."
+                .into(),
+            "People have counted arrangements for a very long time -- Indian mathematicians stated the \
+             factorial rule over a thousand years ago, and English church bell-ringers spent the 1600s \
+             ringing the permutations of their bells in 'change ringing', working through the orderings \
+             so as never to repeat one. The compact notation came late: the exclamation mark for \
+             factorial was introduced by Christian Kramp in 1808, chiefly to save a printer from setting \
+             the long product by hand."
+                .into(),
+            "It is worth learning because 'in how many ways can this be ordered' is the base question \
+             under a startling amount of probability and computing, and because its answer grows faster \
+             than almost anything else you will meet. Factorial growth outpaces every power and even the \
+             exponential, which is precisely why checking all the orderings of a problem -- all the \
+             routes a delivery van could take, all the ways to sort a list -- is hopeless past quite \
+             small sizes, and why cleverer methods had to be invented. Knowing a count is n! is often \
+             the proof that brute force will never finish."
+                .into(),
+            "You meet it wherever order is the thing being counted: the 52! \u{2248} 8\u{00d7}10\u{2076}\u{2077} \
+             orders of a shuffled deck (so large that a truly shuffled deck has almost certainly never \
+             existed before), the number of routes in the travelling-salesman problem, the n! possible \
+             inputs that force sorting to take at least about n log n comparisons, the arrangements that \
+             anagrams and seating plans and tournament schedules count. Its nearest neighbour here is \
+             `combinations` -- choosing, where order is ignored -- which is simply a permutation with \
+             the unwanted orderings divided out, so the two are one idea read in two directions."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Arranging n distinct things in order has n! = n \u{00d7} (n-1) \u{00d7} \u{2026} \u{00d7} 1 \
+                   ways; arranging k of them stops the product at k terms. Order matters here, it explodes \
+                   faster than any power, and dividing those orders back out is exactly how you reach a \
+                   combination."
             .into(),
     }
 }

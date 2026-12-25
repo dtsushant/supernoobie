@@ -139,6 +139,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("pythagoras", &["square-numbers", "area", "coordinates"]),
     ("expected-value", &["fractions", "doubles", "chance"]),
     ("natural-frequencies", &["expected-value", "percentage"]),
+    ("permutations", &["arrays"]),
     ("combinations", &["arrays", "grouping"]),
     ("inclusion-exclusion", &["altogether", "take-away"]),
     ("bell-curve", &["expected-value", "reading-a-chart", "average"]),
