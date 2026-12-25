@@ -117,6 +117,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, add_three),
     (2, take_through_ten),
     (2, ordinals),
+    (2, bonds_to_twenty),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4944,6 +4945,92 @@ fn add_three(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Adding three numbers, hunt for the pair that makes ten and add it first \u{2014} order \
                    never changes a sum, and ten-and-a-bit is easy."
+            .into(),
+    }
+}
+
+/// The pairs that make TWENTY, on a double ten-frame -- and the quiet discovery
+/// that they are the bonds to ten wearing a bigger coat.
+///
+/// It stands squarely on `bonds_to_ten`: once a child can fill twenty boxes and
+/// see that the first ten is already full, "what makes 13 up to 20" is the very
+/// same question as "what makes 3 up to 10", and the fact they already know
+/// answers it. That is the point of the lesson -- not a second table to learn by
+/// heart, but the first one reused. It is the middle rung between `bonds_to_ten`
+/// (one frame) and `bonds_to_100` (tens instead of ones), the same move made one
+/// coat larger each time. The answer is always countable: the empty boxes are
+/// right there in the frame.
+fn bonds_to_twenty(s: &mut Seed) -> Lesson {
+    // Five distinct 'filled' counts from 11..=16, dealt from one shuffle so no
+    // two rounds show the same frame or ask the same pair. Each sits above ten,
+    // so the first row is always full and only the second row is still filling --
+    // which is the whole insight. See `Seed::spread`.
+    let deal = s.spread(11, 16, 5);
+    let mut rounds = Vec::new();
+    for i in 0..4 {
+        let a = deal[i];
+        let b = 20 - a; // the empty boxes, and the bond to twenty
+        let ones = a - 10; // how far into the SECOND row the filling has reached
+        rounds.push(Round::numeric(
+            s,
+            format!("The frame holds twenty boxes. {a} are filled. How many more to fill all twenty?"),
+            // A double ten-frame: the top row fills right up to ten and the rest
+            // spills into the second, so {b} empty boxes are left to count.
+            Some(Visual::Dots { rows: 2, cols: 10, lit: a as u32, pair: false, struck: 0 }),
+            b,
+            // Took the filled count for the answer; and a one-off slip.
+            &[a, b + 1],
+            format!(
+                "{b}. Twenty is two full rows of ten. The {a} filled boxes use up the whole top row \
+                 and {ones} of the bottom one, so the empty boxes are the rest of the bottom row -- \
+                 count them and there are {b}. And here is the trick: {b} is exactly what {ones} needs \
+                 to make ten, because the top ten was already full. A pair to twenty is a pair to ten \
+                 with a ten sitting in the bank."
+            ),
+        ));
+    }
+    // The strategy named, not just the number: a bond to twenty IS a bond to ten
+    // once the first ten is full. Worded decoys so nothing can collide with the
+    // answer whatever the deal was.
+    let a = deal[4];
+    let ones = a - 10;
+    rounds.push(Round::worded(
+        s,
+        format!("{a} is one full ten and {ones} more. What is the quick way to see how much more makes twenty?"),
+        Some(Visual::Dots { rows: 2, cols: 10, lit: a as u32, pair: false, struck: 0 }),
+        format!("ask what {ones} needs to make ten"),
+        &["count all twenty empty boxes one by one", format!("add another ten to {a}").as_str()],
+        format!(
+            "The top ten is already full, so the only row still being filled is the bottom one, where \
+             {ones} boxes are in. 'How much more makes twenty?' is therefore the same question as 'how \
+             much more makes {ones} up to ten?' -- a bond to ten you already know. You never have to \
+             count the whole frame; fill the first ten in your head and finish the second with a fact \
+             you have by heart."
+        ),
+    ));
+    Lesson {
+        slug: "bonds-to-twenty".into(),
+        title: "Pairs that make twenty".into(),
+        hook: "You know the pairs that make ten. The pairs that make twenty are the same ones, with a \
+               full ten already in the bank."
+            .into(),
+        idea: vec![
+            "Twenty is two tens -- two full rows of ten boxes. A pair that makes twenty is simply two \
+             numbers that fill both rows between them, the way a pair that makes ten fills one row \
+             (`bonds_to_ten`). Fifteen and five, thirteen and seven, twelve and eight: each pair \
+             packs the frame full with nothing spare and nothing missing."
+                .into(),
+            "The lovely part is that this is not a new table to learn. Once the top row is full, only \
+             the bottom row is still filling, so 'what makes thirteen up to twenty' is the very same \
+             question as 'what makes three up to ten' -- the answer is seven either way. The bonds to \
+             twenty are the bonds to ten wearing a bigger coat, exactly as the bonds to a hundred \
+             (`bonds_to_100`) are the same move made in tens. Learn the pairs to ten well and you get \
+             the pairs to twenty, and to a hundred, almost for free."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Twenty is two tens. Fill the first ten and finishing up to twenty is just a bond to \
+                   ten on the second row -- a fact you already know."
             .into(),
     }
 }

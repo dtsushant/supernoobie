@@ -98,6 +98,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     // ---- arithmetic that has structure in it ------------------------------
     ("make-ten", &["bonds-to-ten", "counting-on"]),
     ("add-three", &["bonds-to-ten", "add-in-any-order"]),
+    ("bonds-to-twenty", &["bonds-to-ten", "teen-numbers"]),
     ("bonds-to-100", &["make-ten", "count-in-tens"]),
     ("adding-nine", &["make-ten"]),
     ("take-through-ten", &["make-ten", "count-back"]),
