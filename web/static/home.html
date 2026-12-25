@@ -71,6 +71,17 @@
     <h2>or pick anything</h2>
     <details class="shelf" id="shelf">
       <summary id="shelf-say">Every lesson there is — <b>pick one</b></summary>
+      <!-- A plain text filter over the shelf. Hidden until the catalogue is in
+           the page, because a search box over nothing is a lie; shown by the
+           same code that draws the tiles. -->
+      <div class="find" id="shelf-find-row" hidden>
+        <input id="shelf-find" type="search" inputmode="search" autocomplete="off"
+               autocapitalize="none" spellcheck="false" enterkeyhint="search"
+               placeholder="type to find one — &ldquo;fraction&rdquo;, &ldquo;ten&rdquo;, &ldquo;line&rdquo;…"
+               aria-label="Find a lesson by name">
+        <p class="hint none" id="shelf-none" hidden>Nothing is called that.
+          <button type="button" class="asLink" id="shelf-clear">show everything</button></p>
+      </div>
       <div id="shelf-body">
         <p class="hint">loading the shelf…</p>
       </div>
@@ -252,6 +263,50 @@ function drawShelf(data) {
   );
 }
 
+// The shelf, searchable. Eighty-odd tiles already scroll a long way and the
+// shelf only grows; a plain substring match over the titles already in the page
+// is the whole of it -- no index, no fetch, nothing typed ever leaves the
+// browser. A band with no match folds away so the eye is not hunting through
+// empty headings, and a search that matches nothing says so rather than leaving
+// a blank that looks like a bug.
+function wireFind() {
+  const find = document.getElementById('shelf-find');
+  const none = document.getElementById('shelf-none');
+  const body = document.getElementById('shelf-body');
+  if (!find) return;
+  // Now that there is a catalogue to search, show the box.
+  document.getElementById('shelf-find-row').hidden = false;
+
+  function apply() {
+    const q = find.value.trim().toLowerCase();
+    let any = false;
+    for (const band of body.querySelectorAll('.band')) {
+      let shown = 0;
+      // A kid tile keeps its title in `aria-label` (the picture is the visible
+      // part); a grown-up topic is its own link text. Either way the title is
+      // what a reader types looking for it.
+      for (const item of band.querySelectorAll('.tile, .topics a')) {
+        const hay = (item.getAttribute('aria-label') || item.textContent || '').toLowerCase();
+        const hit = !q || hay.includes(q);
+        item.hidden = !hit;
+        if (hit) shown++;
+      }
+      band.hidden = shown === 0;
+      if (shown) any = true;
+    }
+    none.hidden = any;
+  }
+
+  find.addEventListener('input', apply);
+  document.getElementById('shelf-clear').addEventListener('click', () => {
+    find.value = '';
+    apply();
+    find.focus();
+  });
+  // A browser can restore a typed value across a reload; honour it on arrival.
+  if (find.value) apply();
+}
+
 // One request for both: the day's two lessons and the whole catalogue arrive
 // together, because the catalogue is part of the day's JSON.
 fetch(`/learn/day.json?day=${DAY}`)
@@ -269,6 +324,7 @@ fetch(`/learn/day.json?day=${DAY}`)
     }
     try {
       drawShelf(data);
+      wireFind();
     } catch (e) {
       document.getElementById('shelf-body').replaceChildren(
         h('p', { class: 'hint' }, 'Could not draw the shelf. ',

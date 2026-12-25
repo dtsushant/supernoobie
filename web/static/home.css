@@ -250,6 +250,33 @@ details.shelf > summary:hover { border-color: var(--subject); color: var(--ink);
 details.shelf[open] > summary { margin-bottom: 1.3rem; }
 details.shelf b { color: var(--ink); font-weight: 650; }
 
+/* A plain text filter over the shelf. Eighty tiles is already a lot of
+   scrolling and the shelf only grows; this hides the ones whose title does not
+   contain what was typed. No index, no fetch -- the whole catalogue is already
+   in the page, so the search is only ever showing and hiding. */
+.find { margin: 0 0 1.2rem; }
+.find input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.6rem 0.9rem;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+}
+.find input::placeholder { color: var(--faint); }
+.find input:focus-visible {
+  outline: 2px solid var(--subject);
+  outline-offset: 1px;
+  border-color: var(--subject);
+}
+.find .none { margin-top: 0.7rem; }
+/* A tile or band hidden by the filter is gone, not merely transparent --
+   some resets give [hidden] a display, so say it plainly. */
+[hidden] { display: none !important; }
+
 /* ---- the games ---------------------------------------------------------- */
 .games { display: grid; gap: 0.55rem; }
 .game {
