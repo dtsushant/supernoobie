@@ -154,6 +154,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("why-e", &["doublings", "derivative"]),
     ("taylor-series", &["derivative", "powers"]),
     ("sine-and-cosine", &["coordinates", "pythagoras"]),
+    ("fourier", &["sine-and-cosine"]),
     // ---- THE MISSING MIDDLE ------------------------------------------------
     //
     // These are nodes with no lesson behind them yet, and they are the whole

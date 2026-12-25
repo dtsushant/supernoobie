@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 43;
+pub const POOL: usize = 44;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -143,7 +143,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         39 => combinations(&mut s),
         40 => inclusion_exclusion(&mut s),
         41 => taylor_series(&mut s),
-        _ => sine_and_cosine(&mut s),
+        42 => sine_and_cosine(&mut s),
+        _ => fourier(&mut s),
     }
 }
 
@@ -6903,6 +6904,196 @@ fn sine_and_cosine(s: &mut Seed) -> Lesson {
         takeaway: "Sine is the height and cosine the across of a point on a circle of radius 1, so \
                    sin\u{00b2} + cos\u{00b2} = 1 is just Pythagoras -- and a point going round traces the \
                    sine wave, which is why sine describes everything that rotates or repeats."
+            .into(),
+    }
+}
+
+/// Fourier: any repeating wave, however jagged, is a sum of plain sine waves.
+///
+/// This is the lesson that `sine_and_cosine` was reaching toward when it said "a
+/// circle unrolled is a wave, and any repeating signal can be built from sines
+/// added together." Here that offhand remark becomes the whole subject: a
+/// complicated wave is turned into a short shopping list -- which frequencies are
+/// present and how much of each -- and that list is what a graphic equaliser
+/// slides, what an MP3 prunes, and what a spectrum analyser draws. The figure
+/// adds a fundamental and its third harmonic and shows the bumpier wave they make
+/// together, so "sum of sines" is something the eye sees rather than takes on
+/// trust. Answers stay whole: harmonics are integer multiples, heights add, and
+/// the square wave keeps only the odd ones.
+fn fourier(s: &mut Seed) -> Lesson {
+    use std::f64::consts::TAU;
+    // A fundamental plus a third of its third harmonic -- the first two terms of
+    // a square wave, so the smooth sine already shows a hint of a flat top. Every
+    // sample is a finite sum of sines, so no coordinate can be anything but a
+    // number on the canvas.
+    let sum_wave = || -> Visual {
+        let pts: Vec<(f64, f64)> = (0..=120)
+            .map(|k| {
+                let x = k as f64 / 120.0;
+                (x, (TAU * x).sin() + (3.0 * TAU * x).sin() / 3.0)
+            })
+            .collect();
+        Visual::Graph { pts, segs: vec![], dots: vec![], xlabel: "time".into(), ylabel: "height".into() }
+    };
+    // One pure ingredient, repeating `cycles` times across the window.
+    let pure = |cycles: f64| -> Visual {
+        let pts: Vec<(f64, f64)> = (0..=120)
+            .map(|k| {
+                let x = k as f64 / 120.0;
+                (x, (cycles * TAU * x).sin())
+            })
+            .collect();
+        Visual::Graph { pts, segs: vec![], dots: vec![], xlabel: "time".into(), ylabel: "height".into() }
+    };
+
+    let mut rounds = Vec::new();
+
+    // 1. What it actually is -- the claim itself, before any computing.
+    rounds.push(Round::worded(
+        s,
+        "Fourier's claim in 1807, which his examiners refused to believe: this jagged repeating wave \
+         is secretly \u{2014}",
+        Some(sum_wave()),
+        "a sum of plain sine waves added together",
+        &[
+            "a single sine wave stretched out of shape",
+            "beyond describing with sines at all",
+            "just a straight line bent at the corners",
+        ],
+        "A sum of pure sine waves. Fourier said that ANY repeating wave, however square-cornered or \
+         spiky, can be built by adding together plain `sine-and-cosine` waves of different speeds and \
+         heights -- and the rough-looking wave here is only a slow sine plus a smaller, faster one. \
+         The committee judging him (Lagrange among them) thought it absurd that smooth sines could ever \
+         make a sharp corner. They were almost right -- it takes infinitely many -- but the claim held.",
+    ));
+
+    // 2. The ingredients are whole-number multiples of the fundamental: harmonics.
+    rounds.push(Round::numeric(
+        s,
+        "A wave's frequency is how many times it repeats each second. This ingredient fits TWO full \
+         waves where the slow fundamental fits one. If the fundamental is 100 Hz, this one's frequency \
+         is?",
+        Some(pure(2.0)),
+        200,
+        // Split the difference; and halved instead of doubled.
+        &[150, 50],
+        "200 Hz. The ingredients of a repeating wave are never at just any frequency -- they are whole \
+         multiples of the fundamental: 100, 200, 300, ... These are the harmonics, and it is why a \
+         plucked string sounds like one note and not a smear. Two waves in the time the fundamental \
+         makes one means twice the frequency, so 2 \u{00d7} 100 = 200.",
+    ));
+
+    // 3. You build the wave by adding the ingredients' HEIGHTS, instant by instant.
+    rounds.push(Round::numeric(
+        s,
+        "You make the combined wave by adding the ingredients point by point. At one instant the slow \
+         ingredient is at height 4 and the fast one at height 1. How high is the combined wave there?",
+        Some(sum_wave()),
+        5,
+        // Ignored the small one; and subtracted instead of added.
+        &[4, 3],
+        "5. 'A sum of sines' is meant utterly literally: at every instant you add the heights of all \
+         the ingredients, and 4 + 1 = 5. Add a slow wave and a fast one this way and the fast one \
+         puts ripples on the slow one's back -- which is how a handful of smooth sines builds a wave \
+         with bumps and, eventually, corners. Nothing subtler than adding is going on.",
+    ));
+
+    // 4. Two separate dials: amplitude is loudness, frequency is pitch.
+    rounds.push(Round::worded(
+        s,
+        "Multiply the height of every ingredient by the same amount but leave all the frequencies \
+         exactly as they were. For a sound, what changes?",
+        None,
+        "it gets louder, and the pitch stays the same",
+        &[
+            "the pitch rises",
+            "it plays back faster",
+            "nothing you could hear changes",
+        ],
+        "Louder, same pitch. The ingredient list has two separate dials: how MUCH of each frequency \
+         (the amplitude) is loudness, and WHICH frequencies are present is pitch. Scaling every height \
+         turns the volume up without moving a single note. Having the wave as a list of frequencies is \
+         exactly what lets you touch one without disturbing the other -- which the raw wiggling wave \
+         does not let you do.",
+    ));
+
+    // 5. Where it is used -- the transform IS the list, and everything acts on it.
+    rounds.push(Round::worded(
+        s,
+        "An MP3 shrinks a song by throwing away the quiet high-frequency ingredients your ear would \
+         not miss. What has it turned the raw wave into, so that it can?",
+        None,
+        "a list of how much of each frequency is present",
+        &[
+            "a shorter copy of the same wave",
+            "a picture of the waveform",
+            "a recording played back faster",
+        ],
+        "Into its list of frequencies -- that list is the Fourier transform, and it is what almost \
+         everything useful acts on. MP3 and JPEG drop the ingredients you will not notice; a graphic \
+         equaliser slides them up and down; you kill a 50 Hz mains hum by deleting one entry; a tuner \
+         reads the loudest one. Jobs that are hopeless on the tangled wave are a glance down the list, \
+         which is the entire reason the transform earns its keep.",
+    ));
+
+    // 6. The square wave: only the ODD harmonics, and the corners need infinitely many.
+    rounds.push(Round::numeric(
+        s,
+        "A square wave is built from only the ODD harmonics: the 1st, 3rd, 5th, ... -- the 2nd and 4th \
+         are left out entirely. Which harmonic is added next, after the 5th?",
+        Some(sum_wave()),
+        7,
+        // The missing even ones -- the trap the rule exists to rule out.
+        &[6, 8],
+        "7 -- the odd ones march 1, 3, 5, 7, 9, with every even harmonic contributing exactly nothing \
+         to a square wave. Add more of them and the corners get sharper; a perfectly square corner \
+         would take infinitely many, which is the precise sense in which Fourier's examiners were \
+         right that smooth sines can only ever approach a true corner, never quite sit on it.",
+    ));
+
+    Lesson {
+        slug: "fourier".into(),
+        title: "Any wave is a sum of pure ones".into(),
+        hook: "However jagged a repeating wave looks, it is only a stack of plain sine waves added \
+               together -- and finding which ones is how sound, images and signals are tamed."
+            .into(),
+        idea: vec![
+            "Take any wave that repeats -- a vowel you hold, a note on a cello, the wobble of a bridge. \
+             However complicated its shape, Fourier's theorem says it is nothing more than a sum of \
+             plain `sine-and-cosine` waves, each at a whole-number multiple of the base frequency (the \
+             harmonics) and each with its own height. Hand back the right frequencies with the right \
+             heights, add them instant by instant, and the original wave reassembles exactly. The \
+             jaggedness was never a different kind of thing from a sine; it was just a lot of sines at \
+             once."
+                .into(),
+            "The idea arrived through physics, not pure mathematics. Joseph Fourier, around 1807, was \
+             working out how heat spreads through a metal bar, and found he could solve it if he was \
+             allowed to write the starting temperature -- even one with a sharp step in it -- as a sum \
+             of sines. The committee judging the work, Lagrange among them, did not believe smooth \
+             sines could ever add up to a corner, and withheld their full approval. It took most of a \
+             century to make the claim watertight, and the loose ends (when exactly the sum equals the \
+             wave) grew into whole branches of analysis."
+                .into(),
+            "It is worth learning because it is a change of coordinates for reality. A wave written out \
+             in time is a tangle; the SAME wave written as a list of 'how much at each frequency' is \
+             often simple, and the two are just two views of one object. Operations that are brutal in \
+             the first view are trivial in the second: smoothing, sharpening, filtering out a noise, \
+             even solving the heat and wave equations, all become arithmetic on the list. Learn to move \
+             between the wave and its spectrum and a surprising amount of engineering stops being hard."
+                .into(),
+            "You meet it anywhere a signal is stored, cleaned or compressed. MP3 and JPEG throw away \
+             the frequency ingredients a human will not notice; a graphic equaliser is the list with a \
+             slider on each entry; noise-cancelling headphones and the removal of a mains hum are one \
+             deleted frequency; MRI scanners and crystallography read structure straight out of a \
+             transform. Its nearest neighbour here is `sine-and-cosine`, the pure wave it is all built \
+             from -- Fourier is just the discovery that those pure waves are enough to build everything \
+             else."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Any repeating wave is a sum of pure sine waves at whole-multiple frequencies; listing \
+                   how much of each -- the Fourier transform -- turns a tangled signal into something you \
+                   can filter, compress and understand."
             .into(),
     }
 }
