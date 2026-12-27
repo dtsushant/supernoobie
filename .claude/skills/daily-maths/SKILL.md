@@ -497,3 +497,53 @@ old "outside traffic is a someday" rule, which is now struck through below.
   scope now — see phase 6. It is still last of the six, because a page nobody
   should visit yet is a page not worth advertising, and nothing here may cost
   money or track anybody.
+
+### Step B is done (2026-12-27); how step C must work
+
+`ladder::rungs()` returns fourteen balanced rungs, derived from the depths and
+named by landmark. `TO_BUILD` emptied on 24 December, so step C is unblocked
+and is the next visible change.
+
+Already built and tested in `lessons/src/ladder.rs`, do not rebuild:
+
+| function | what it gives |
+|---|---|
+| `rungs()` | the fourteen rungs, each with its depth span, landmark and slugs |
+| `height()` | how many rungs there are |
+| `lesson_told(day, rung, attempt, picture_told)` | the lesson a rung serves, in the register asked for |
+| `menu(day, rung)` | everything on a rung, as tiles, in the rung's order |
+| `top_for_a_non_reader(day)` | the highest picture-told rung, derived — currently 12 |
+| `readingless(slug, day)` | which register a lesson is written in |
+| `build_by_slug(slug, day, attempt)` | a lesson from whichever shelf defines it |
+
+**The measured fact that decides step C's shape:** the reading register already
+tracks the rung (`cargo test -p lessons the_register_of_each_rung --
+--nocapture`). Rungs 1–10 are about nine-tenths picture-told; 11 and 12 mostly
+prose; 13 and 14 prose only, which is correct. So **step C reinterprets the two
+shelves as register rather than deleting them** — they were standing in for
+difficulty, which they never measured, and the rung carries that now. No new
+table and no per-lesson annotation.
+
+Selection is asymmetric and `lesson_told` already implements it: a prose reader
+placing low is served the picture-told version (same mathematics, plainer
+words), while the picture-told door is capped at `top_for_a_non_reader`. Do not
+add a fallback in the other direction, and do not loosen
+`a_child_is_never_handed_a_readers_lesson` — it checks the served lesson
+against the kid shelf directly rather than through `readingless`, because
+asserting through the helper the code uses would make the two agree by
+construction and prove nothing.
+
+So step C is:
+
+1. `Daily.kid_level: u8` becomes a rung; the other door gains its own rung.
+   Both call `lesson_told` — one function, two readers.
+2. `kid_menu` / `grown_menu` become `ladder::menu(day, rung)`.
+3. `day.json` carries the rung, `height` and the cap. `learn.js` keeps a rung
+   per door in `localStorage` instead of `kidLevel`, and the run-of-three dial
+   moves the rung. Migrate a stored level: 1 → rung 1, 2 → rung 4, 3 → rung 7.
+4. `home.html`'s three hand-written `BANDS` are replaced by the real rungs.
+
+A low rung holding a prose-only lesson (`bits` on rung 1, `and-or-not` on 2,
+`xor` on 4) is **not a bug**: the mathematics is reachable there and the
+picture-told account is simply not written yet. That is the content queue for
+after steps C to G, in the same way `TO_BUILD` was the queue of holes.
