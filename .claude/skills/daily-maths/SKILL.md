@@ -572,10 +572,39 @@ bugs three times.
 
 | | shape | gesture | lessons it serves | the guarantee Rust must hold |
 |---|---|---|---|---|
-| 1 | **place** | drag or tap a marker onto a number line | `number-track`, `hops`, `counting-on`, `nearest-ten`, `middle`, `between-any-two`, `negatives` | the target lies inside `from..to` and on a tick the line actually draws |
+| 1 | ~~**place**~~ | **done 2026-12-28, `de3b33b`**, in `number-track`. Still to spread to `hops`, `counting-on`, `nearest-ten`, `middle`, `between-any-two`, `negatives` | `Round::place` + `placeBench`; guarantee is `Visual::ticks` |
 | 2 | **share** | drag things into groups until each is equal | `sharing`, `grouping`, `remainders`, `fraction-of`, `ratio` | the amount divides as the round claims, remainder included |
 | 3 | **count a subset** | touch only the empty ones, or only the ones left | `fill-the-frame`, `take-away`, `bonds-to-ten` | the subset exists and is non-empty in the figure as drawn |
 | 4 | **order** | drag three or more amounts into order | `biggest`, `compare`, `compare-fractions` | no two items are equal, so the order asked for is unique |
+
+#### What the placing round added to these rules, 2026-12-28
+
+**A verifier that is never reached looks exactly like a verifier that works.**
+Both sabotage tests for the placing round came back clean, and not because the
+checks were right: a three-day window contained no placing round at all. The
+brief already said this about the construction round and it still happened. So:
+**every new round shape is fetched BY NAME in `check-figures.mjs`, on the same
+day it is written**, not left to the rotation. `build-xor`, `number-track`.
+
+**A guarantee that mirrors the renderer has to be checked from both sides.**
+`Visual::ticks` copies the thinning in `drawLine` — past about two
+dozen the line keeps every second, every third, every thirteenth tick. A copy
+drifts. The Rust side refuses a target on a tick that was thinned away; the JS
+verifier drives the real renderer and refuses the same thing, so the two cannot
+quietly disagree. Sabotaging the renderer's thinning alone is caught.
+
+**Look at the round before believing it teaches anything.** The first draft
+drew the target bead in `Subject` and the rest in `Quiet`. It passed every
+test, and it gave the answer away: one blue bead among grey ones is findable by
+a child who cannot read a numeral, which is the exact shortcut the round exists
+to close. **A new round shape should be screenshotted and asked one question:
+can this be got right without doing the thing it is testing?**
+
+**The "way out" rule has an exception, and it is about the ANSWER.** The build
+and counting benches need "move on" because they can be abandoned half-done
+with nothing decided. A placing round is settled by its first touch, so it can
+never trap anybody, and a skip button would only offer a way to not answer.
+The test is not "does it have an escape" but "can a learner get stuck here".
 
 Rules that apply to all of them, learned from the two that exist:
 
