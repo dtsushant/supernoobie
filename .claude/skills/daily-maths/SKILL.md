@@ -547,3 +547,53 @@ A low rung holding a prose-only lesson (`bits` on rung 1, `and-or-not` on 2,
 `xor` on 4) is **not a bug**: the mathematics is reachable there and the
 picture-told account is simply not written yet. That is the content queue for
 after steps C to G, in the same way `TO_BUILD` was the queue of holes.
+
+### Round shapes beyond tap-one-of-four — owner direction 2026-12-27
+
+*"the visual is not very appealing, the kid doesn't care for the constantly
+clicking the 1 of the 4 answers as the option some variation and some
+interactivity would help there, something that teaches the animation it relies
+on, same on the shapes too its all plain and repeating"*
+
+Two of the three were answered the same day:
+
+- **figures arrive instead of being there.** Each renderer marks the elements
+  that are events and gives each an `--i`; the stylesheet staggers on it. The
+  order is the teaching, so nothing is authored per lesson and all 124 gained
+  it at once. See the comment block at the end of `learn.css`.
+- **the counting round.** `Round::count` + `countBench`: the figure's dots are
+  the buttons, there is no wrong tap, and the round is finished by having
+  finished counting. In `how-many` and `altogether` so far.
+
+**What is left, in order.** Each is one round shape, end to end — Rust
+guarantee, page, and a `check-figures.mjs` verifier that drives the gesture, in
+that order. The guarantee comes before the toy; that rule has now caught real
+bugs three times.
+
+| | shape | gesture | lessons it serves | the guarantee Rust must hold |
+|---|---|---|---|---|
+| 1 | **place** | drag or tap a marker onto a number line | `number-track`, `hops`, `counting-on`, `nearest-ten`, `middle`, `between-any-two`, `negatives` | the target lies inside `from..to` and on a tick the line actually draws |
+| 2 | **share** | drag things into groups until each is equal | `sharing`, `grouping`, `remainders`, `fraction-of`, `ratio` | the amount divides as the round claims, remainder included |
+| 3 | **count a subset** | touch only the empty ones, or only the ones left | `fill-the-frame`, `take-away`, `bonds-to-ten` | the subset exists and is non-empty in the figure as drawn |
+| 4 | **order** | drag three or more amounts into order | `biggest`, `compare`, `compare-fractions` | no two items are equal, so the order asked for is unique |
+
+Rules that apply to all of them, learned from the two that exist:
+
+- **No gesture may have a wrong move.** A counted dot is inert; a mis-placed
+  marker slides back. Being wrong belongs to the answer, not to the hand.
+- **Every one needs a way out beside it** — the bench and the counting round
+  both carry "move on", which records neither a win nor a mistake. A round with
+  no button on it is a trap.
+- **Pass what the bench needs as arguments.** `countBench` originally read the
+  page's globals for the voice and the checker fell over on it at once. A seam
+  a checker cannot cross is a seam no test can cross.
+- **One vocabulary of motion.** A dot you count reuses the same `arrive`
+  animation as a dot the page counts for you. Do not invent a second.
+
+**The third item — "the shapes too, all plain and repeating" — is not answered
+yet.** Half of all figures drawn are dots (28,524 of 58,875 on the last sweep),
+and there is no renderer that draws a *shape*: `area` and `perimeter` are told
+in squares, and symmetry, which wants a shape to fold, is still unwritten. This
+is the strongest case yet for the seventh figure kind the brief has been
+holding off, and it should be a polygon — a shape with edges, vertices and an
+optional fold line — not a clock face.

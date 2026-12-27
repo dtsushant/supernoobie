@@ -963,6 +963,19 @@ pub(crate) mod tests_support {
                 // dead end that throws nothing, logs nothing and simply cannot
                 // be finished. If a pie is ever wanted here, the renderer needs
                 // tappable slices first and this line is what will say so.
+                // A crossed-out dot is one that is GONE. It is drawn, so
+                // `things()` counts it and the page would hand it over to be
+                // touched, which asks a child to count something the same
+                // picture is telling them is not there. Either the round means
+                // "count what is left", in which case the figure should hold
+                // only what is left, or it does not mean anything.
+                if let Some(Visual::Dots { struck, .. }) = r.visual {
+                    assert_eq!(
+                        struck, 0,
+                        "{} round {i}: a counting round cannot have crossed-out dots in it",
+                        l.slug
+                    );
+                }
                 assert!(
                     matches!(r.visual, Some(Visual::Dots { .. })),
                     "{} round {i}: a counting round needs a dots figure -- nothing else \

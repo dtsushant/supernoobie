@@ -2706,6 +2706,27 @@ fn altogether(s: &mut Seed) -> Lesson {
             ),
         ));
     }
+    // A last round that is counted rather than chosen. This lesson's claim is
+    // that adding IS counting two groups as one, and the honest way to show
+    // that is to let the whole row be counted in one sweep -- every circle,
+    // no solid-and-dashed distinction, because once they are together there
+    // is no distinction left. Chosen for this lesson because counting the lot
+    // is literally the move being taught, not because a counting round is
+    // generally nicer than a question.
+    {
+        let n = *totals.last().unwrap_or(&6) + 1;
+        rounds.push(Round::count(
+            "Now touch every one.",
+            Visual::Dots { rows: 1, cols: n as u32, lit: 0, pair: false, struck: 0 },
+            format!(
+                "{n}. Once the two groups are side by side there is no 'here' and \
+                 'coming' any more \u{2014} there is one row, and counting it is the \
+                 answer. That is the whole of adding at this stage, and it is why \
+                 counting on from the bigger group is a shortcut rather than a \
+                 different method: it is this same sweep, started part way along."
+            ),
+        ));
+    }
     Lesson {
         slug: "altogether".into(),
         title: "How many altogether?".into(),
