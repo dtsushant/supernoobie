@@ -618,7 +618,7 @@ character — and there is also no renderer that draws a shape. Order:
 | | | |
 |---|---|---|
 | a | ~~**restyle all six renderers**~~ | **done 2026-12-28, `185f434`.** See "What the restyle settled" below |
-| b | **a polygon renderer, the seventh kind** | edges, vertices, an optional fold line. Unlocks symmetry, which is still unwritten, and gives `area` and `perimeter` something better than squares |
+| b | ~~**a polygon renderer, the seventh kind**~~ | **done 2026-12-28, `963e131`.** `Visual::Shape` — corners, side labels, fold lines, an optional clipped unit grid. See below |
 
 A half-applied restyle is worse than none: six renderers restyled inconsistently
 reads as a bug. Do all six in one pass or none of them.
@@ -675,6 +675,50 @@ So `check-figures.mjs` now proves the adjacency, and its NaN sweep covers
 `fill`, `stroke` and `transform`, which the restyle made computed for the first
 time. Both proved by sabotage before being trusted: 11,616 and 3,577 problems
 reported, zero when restored.
+
+#### The seventh kind, 2026-12-28 — what it is for and what it does not do
+
+`Visual::Shape { pts, sides, folds, grid, tone }`. Corners in order, the last
+joining back to the first. Deliberately NOT width-and-height: a rectangle's
+perimeter has a formula and the formula hides the idea, while a shape with a
+bite out of it has no formula and has to be walked.
+
+**It is already wired into `perimeter`, which is what it was built for.** That
+lesson used to draw a solid block of dots and then ask how far it is round the
+EDGE, and then spend a whole round's explanation undoing the confusion its own
+figure had caused. It now draws an outline with every side labelled, over a
+clipped unit grid so the squares are still there for the round that holds area
+and perimeter side by side.
+
+**`area` was deliberately left on dots, and this is not an oversight.** Do not
+"finish the job" by converting it. Its figure is an array of countable things,
+which is what its own argument leans on (`{w} in every row and `{h}` rows, so
+you may multiply) and what its prerequisite `arrays` teaches. Perimeter's dots
+were wrong because they drew the inside while asking about the outline; area's
+dots are drawing exactly what area asks about.
+
+**What it unlocked the same day:** cut a corner off a box and the perimeter is
+unchanged, because the two little edges you detour along are the same length
+as the two pieces of old edge you no longer walk — while the area does
+change. That round is the clearest proof available that the two are different
+measurements, and it could not be asked at all while every figure was a
+rectangle. Still open, and easier now: **symmetry** (`folds` exists and draws,
+nothing uses it yet), and shapes with more than four sides.
+
+**`well_drawn()` is the guarantee, and it lives in Rust on purpose.** A bad
+shape is the one kind of bad figure that DRAWS fine: crossed edges render
+without a single NaN and are simply not the shape the words describe, so
+`check-figures.mjs` can never catch one. Any new figure kind should ask the
+same question — is there a way this can be *wrong* rather than
+*unrenderable*? — and answer it in Rust if so.
+
+Two orderings inside it are load-bearing, both found by a test failing:
+
+- **The crossing check runs before the area check.** A bowtie encloses equal
+  area clockwise and anticlockwise, so its signed area is exactly zero; it was
+  being turned away as "no inside", which is true in a useless way.
+- **The grid is clipped to the shape.** Across the bounding box instead, an L
+  came back with a tidy grid filling the corner that is not part of it.
 
 **And a working habit worth keeping.** Headless Chrome is on this machine at
 `/c/Program Files/Google/Chrome/Application/chrome.exe`. A throwaway page in
