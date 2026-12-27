@@ -461,7 +461,7 @@ function go(track, spoken) {
   // `practise()`. Entering a door always starts at the day itself. The slug is
   // carried so practising re-rolls this exact lesson and not the day's pick,
   // which matters once a lesson can be reached by topic rather than by date.
-  run = { track, at: 0, marks: [], lesson: DATA[track], attempt: 0, slug: DATA[track].slug };
+  run = { track, at: 0, marks: [], lesson: DATA[track], attempt: 0, slug: DATA[track].slug, played: false };
   explore = null;
   location.hash = `#${track}`;
   draw();
@@ -530,7 +530,7 @@ async function enterTopic(track, slug) {
     const data = await r.json();
     const l = data[track];
     if (!l || !l.rounds || !l.rounds.length) throw new Error('empty lesson');
-    run = { track, at: 0, marks: [], lesson: l, attempt: 0, slug: l.slug };
+    run = { track, at: 0, marks: [], lesson: l, attempt: 0, slug: l.slug, played: false };
   } catch (e) {
     // The tile named a lesson the server would not serve (a stale link, or
     // offline). Leaving the reader where they are beats a blank screen.
@@ -1078,8 +1078,118 @@ function hoard(n, arrived) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// the play
+//
+// Something to fiddle with, before anything is asked. Asked for on 2026-12-27:
+// *"it immediately jumps to question, let it be an interactive shell with
+// slider, buttons clicker etc that gives the understanding of the subject and
+// then moves to the question"*.
+//
+// **The play is the `idea`, for somebody who cannot read the `idea`.** For a
+// reader the lesson teaches in prose and then asks; for a four-year-old the
+// prose does not arrive, so the lesson only asks. This carries the same load
+// the paragraphs carry, by hand instead of by eye.
+//
+// Slider AND steppers, both, and not for symmetry. A slider is how you SWEEP
+// and see a trend; a stepper is how you go up by exactly one, which is the
+// whole of early number -- and a four-year-old cannot drag precisely, so the
+// steppers are the path that actually works and the slider is the one that
+// shows the shape of the thing.
+//
+// The page is handed every setting, each with its figure already drawn by the
+// server. It never computes what a setting looks like, so it cannot disagree
+// with Rust about one. The same reason figures are descriptions at all.
+function playView(pl, onDone, track) {
+  let at = Math.min(pl.start | 0, pl.steps.length - 1);
+
+  const fig = h('div', { class: 'pfig' });
+  const num = h('div', { class: 'pnum' });
+  const cap = h('p', { class: 'pcap' });
+  const slider = h('input', {
+    type: 'range', min: '0', max: String(pl.steps.length - 1), value: String(at),
+    class: 'pslide', 'aria-label': 'change the picture',
+  });
+
+  const show = (spoken) => {
+    const st = pl.steps[at];
+    fig.replaceChildren(drawFigure(st.visual));
+    num.textContent = String(st.n);
+    // A caption that is only the number is already on the screen, twice the
+    // size, directly above. Printing it again is noise -- and for a learner
+    // who is matching a shape to a numeral, two numerals is one more thing to
+    // work out than there needs to be.
+    cap.textContent = st.caption === String(st.n) ? '' : st.caption;
+    slider.value = String(at);
+    down.disabled = at === 0;
+    up.disabled = at === pl.steps.length - 1;
+    // Said out loud when the hand moved it, never on first paint. A page that
+    // starts talking by itself is the worst thing on it, and the rule is
+    // already settled elsewhere in this file: the voice follows a gesture.
+    if (spoken && readingAloud(track)) speech.say(st.caption);
+  };
+
+  const step = (d) => {
+    const next = Math.min(pl.steps.length - 1, Math.max(0, at + d));
+    if (next === at) return;
+    at = next;
+    show(true);
+  };
+
+  // Big, and labelled with signs rather than words, because the person most
+  // likely to press them cannot read either word.
+  const down = h('button', { class: 'pstep', type: 'button', 'aria-label': 'one fewer', onclick: () => step(-1) }, '−');
+  const up = h('button', { class: 'pstep', type: 'button', 'aria-label': 'one more', onclick: () => step(1) }, '+');
+  slider.addEventListener('input', () => {
+    at = Math.min(pl.steps.length - 1, Math.max(0, slider.value | 0));
+    show(true);
+  });
+
+  show(false);
+
+  return h(
+    'div',
+    { class: 'play' },
+    h('p', { class: 'psays' }, pl.says),
+    fig,
+    h('div', { class: 'preadout' }, down, num, up),
+    slider,
+    cap,
+    // The way on, and only a way on: there is nothing to get wrong here, so
+    // there is nothing to escape from. It is deliberately not the primary
+    // button -- the play is the lesson, and hurrying past it is the habit this
+    // whole screen exists to break.
+    h(
+      'div',
+      { class: 'row', style: 'justify-content:center;margin-top:1rem' },
+      h('button', { class: 'btn', type: 'button', onclick: onDone }, 'ask me questions →')
+    )
+  );
+}
+
 function lessonView() {
   const l = run.lesson;
+  // The play comes first, and only once. A lesson that has one opens on it
+  // rather than on a question -- which is the entire change, and the reason
+  // it is checked here rather than tucked inside the round view: there must
+  // be no path that reaches round zero without passing through it.
+  if (l.play && !run.played && run.at === 0) {
+    return h(
+      'div',
+      { class: 'sheet' },
+      h('h2', {}, l.title),
+      h('p', { class: 'hk' }, l.hook),
+      playView(
+        l.play,
+        () => {
+          run.played = true;
+          draw();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+        run.track
+      )
+    );
+  }
   const r = l.rounds[run.at];
 
   const pips = h(
@@ -1445,11 +1555,15 @@ async function practise() {
     if (!r.ok) throw new Error(`server said ${r.status}`);
     const data = await r.json();
     if (!data[track] || !data[track].rounds || !data[track].rounds.length) throw new Error('empty lesson');
-    run = { track, at: 0, marks: [], lesson: data[track], attempt: next, slug };
+    // `played: true` on practise and replay. Both buttons are an explicit
+    // request for more QUESTIONS -- somebody who has just finished the lesson
+    // asking to go again does not want the toy put in front of them a second
+    // time. Entering the lesson fresh, by door or by topic, always plays.
+    run = { track, at: 0, marks: [], lesson: data[track], attempt: next, slug, played: true };
   } catch (e) {
     // Offline, or the fetch failed: replay what we already have rather than
     // leave a dead button. A fresh go at the same numbers still beats nothing.
-    run = { track, at: 0, marks: [], lesson: run.lesson, attempt: run.attempt, slug };
+    run = { track, at: 0, marks: [], lesson: run.lesson, attempt: run.attempt, slug, played: true };
   }
   draw();
   speakPrompt();
@@ -1459,7 +1573,7 @@ async function practise() {
 // practised attempt. The replay guarantee, as a deliberate choice.
 function goAgain() {
   speech.hush();
-  run = { track: run.track, at: 0, marks: [], lesson: run.lesson, attempt: run.attempt, slug: run.slug };
+  run = { track: run.track, at: 0, marks: [], lesson: run.lesson, attempt: run.attempt, slug: run.slug, played: true };
   draw();
   speakPrompt();
 }

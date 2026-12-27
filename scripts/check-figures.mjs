@@ -358,6 +358,7 @@ let rounds = 0;
 let buildsChecked = 0;
 let countsChecked = 0;
 let placesChecked = 0;
+let playSettings = 0;
 
 // Exercise a construction round the way the browser will. Returns how many
 // problems it found (added to the running total, same as `inspect`).
@@ -482,6 +483,26 @@ for (let i = 0; i < days; i++) {
     }
     for (const [track, level, lesson] of seen) {
       const where = `${day}/a${attempt} ${track}/L${level}`;
+      // The play, added 2026-12-28. Every setting of the handle carries its
+      // own finished figure, and the page draws whichever one the hand lands
+      // on — so a NaN in the ninth setting of a ten-frame is a
+      // picture that vanishes the ninth time a child presses `+`, and nothing
+      // else here would ever look at it. They are figures like any other and
+      // belong in the same net.
+      if (lesson.play && Array.isArray(lesson.play.steps)) {
+        for (const [k, st] of lesson.play.steps.entries()) {
+          const pfig = drawFigure(st.visual);
+          if (!pfig) {
+            console.error(`  NONE ${where} play#${k}: ${st.visual && st.visual.kind} drew nothing`);
+            problems++;
+            continue;
+          }
+          drawn++;
+          playSettings++;
+          inspect(pfig, `${where} play#${k} ${st.visual.kind}`);
+          countLeaves(pfig, shapes);
+        }
+      }
       for (const [n, round] of lesson.rounds.entries()) {
         rounds++;
         if (round.build) {
@@ -558,6 +579,7 @@ console.log(`\n${days} days · ${attempts} attempt(s) each · ${rounds} rounds �
 console.log(`construction rounds checked : ${buildsChecked}`);
 console.log(`counting rounds checked     : ${countsChecked}`);
 console.log(`placing rounds checked      : ${placesChecked}`);
+console.log(`play settings drawn         : ${playSettings}`);
 console.log('figure kinds :', [...seenKinds.entries()].map(([k, v]) => `${k}×${v}`).join('  '));
 console.log('svg elements :', [...shapes].sort().join(' '));
 

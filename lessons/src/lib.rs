@@ -45,6 +45,7 @@ pub mod kid;
 /// What each lesson assumes you already know, and the ladder derived from it.
 /// See `THE-LADDER.md`.
 pub mod ladder;
+pub mod play;
 
 pub use day::{civil, day_index, iso, parse_iso, Seed};
 
@@ -1083,6 +1084,17 @@ impl Lesson {
         }
         out.push_str("],");
         field_str("takeaway", &self.takeaway, out);
+        // The play, derived from the slug rather than stored on the lesson.
+        // One table in `play.rs` holds every one of them, for the same reason
+        // the ladder keeps its prerequisites in one table: a field on `Lesson`
+        // would have to be written into a hundred and twenty-six struct
+        // literals, and a hundred and twenty-six places to forget something is
+        // not a design.
+        out.push_str(",\"play\":");
+        match crate::play::play_for(&self.slug) {
+            Some(pl) => pl.json(out),
+            None => out.push_str("null"),
+        }
         out.push('}');
     }
 }

@@ -855,6 +855,87 @@ figure.fig circle.lit + ellipse.gleam { animation-name: gleam; }
 }
 .counting circle.tapme:focus-visible { outline: 3px solid var(--key); outline-offset: 3px; }
 
+/* ---- the play ----------------------------------------------------------
+   Something to fiddle with, before anything is asked. The `idea` paragraphs
+   teach a reader; this teaches everybody else, and it is sized like the main
+   event because it IS the main event -- the questions come after.
+
+   The numeral is enormous on purpose. For somebody who cannot read a sentence,
+   the picture and the numeral side by side are the whole lesson: this is what
+   seven looks like, and this is what it is called. Nothing else on the screen
+   needs to compete with that. */
+
+.play { margin: 0.4rem 0 0; }
+.play .psays {
+  text-align: center;
+  font-size: 1.08rem;
+  font-weight: 560;
+  margin: 0 0 0.9rem;
+}
+.play .pfig { min-height: 9rem; display: flex; align-items: center; justify-content: center; }
+.play .pfig figure.fig { width: 100%; margin: 0; }
+
+.play .preadout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  margin: 0.9rem 0 0.2rem;
+}
+.play .pnum {
+  font-size: 3.4rem;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--subject);
+  font-variant-numeric: tabular-nums;
+  min-width: 3.2rem;
+  text-align: center;
+}
+/* Steppers a four-year-old can actually hit. Rule 9's 44px floor is a floor,
+   not a target -- these are the thing the hand reaches for most often on the
+   screen, so they are sized like it. */
+.play .pstep {
+  appearance: none;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.9rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(80, 60, 25, 0.1);
+}
+.play .pstep:hover:not(:disabled) { border-color: var(--subject); }
+.play .pstep:focus-visible { outline: 3px solid var(--subject); outline-offset: 3px; }
+/* At the end of its travel it goes quiet rather than vanishing: a button that
+   disappears moves everything beside it, and a hand aiming at the other one
+   then misses. */
+.play .pstep:disabled { opacity: 0.32; cursor: default; }
+
+.play .pslide {
+  display: block;
+  width: 100%;
+  max-width: 22rem;
+  margin: 0.5rem auto 0;
+  accent-color: var(--subject);
+  height: 2.4rem;
+  cursor: pointer;
+}
+
+.play .pcap {
+  text-align: center;
+  color: var(--soft);
+  margin: 0.2rem 0 0;
+  font-size: 1.02rem;
+  min-height: 1.5rem;
+}
+
 /* ---- the hoard ---------------------------------------------------------
    One bead per round ever answered right, drawn as place value. The frames
    are the teaching: ten beads in the ones frame do not become eleven, the
