@@ -627,6 +627,87 @@ is the strongest case yet for the seventh figure kind the brief has been
 holding off, and it should be a polygon — a shape with edges, vertices and an
 optional fold line — not a clock face.
 
+### Settled by the owner, 2026-12-27 (late) — PLAY BEFORE QUESTIONS
+
+Given after the four items above were finished and live, in his words:
+
+> *"on the subject both grownup and child, it immediately jumps to question,
+> let it be an interactive shell with slider, buttons clicker etc that gives
+> the understanding of the subject and then moves to the question, my kid like
+> few where he had to touch the screen, he is very akin to match the following,
+> fil in the missing part kind of thing"*
+
+**This outranks everything else, including the remaining round shapes.** It is
+the most serious thing anybody has said about this site, because it is not a
+complaint about a feature — it is that the shape of a lesson is wrong.
+
+#### Why he is right, stated so no session argues with it
+
+A lesson today is: title, hook, `idea` (two or more paragraphs of prose), then
+six questions. The claim written all over this repo is that the teaching lives
+in the `idea` and the `why`, and that the questions only check it.
+
+**For a non-reader that claim is false.** He cannot read the `idea`. What
+actually reaches him is: a picture, and a question about it. So for the reader
+the lesson teaches and then asks, and for the four-year-old it *only asks* —
+which is exactly what he said. The `idea` being well written does not help; it
+is addressed to somebody else.
+
+So the principle, and it is not a feature request:
+
+> **The play IS the idea, for somebody who cannot read the idea.**
+
+Not a warm-up, not a reward, not a toy bolted on the front. It carries the same
+load the prose carries for a reader, and it is judged the same way: does
+somebody understand something afterwards that they did not before?
+
+#### What it must not become
+
+**Not 124 hand-built toys.** The whole architecture is that a figure is a
+DESCRIPTION and a renderer draws it, which is why all 124 lessons gained
+animation, a restyle and a gleam in one pass each. A play authored per lesson
+would be the first thing here that does not scale, and the fiftieth one would
+be written badly or not at all.
+
+So a play is **a figure plus a handle on one of its numbers**: the same
+`Visual` the lesson already draws, plus which number the handle moves, between
+what and what, and one line to say at each setting. That is three or four lines
+per lesson, it is checkable in Rust like everything else, and a new renderer
+gets playable for free.
+
+**Slider AND steppers.** He asked for "slider, buttons clicker" and both are
+needed for different reasons: a slider is how you *sweep* and see a trend, a
+stepper is how you go up by exactly one, which is the whole of early number.
+A four-year-old also cannot drag precisely, so steppers are the accessible
+path and the slider is the discovery one.
+
+#### The two round shapes he named, which jump the queue
+
+He named them because the child actually likes them, which outranks my
+ordering by how many lessons they serve:
+
+| | shape | gesture | the guarantee Rust must hold |
+|---|---|---|---|
+| **match the following** | pair left to right by touching one then the other | the pairing is a bijection: every left has exactly one right, no item appears twice, and no two pairs are interchangeable (two identical rights would make a "wrong" answer correct) |
+| **fill in the missing part** | touch the piece that belongs in the gap | the gap has exactly one piece that fits, and the pieces offered include it |
+
+`place` and `count` already exist. `share` and `order` from the earlier table
+move behind these two.
+
+#### Order of work
+
+1. **The play**, generic, with the first handles: `lit` on a ten-frame,
+   `shaded` on a pie, a marker sliding on the line. Those three cover most of
+   what the kid track draws.
+2. **Fill in the missing part** — closest to what he already likes,
+   and `number-track` already asks it with buttons, so there is a direct
+   before-and-after.
+3. **Match the following.**
+4. More handles: a shape that grows, a bar, a curve's parameter.
+
+Everything in the 27 Dec list above is done and live (`185f434`, `963e131`,
+`de3b33b`, `911fe20`). The ladder stays stood down.
+
 ### Settled by the owner, 2026-12-27 — this governs 28 to 31 December
 
 Asked directly, answered directly. These four **outrank the dated ladder
