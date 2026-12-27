@@ -597,3 +597,50 @@ in squares, and symmetry, which wants a shape to fold, is still unwritten. This
 is the strongest case yet for the seventh figure kind the brief has been
 holding off, and it should be a polygon — a shape with edges, vertices and an
 optional fold line — not a clock face.
+
+### Settled by the owner, 2026-12-27 — this governs 28 to 31 December
+
+Asked directly, answered directly. These four **outrank the dated ladder
+schedule above**, which is now explicitly deferred.
+
+**1. The four remaining run-days go on the look and feel, not the ladder.**
+Steps C, E, F and G are pushed past the 31st. The ladder's foundation is built,
+tested and inert, and its visible payoff is about one day's work whenever it is
+picked up again — so it loses nothing by waiting, and the thing the owner
+actually noticed wins. **Do not start step C before the four items below are
+done**, however tempting it is on a morning when the ladder looks like the
+tidier job.
+
+**2. "Plain and repeating" meant both, and the restyle comes first.** The six
+renderers are correct but thin — flat fills, four muted tones, no weight and no
+character — and there is also no renderer that draws a shape. Order:
+
+| | | |
+|---|---|---|
+| a | **restyle all six renderers** | first, because it shows up on every lesson at once. Weight, fill, warmth. The four-meaning tone rule stays — this is about how a tone is *drawn*, not about adding colours |
+| b | **a polygon renderer, the seventh kind** | edges, vertices, an optional fold line. Unlocks symmetry, which is still unwritten, and gives `area` and `perimeter` something better than squares |
+
+A half-applied restyle is worse than none: six renderers restyled inconsistently
+reads as a bug. Do all six in one pass or none of them.
+
+**3. Something collected across days, for the youngest.** Asked for in those
+words. It lives in `localStorage` and nowhere else — no account, no server,
+same as the streak. Keep the standing tension honest: the test is still whether
+somebody understands something afterwards that they did not before, so the
+collected thing must be *made of the mathematics* rather than bolted beside it.
+A sticker per lesson is a bribe; a picture that gets built out of the figures a
+reader has actually earned is the same reward and also a record of what they
+know.
+
+**4. The daily job is now two-sourced.** The owner will log in, and will also
+**send a wake-up prompt in chat to start a two-hour session, possibly twice a
+day**. So a session may begin either from `schtasks` at 05:43 or from a typed
+prompt at any hour. Two consequences:
+
+- **Never assume you are the only session today.** Read `git log` first, as the
+  brief already says, and check for a stale `deploy/daily.lock`.
+- **A chat-started session must not run `deploy/daily.sh` without
+  `--no-think`.** Doing so starts a second autonomous pass that edits the same
+  files underneath you. This happened on 2026-12-27 and was caught only because
+  the log was being watched; `--no-think` runs the test, figure-check, push,
+  proxy-preserve and ship steps with no second agent.
