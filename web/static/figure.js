@@ -60,6 +60,22 @@ function s(tag, attrs, ...kids) {
 // so the mapping exists once.
 const toneOf = (t) => `var(--${t || 'quiet'})`;
 
+// The same meaning, drawn as an EDGE. A filled shape with a rim a shade darker
+// than its fill reads as an object sitting on the page; the same shape with no
+// rim reads as a stain on it. Darkened toward warm brown rather than black, so
+// a rim never looks like soot on this warm ground.
+//
+// This is not a fifth meaning. There are still four, `--subject` and the rest
+// still decide what each one IS, and a repaint that changes them changes this
+// with no line of its own. `edgeOf` only says how one of them is drawn.
+const edgeOf = (t) => `color-mix(in srgb, var(--${t || 'quiet'}) 74%, #3b2a14)`;
+
+// The same meaning, drawn as GROUND: present, but not competing with what sits
+// on top of it. An empty place on a ten-frame is a place -- "nothing here yet"
+// -- and leaving it as bare paper makes it a hole in the figure instead of the
+// other half of what the figure is saying.
+const washOf = (t, pct) => `color-mix(in srgb, var(--${t || 'quiet'}) ${pct}%, transparent)`;
+
 // ---------------------------------------------------------------------------
 // the six figures
 // ---------------------------------------------------------------------------
@@ -138,12 +154,35 @@ function drawDots(v) {
           // lit ones (arriving) and the struck ones (leaving) are events.
           class: on ? 'lit' : gone ? 'gone' : null,
           style: on ? `--i:${beat}` : gone ? `--i:${lit + (index - firstStruck)}` : null,
-          fill: on ? toneOf('subject') : 'none',
+          // A lit dot is a BEAD: its own tone, rimmed a shade darker so it has
+          // an edge, and gleamed just below so it has a curve. A child reaches
+          // for a thing, and a flat disc is not a thing. An empty dot is a
+          // PLACE rather than a hole -- faintly washed, so "four of ten" shows
+          // both the four and the ten.
+          fill: on ? toneOf('subject') : washOf(gone ? 'other' : 'quiet', gone ? 13 : 15),
           // A struck circle gets a SOLID outline so the cross has something to
           // sit on; an ordinary empty one stays dashed.
-          stroke: on ? 'none' : toneOf(gone ? 'other' : 'quiet'),
-          'stroke-width': 2,
+          stroke: on ? edgeOf('subject') : toneOf(gone ? 'other' : 'quiet'),
+          'stroke-width': on ? 1.5 : 2,
           'stroke-dasharray': on || gone ? null : '3 3',
+        })
+      );
+      // The gleam, emitted immediately after its own circle so the stylesheet
+      // can reach it with `circle.lit + ellipse.gleam` and the renderer needs
+      // no second signal. An `ellipse` rather than a `circle` on purpose: the
+      // counting round makes every `circle` in the figure a tap target, and a
+      // gleam is not a thing anybody should be asked to count. The sibling
+      // rule is also why a dot the LEARNER fills gets the same gleam as a dot
+      // the page fills, without the counting bench knowing a gleam exists.
+      g.append(
+        s('ellipse', {
+          cx: cx - r * 0.3,
+          cy: cy - r * 0.34,
+          rx: r * 0.4,
+          ry: r * 0.28,
+          class: 'gleam',
+          style: `--i:${beat}`,
+          fill: '#fff',
         })
       );
       // The cross. Two strokes, drawn over the circle, meaning "this one is
@@ -183,12 +222,23 @@ function drawBars(v) {
   const g = svgBox(W, H);
   bars.forEach((b, i) => {
     const y = 8 + i * rowH;
-    const w = Math.max(3, ((W - labelW - 24) * Math.abs(b.value)) / max);
+    const full = W - labelW - 24;
+    const w = Math.max(3, (full * Math.abs(b.value)) / max);
     g.append(s('text', { x: 0, y: y + rowH / 2 + 5 }, b.label));
+    // The track the bar runs in. Without it a short bar is just a short bar;
+    // with it a short bar is visibly a small SHARE of the longest one, which is
+    // the whole reason to draw bars instead of printing the numbers.
+    g.append(
+      s('rect', {
+        x: labelW, y: y + 7, width: full, height: rowH - 22,
+        rx: 7, fill: washOf('quiet', 13),
+      })
+    );
     g.append(
       s('rect', {
         x: labelW, y: y + 7, width: w, height: rowH - 22,
-        rx: 6, fill: toneOf(b.tone),
+        rx: 7, fill: toneOf(b.tone),
+        stroke: edgeOf(b.tone), 'stroke-width': 1,
         // A bar that grows out of its label says "this much" in a way a bar
         // that is simply there does not.
         class: 'bar', style: `--i:${i}`,
@@ -208,7 +258,14 @@ function drawLine(v) {
   const X = (x) => pad + ((x - from) / span) * (W - pad * 2);
   const axis = 72;
   const g = svgBox(W, H);
-  g.append(s('line', { x1: pad, y1: axis, x2: W - pad, y2: axis, stroke: toneOf('quiet'), 'stroke-width': 2 }));
+  // A rail, not a hairline. The number line is the thing every mark on it is
+  // measured against, so it is drawn like something a marker could land ON.
+  g.append(
+    s('line', {
+      x1: pad, y1: axis, x2: W - pad, y2: axis,
+      stroke: edgeOf('quiet'), 'stroke-width': 3, 'stroke-linecap': 'round',
+    })
+  );
 
   // Ticks, but never more than will fit. A step of 1 over a range of 300 would
   // be a grey smear; thinning it keeps the line readable and costs nothing,
@@ -217,7 +274,19 @@ function drawLine(v) {
   const every = Math.max(1, Math.ceil(count / 24));
   for (let k = 0; k <= count; k += every) {
     const x = X(from + k * (v.step || 1));
-    g.append(s('line', { x1: x, y1: axis - 6, x2: x, y2: axis + 6, stroke: toneOf('quiet'), 'stroke-width': 2 }));
+    // Every fifth tick stands taller. Fives are how anybody actually reads a
+    // ruler -- you find the long mark and count on from it -- and a row of
+    // identical ticks hides them, which makes the line harder to read the more
+    // carefully it is drawn.
+    const tall = k % (every * 5) === 0;
+    g.append(
+      s('line', {
+        x1: x, y1: axis - (tall ? 11 : 6), x2: x, y2: axis + (tall ? 11 : 6),
+        stroke: tall ? edgeOf('quiet') : toneOf('quiet'),
+        'stroke-width': tall ? 2.5 : 2,
+        'stroke-linecap': 'round',
+      })
+    );
   }
 
   (v.marks || []).forEach((m, i) => {
@@ -225,7 +294,22 @@ function drawLine(v) {
     // Markers land in the order they were listed, which is the order the
     // lesson means them to be read -- a hop from one number to the next lands
     // after the number it hopped from.
-    g.append(s('circle', { cx: x, cy: axis, r: 9, fill: toneOf(m.tone), class: 'mark', style: `--i:${i}` }));
+    // A ring arriving with the marker: the PLACE it landed on, not a dot that
+    // happens to be sitting there.
+    g.append(
+      s('circle', {
+        cx: x, cy: axis, r: 15, fill: 'none',
+        stroke: washOf(m.tone, 34), 'stroke-width': 3,
+        class: 'mark', style: `--i:${i}`,
+      })
+    );
+    g.append(
+      s('circle', {
+        cx: x, cy: axis, r: 9,
+        fill: toneOf(m.tone), stroke: edgeOf(m.tone), 'stroke-width': 1.5,
+        class: 'mark', style: `--i:${i}`,
+      })
+    );
     if (m.label) {
       g.append(
         s('text', {
@@ -260,9 +344,9 @@ function drawPie(v) {
         d: total === 1
           ? `M ${C - R} ${C} A ${R} ${R} 0 1 1 ${C + R} ${C} A ${R} ${R} 0 1 1 ${C - R} ${C} Z`
           : `M ${C} ${C} L ${x0} ${y0} A ${R} ${R} 0 ${big} 1 ${x1} ${y1} Z`,
-        fill: k < shaded ? toneOf('subject') : 'none',
-        stroke: toneOf('quiet'),
-        'stroke-width': 2,
+        fill: k < shaded ? toneOf('subject') : washOf('quiet', 13),
+        stroke: k < shaded ? edgeOf('subject') : toneOf('quiet'),
+        'stroke-width': k < shaded ? 1.5 : 2,
         // Three quarters shaded is three slices arriving, not a shape that was
         // always three-quarters full.
         class: k < shaded ? 'slice' : null,
@@ -270,6 +354,14 @@ function drawPie(v) {
       })
     );
   }
+  // The crust, drawn last and over everything. Twelve slice edges meeting bare
+  // background look like a broken plate; one ring closes it into a cake.
+  g.append(
+    s('circle', {
+      cx: C, cy: C, r: R, fill: 'none',
+      stroke: edgeOf('quiet'), 'stroke-width': 2,
+    })
+  );
   return g;
 }
 
@@ -286,18 +378,25 @@ function drawPlane(v) {
 
   for (let i = -Math.floor(span); i <= Math.floor(span); i++) {
     const on0 = i === 0;
-    g.append(s('line', { x1: X(i), y1: 0, x2: X(i), y2: W, stroke: toneOf('quiet'), 'stroke-width': on0 ? 2 : 1, opacity: on0 ? 0.9 : 0.3 }));
-    g.append(s('line', { x1: 0, y1: Y(i), x2: W, y2: Y(i), stroke: toneOf('quiet'), 'stroke-width': on0 ? 2 : 1, opacity: on0 ? 0.9 : 0.3 }));
+    // The two axes are drawn as axes and the rest as paper. Before, all
+    // twenty-one lines were the same line at two opacities, and the eye had to
+    // hunt for the origin.
+    const ink = on0 ? edgeOf('quiet') : toneOf('quiet');
+    g.append(s('line', { x1: X(i), y1: 0, x2: X(i), y2: W, stroke: ink, 'stroke-width': on0 ? 2.5 : 1, opacity: on0 ? 0.95 : 0.28 }));
+    g.append(s('line', { x1: 0, y1: Y(i), x2: W, y2: Y(i), stroke: ink, 'stroke-width': on0 ? 2.5 : 1, opacity: on0 ? 0.95 : 0.28 }));
   }
+  // Where the two of them cross, said once. Every arrow on this plane starts
+  // from here unless it says otherwise, so it is worth a mark.
+  g.append(s('circle', { cx: X(0), cy: Y(0), r: 3.5, fill: edgeOf('quiet') }));
 
   if ((v.fill || []).length >= 3) {
     g.append(
       s('polygon', {
         points: v.fill.map((d) => `${X(d.at[0])},${Y(d.at[1])}`).join(' '),
-        fill: toneOf('key'),
-        opacity: 0.18,
+        fill: washOf('key', 22),
         stroke: toneOf('key'),
         'stroke-width': 2,
+        'stroke-linejoin': 'round',
       })
     );
   }
@@ -316,7 +415,7 @@ function drawPlane(v) {
       s('line', {
         x1: X(x0), y1: Y(y0),
         x2: X(x1) - ux * head * 0.8, y2: Y(y1) - uy * head * 0.8,
-        stroke: toneOf(a.tone), 'stroke-width': 3, 'stroke-linecap': 'round',
+        stroke: toneOf(a.tone), 'stroke-width': 3.5, 'stroke-linecap': 'round',
       })
     );
     g.append(
@@ -327,6 +426,9 @@ function drawPlane(v) {
           `${X(x1) - ux * head - uy * head * 0.5},${Y(y1) - uy * head + ux * head * 0.5}`,
         ].join(' '),
         fill: toneOf(a.tone),
+        stroke: edgeOf(a.tone),
+        'stroke-width': 1,
+        'stroke-linejoin': 'round',
       })
     );
     if (a.label) {
@@ -341,8 +443,8 @@ function drawPlane(v) {
   }
 
   for (const d of v.dots || []) {
-    g.append(s('circle', { cx: X(d.at[0]), cy: Y(d.at[1]), r: 6, fill: toneOf(d.tone) }));
-    if (d.label) g.append(s('text', { x: X(d.at[0]) + 10, y: Y(d.at[1]) - 10 }, d.label));
+    g.append(s('circle', { cx: X(d.at[0]), cy: Y(d.at[1]), r: 7, fill: toneOf(d.tone), stroke: edgeOf(d.tone), 'stroke-width': 1.5 }));
+    if (d.label) g.append(s('text', { x: X(d.at[0]) + 11, y: Y(d.at[1]) - 11 }, d.label));
   }
   return g;
 }
@@ -372,18 +474,35 @@ function drawGraph(v) {
   // Axes, drawn at zero if zero is on screen and at the edge if it is not.
   const ax = Math.min(Math.max(X(0), pad), W - pad);
   const ay = Math.min(Math.max(Y(0), pad), H - pad);
-  g.append(s('line', { x1: pad, y1: ay, x2: W - pad, y2: ay, stroke: toneOf('quiet'), 'stroke-width': 1.5, opacity: 0.7 }));
-  g.append(s('line', { x1: ax, y1: pad, x2: ax, y2: H - pad, stroke: toneOf('quiet'), 'stroke-width': 1.5, opacity: 0.7 }));
+  g.append(s('line', { x1: pad, y1: ay, x2: W - pad, y2: ay, stroke: edgeOf('quiet'), 'stroke-width': 2, opacity: 0.55, 'stroke-linecap': 'round' }));
+  g.append(s('line', { x1: ax, y1: pad, x2: ax, y2: H - pad, stroke: edgeOf('quiet'), 'stroke-width': 2, opacity: 0.55, 'stroke-linecap': 'round' }));
   if (v.xlabel) g.append(s('text', { x: W - pad, y: ay + 18, 'text-anchor': 'end' }, v.xlabel));
   if (v.ylabel) g.append(s('text', { x: ax + 6, y: pad - 8 }, v.ylabel));
 
+  const path = pts.filter((p) => Number.isFinite(p[1])).map((p) => `${X(p[0])},${Y(p[1])}`).join(' ');
+  // The curve's own shadow, two and a half pixels under it. A line drawn
+  // straight onto the axes belongs to the axes; a line with something beneath
+  // it sits above the page, and the eye follows the curve instead of the
+  // furniture. Same points, so it cannot drift out of step with the curve.
   g.append(
     s('polyline', {
-      points: pts.filter((p) => Number.isFinite(p[1])).map((p) => `${X(p[0])},${Y(p[1])}`).join(' '),
+      points: path,
+      fill: 'none',
+      stroke: washOf('quiet', 50),
+      'stroke-width': 4,
+      'stroke-linejoin': 'round',
+      'stroke-linecap': 'round',
+      transform: 'translate(0 2.5)',
+    })
+  );
+  g.append(
+    s('polyline', {
+      points: path,
       fill: 'none',
       stroke: toneOf('subject'),
-      'stroke-width': 3,
+      'stroke-width': 3.2,
       'stroke-linejoin': 'round',
+      'stroke-linecap': 'round',
     })
   );
 
@@ -393,13 +512,14 @@ function drawGraph(v) {
         x1: X(seg.from[0]), y1: Y(seg.from[1]),
         x2: X(seg.to[0]), y2: Y(seg.to[1]),
         stroke: toneOf(seg.tone), 'stroke-width': 2.5, 'stroke-dasharray': '7 5',
+        'stroke-linecap': 'round',
       })
     );
   }
 
   for (const d of v.dots || []) {
-    g.append(s('circle', { cx: X(d.at[0]), cy: Y(d.at[1]), r: 6, fill: toneOf(d.tone) }));
-    if (d.label) g.append(s('text', { x: X(d.at[0]) + 9, y: Y(d.at[1]) - 9, fill: toneOf(d.tone) }, d.label));
+    g.append(s('circle', { cx: X(d.at[0]), cy: Y(d.at[1]), r: 7, fill: toneOf(d.tone), stroke: edgeOf(d.tone), 'stroke-width': 1.5 }));
+    if (d.label) g.append(s('text', { x: X(d.at[0]) + 12, y: Y(d.at[1]) - 12, fill: toneOf(d.tone) }, d.label));
   }
   return g;
 }

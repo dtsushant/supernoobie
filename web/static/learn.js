@@ -882,7 +882,12 @@ function countBench(r, onDone, say) {
     c.dataset.counted = '1';
     got += 1;
     c.setAttribute('fill', toneOf('subject'));
-    c.setAttribute('stroke', 'none');
+    // The rim, not bare `none`. A dot the learner filled has to end up looking
+    // exactly like a dot the page filled, and since the restyle a filled dot
+    // has an edge. The gleam needs no line here: the stylesheet hangs it off
+    // the `lit` class added four lines down.
+    c.setAttribute('stroke', edgeOf('subject'));
+    c.setAttribute('stroke-width', '1.5');
     c.removeAttribute('stroke-dasharray');
     c.classList.remove('tapme');
     // Reusing the figure's own arrival animation, so a dot you count looks

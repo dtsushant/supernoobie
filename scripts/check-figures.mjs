@@ -178,7 +178,18 @@ function inspect(el, where) {
     // animation-delay never resolves, which in some browsers is a dot that
     // never appears -- invisible in exactly the way this whole script exists
     // to catch.
-    if ((k === 'points' || k === 'd' || k === 'style') && /NaN|Infinity|undefined/.test(v)) {
+    // `fill`, `stroke` and `transform` joined this net on 2026-12-28, when the
+    // restyle started COMPUTING them: a tone is now drawn as
+    // `color-mix(in srgb, var(--subject) 74%, #3b2a14)` and the curve's shadow
+    // as `translate(0 2.5)`. A NaN anywhere in those is a declaration the
+    // browser throws away in silence -- a shape with no fill at all, or a
+    // shadow stacked exactly on the line it is meant to sit under. Both are
+    // invisible in precisely the way this script exists to catch, and neither
+    // would have been caught an hour ago.
+    if (
+      (k === 'points' || k === 'd' || k === 'style' || k === 'fill' || k === 'stroke' || k === 'transform') &&
+      /NaN|Infinity|undefined/.test(v)
+    ) {
       console.error(`  BAD  ${where} <${el.tag} ${k}> contains ${v.match(/NaN|Infinity|undefined/)[0]}`);
       problems++;
     }
@@ -187,7 +198,25 @@ function inspect(el, where) {
       problems++;
     }
   }
-  for (const kid of el.kids) inspect(kid, where);
+  for (let i = 0; i < el.kids.length; i++) {
+    const kid = el.kids[i];
+    // A gleam must be the element IMMEDIATELY after its own circle. The
+    // stylesheet reaches it with `circle.lit + ellipse.gleam` and with
+    // `circle:not(.lit) + ellipse.gleam`, which is what lets a dot filled by a
+    // finger gleam exactly like a dot filled by the page without the counting
+    // bench knowing gleams exist. Slip anything between the two and every lit
+    // dot quietly loses its gleam -- or, through the `:not`, every EMPTY dot
+    // gains one, which is a figure that lies about how many are filled.
+    // `figure.js` would not complain either way, and neither would the browser.
+    if (kid.tag === 'ellipse' && (kid.attrs.class || '').includes('gleam')) {
+      const before = el.kids[i - 1];
+      if (!before || before.tag !== 'circle') {
+        console.error(`  BAD  ${where} a gleam does not sit straight after a circle`);
+        problems++;
+      }
+    }
+    inspect(kid, where);
+  }
 }
 
 function countLeaves(el, kinds) {

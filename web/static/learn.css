@@ -254,15 +254,32 @@ details.idea-box[open] > summary::before { content: "▾ "; }
   line-height: 1.45;
 }
 
+/* The card a figure sits on. A flat rectangle of `--panel-2` was correct and
+   dead; a card with light falling on it from above is the same rectangle with
+   a top edge, and the figure on it reads as something placed there. */
 figure.fig {
   margin: 0 0 1.2rem;
-  background: var(--panel-2);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--panel) 70%, var(--panel-2)) 0%,
+    var(--panel-2) 100%
+  );
   border: 1px solid var(--edge);
   border-radius: 10px;
   padding: 0.9rem;
   overflow-x: auto;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 -1px 0 rgba(80, 60, 25, 0.05);
 }
-figure.fig svg { display: block; width: 100%; height: auto; }
+/* A ceiling on how tall a figure may get. Everything here is drawn into a
+   viewBox and then stretched to the width of the sheet, which is right for a
+   ten-frame (wide and short) and absurd for a pie (square): on a phone the pie
+   became a dinner plate taller than the question above it, and every stroke in
+   it scaled up with it, so the crust looked like a tyre. `preserveAspectRatio`
+   is already `meet`, so capping the height simply letterboxes the square kinds
+   and centres them, and leaves the wide ones exactly as they were. */
+figure.fig svg { display: block; width: 100%; height: auto; max-height: 340px; }
 
 .choices { display: grid; gap: 0.55rem; }
 
@@ -556,6 +573,7 @@ button.streak.aloud.on { border-color: var(--key); color: var(--key); }
   margin: 0;
   background: none;
   border: 0;
+  box-shadow: none;
   padding: 0;
   overflow: visible;
   width: 100%;
@@ -719,7 +737,7 @@ button.streak.aloud.on { border-color: var(--key); color: var(--key); }
    still on the front door's hundred and twenty-four tiles -- exactly the
    decision the tones made, and the reason a figure survives a repaint. */
 
-figure.fig :is(.lit, .gone, .bar, .mark, .slice) {
+figure.fig :is(.lit, .gone, .bar, .mark, .slice, .gleam) {
   transform-box: fill-box;
   animation-duration: 0.34s;
   animation-fill-mode: both;
@@ -757,10 +775,40 @@ figure.fig .slice { animation-name: fillin; animation-timing-function: ease-out;
   to { opacity: 1; }
 }
 
+/* ---- the gleam on a dot -------------------------------------------------
+   Asked for in the same breath as the animation: *"same on the shapes too its
+   all plain and repeating"*. A flat disc of colour is a stain on the paper. A
+   disc with a rim and a gleam is a BEAD -- a thing with a near side and a far
+   side, which is what a child's counters actually look like and what a hand
+   expects to be able to pick up.
+
+   `figure.js` draws one for every dot and puts it immediately after its own
+   circle; this decides when it shows. The sibling selector is the whole trick:
+   the gleam follows whatever the CIRCLE is doing, so a dot the page lights and
+   a dot a finger lights gleam identically, and the counting bench -- which
+   fills dots itself, one tap at a time -- needs no knowledge that a gleam
+   exists. One vocabulary, enforced by the stylesheet rather than by two bits
+   of code agreeing to remember.
+
+   `pointer-events: none` is load-bearing, not tidiness: the gleam is painted
+   OVER its circle, and in a counting round that circle is the tap target. */
+figure.fig ellipse.gleam {
+  opacity: 0.42;
+  pointer-events: none;
+  transform-origin: center;
+}
+figure.fig circle:not(.lit) + ellipse.gleam { opacity: 0; }
+figure.fig circle.lit + ellipse.gleam { animation-name: gleam; }
+@keyframes gleam {
+  from { transform: scale(0.1); opacity: 0; }
+  60% { transform: scale(1.14); opacity: 0.42; }
+  to { transform: scale(1); opacity: 0.42; }
+}
+
 /* The picture menu holds twenty-odd of these at once. Twenty figures all
    arriving together is a fairground, not a menu, and the tile is a thing to
    recognise rather than a thing to watch. So the same markup sits still. */
-.tile figure.fig :is(.lit, .gone, .bar, .mark, .slice) { animation: none; }
+.tile figure.fig :is(.lit, .gone, .bar, .mark, .slice, .gleam) { animation: none; }
 
 /* ---- the counting round ------------------------------------------------
    The figure's own dots are the buttons. Everything here exists to say "touch
