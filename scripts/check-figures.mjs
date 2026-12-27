@@ -45,6 +45,14 @@ function node(tag, ns) {
     removeAttribute(k) {
       delete this.attrs[k];
     },
+    // Added 2026-12-28 for the placing round, which asks each tick which
+    // number it stands for. `null` for a missing attribute, exactly as a
+    // browser answers, because `placeBench` sorts its tap targets from the
+    // rest of the figure with `!== null` and a stub that said `undefined`
+    // would hand it every circle on the line.
+    getAttribute(k) {
+      return k in this.attrs ? this.attrs[k] : null;
+    },
     // Handlers are RECORDED, not discarded, so this script can drive an
     // interactive round the way a finger would. A counting round that cannot
     // be finished -- no tap targets, or a tap that does not count -- throws
@@ -148,7 +156,7 @@ if (typeof drawFigure !== 'function') {
 // this file checks it too, using learn.js's OWN bench logic. Rust (`build.rs`)
 // proves the puzzle CAN be solved; this proves the page agrees about WHEN it
 // is. These are the same functions the browser runs.
-const { gateApply, buildInputRows, wiringSolves, buildBench, countBench } = sandbox;
+const { gateApply, buildInputRows, wiringSolves, buildBench, countBench, placeBench } = sandbox;
 
 // --- walk every attribute of every element ---------------------------------
 
@@ -269,6 +277,79 @@ function verifyCount(round, where) {
   return found;
 }
 
+// Exercise a placing round the way a finger will. Every way it can fail is
+// silent, and one of them is silent in a nastier way than anything the
+// counting round can do: a target the number line thins away leaves a question
+// whose answer cannot be touched at all. Rust refuses to ship one —
+// `Visual::ticks` mirrors the renderer's thinning — but the whole
+// point of that mirror is that it is a COPY of what `drawLine` does, and a
+// copy can drift. This is the side that checks the real renderer, so the two
+// cannot quietly disagree.
+function verifyPlace(round, where) {
+  let found = 0;
+  const flag = (m) => {
+    console.error(`  BAD  ${where}: ${m}`);
+    found++;
+  };
+  const want = Number(round.place);
+
+  let reported = null;
+  let el;
+  try {
+    el = placeBench(round, (won) => {
+      reported = won;
+    });
+  } catch (e) {
+    flag(`the placing bench threw: ${e.message}`);
+    return found;
+  }
+  inspect(el, where);
+  if (reported !== null) flag('the round reported itself answered before anything was touched');
+
+  const spots = el
+    .querySelectorAll('circle')
+    .filter((c) => c.attrs['data-at'] !== undefined);
+  if (!spots.length) {
+    flag('a placing round with nothing on the line to touch');
+    return found;
+  }
+  // The mirror, checked against the thing it mirrors: the tick Rust promised
+  // has to be one the renderer actually drew.
+  const target = spots.find((c) => Math.abs(Number(c.attrs['data-at']) - want) < 1e-3);
+  if (!target) {
+    flag(`asks for ${want} but the line draws no tick there`);
+    return found;
+  }
+
+  // A wrong tap must settle the round as wrong rather than do nothing, and a
+  // right tap must settle it as right. A bench that silently ignored a tap
+  // would look identical to one waiting patiently.
+  const other = spots.find((c) => c !== target);
+  if (other) {
+    other.fire('click');
+    if (reported !== false) flag('touching the wrong tick did not answer the round');
+    // And once answered it stays answered: a second tap must not overwrite a
+    // mistake with a win.
+    target.fire('click');
+    if (reported !== false) flag('a second tap changed the answer after the round was settled');
+  }
+
+  // Now a fresh one, answered correctly.
+  let won = null;
+  const fresh = placeBench(round, (w) => {
+    won = w;
+  });
+  const right = fresh
+    .querySelectorAll('circle')
+    .filter((c) => c.attrs['data-at'] !== undefined)
+    .find((c) => Math.abs(Number(c.attrs['data-at']) - want) < 1e-3);
+  right.fire('click');
+  if (won !== true) flag('touching the right tick did not win the round');
+
+  placesChecked++;
+  return found;
+}
+
 // --- run -------------------------------------------------------------------
 
 const shapes = new Set();
@@ -276,6 +357,7 @@ const seenKinds = new Map();
 let rounds = 0;
 let buildsChecked = 0;
 let countsChecked = 0;
+let placesChecked = 0;
 
 // Exercise a construction round the way the browser will. Returns how many
 // problems it found (added to the running total, same as `inspect`).
@@ -406,6 +488,11 @@ for (let i = 0; i < days; i++) {
           problems += verifyBuild(round, `${where}#${n} build`);
           continue;
         }
+        if (round.place !== null && round.place !== undefined) {
+          problems += verifyPlace(round, `${where}#${n} place`);
+          // Falls through: a placing round still has a figure, and that figure
+          // gets the same sweep as any other.
+        }
         if (round.tally) {
           problems += verifyCount(round, `${where}#${n} count`);
           // Falls through on purpose: a counting round still has a figure, and
@@ -428,9 +515,32 @@ for (let i = 0; i < days; i++) {
   }
 }
 
-// The construction round is rare in the rotation, so a short window can miss
-// it entirely. Fetch it by name as well, so the workbench is checked on every
+// Rare round shapes are rare in the ROTATION, so a short window can miss them
+// entirely and report a clean run that proved nothing about them. Fetch them
+// by name as well, so the workbench and the number line are driven on every
 // run regardless of which days were swept.
+//
+// Learned twice. The construction round needed this from the start. The
+// placing round was added on 2026-12-28 and its two sabotage tests both came
+// back clean — not because the checks were right, but because a
+// three-day window contained no placing round at all. A verifier that is
+// never reached is indistinguishable from a verifier that works.
+{
+  const res = await fetch(`${base}/learn/day.json?day=${from}&topic=number-track`);
+  if (res.ok) {
+    const data = await res.json();
+    const round = (data.kid.rounds || []).find((r) => r.place !== null && r.place !== undefined);
+    if (round) problems += verifyPlace(round, 'number-track (by name)');
+    else {
+      console.error('  BAD  number-track carries no placing round');
+      problems++;
+    }
+  } else {
+    console.error('  BAD  number-track could not be fetched');
+    problems++;
+  }
+}
+
 {
   const res = await fetch(`${base}/learn/day.json?day=${from}&topic=build-xor`);
   if (res.ok) {
@@ -447,11 +557,12 @@ for (let i = 0; i < days; i++) {
 console.log(`\n${days} days · ${attempts} attempt(s) each · ${rounds} rounds · ${drawn} figures drawn`);
 console.log(`construction rounds checked : ${buildsChecked}`);
 console.log(`counting rounds checked     : ${countsChecked}`);
+console.log(`placing rounds checked      : ${placesChecked}`);
 console.log('figure kinds :', [...seenKinds.entries()].map(([k, v]) => `${k}×${v}`).join('  '));
 console.log('svg elements :', [...shapes].sort().join(' '));
 
 // Every renderer must have been exercised, or the run proves less than it looks.
-for (const want of ['dots', 'bars', 'line', 'pie', 'plane', 'graph']) {
+for (const want of ['dots', 'bars', 'line', 'pie', 'plane', 'graph', 'shape']) {
   if (!seenKinds.has(want)) {
     console.error(`  GAP  no lesson in this window produced a '${want}' figure`);
     problems++;

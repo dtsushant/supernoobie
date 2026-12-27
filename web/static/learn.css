@@ -855,6 +855,32 @@ figure.fig circle.lit + ellipse.gleam { animation-name: gleam; }
 }
 .counting circle.tapme:focus-visible { outline: 3px solid var(--key); outline-offset: 3px; }
 
+/* ---- the placing round -------------------------------------------------
+   The number line's own ticks are the buttons. Every number line on the site
+   carries the targets; only a placing round turns them on, which is why they
+   are inert here and live two rules down. A figure that was sometimes tappable
+   and sometimes not, depending on how it was built, would be a figure nobody
+   could reason about. */
+
+figure.fig circle.tick { pointer-events: none; }
+
+.placing figure.fig circle.tick {
+  pointer-events: all;
+  cursor: pointer;
+}
+/* The whole line breathes while it waits, rather than each tick separately:
+   twenty-one ticks pulsing out of step is a fairground. Same idea as the
+   counting round -- "these are waiting" said once. */
+.placing figure.fig { animation: waiting 2.6s ease-in-out infinite; transform-origin: center; }
+.placing.done figure.fig { animation: none; }
+.placing figure.fig circle.tick:focus-visible { outline: 3px solid var(--key); outline-offset: 2px; }
+
+/* What you chose, and where it should have gone. Both stay on the line
+   afterwards, because the gap between them IS the explanation -- a child who
+   put 7 where 12 goes needs to see the distance, not be told a number. */
+.placing .chose { font-size: 2rem; font-weight: 700; color: var(--wrong); }
+.placing .chose.right { color: var(--key); }
+
 /* The running count, large, because for a learner who cannot read it is the
    only part of the page that is addressed to them. */
 .tally {

@@ -169,6 +169,42 @@ impl Visual {
         }
     }
 
+    /// The positions this figure actually draws a tick at.
+    ///
+    /// A mirror of the thinning in `drawLine`, and a mirror on purpose: the
+    /// number line does not draw every tick it is given. A step of 1 over a
+    /// range of 300 would be a grey smear, so past about two dozen it keeps
+    /// every second, every third, every tenth. That is right for reading and
+    /// ruinous for TOUCHING, because a placing round whose target was thinned
+    /// away is a question with no way to answer it — and it would not
+    /// throw, log, or look wrong. It would just be impossible.
+    ///
+    /// Same contract as `things()`: count what the renderer will actually
+    /// draw, never what the description asked for.
+    pub fn ticks(&self) -> Option<Vec<f64>> {
+        let Visual::Line { from, to, step, .. } = self else {
+            return None;
+        };
+        let step = if *step == 0.0 { 1.0 } else { *step };
+        let span = to - from;
+        if !span.is_finite() || !step.is_finite() || span <= 0.0 {
+            return None;
+        }
+        let count = (span / step).round();
+        if !(1.0..=100_000.0).contains(&count) {
+            return None;
+        }
+        let count = count as i64;
+        let every = (count as f64 / 24.0).ceil().max(1.0) as i64;
+        let mut out = Vec::new();
+        let mut k = 0;
+        while k <= count {
+            out.push(from + k as f64 * step);
+            k += every;
+        }
+        Some(out)
+    }
+
     /// Whether this figure describes something that can actually be drawn.
     ///
     /// The other six kinds are proved by `scripts/check-figures.mjs`, which
@@ -380,6 +416,20 @@ pub struct Round {
     /// refuses to ship a round that asks for a number the picture does not
     /// contain -- the counting equivalent of an unsolvable puzzle.
     pub tally: Option<u32>,
+    /// Present only on a placing round: where on the number line the answer
+    /// goes.
+    ///
+    /// Added 2026-12-28. The counting round took "how many?" away from four
+    /// buttons; this takes "where?" away from them, for the same reason. Asked
+    /// which of 3, 7, 12, 18 goes here, you can often be right by elimination
+    /// without locating anything at all. Asked to put a finger ON seven, you
+    /// have to find it — and the number line, the one picture in the
+    /// whole set where a number has a PLACE rather than an amount, is finally
+    /// used as the thing it is.
+    ///
+    /// The guarantee is `ticks()`: the answer must sit on a tick the renderer
+    /// really draws, not merely inside the range.
+    pub place: Option<f64>,
 }
 
 impl Round {
@@ -424,7 +474,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].to_string()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None }
     }
 
     /// A construction round: a puzzle to WIRE UP rather than an answer to pick.
@@ -445,6 +495,7 @@ impl Round {
             why: why.into(),
             build: Some(build),
             tally: None,
+            place: None,
         }
     }
 
@@ -472,6 +523,30 @@ impl Round {
             why: why.into(),
             build: None,
             tally: Some(want),
+            place: None,
+        }
+    }
+
+    /// A round answered by putting a finger on the number line.
+    ///
+    /// No choices: the line IS the answer space. `well_formed` refuses a target
+    /// the line draws no tick for, which is the placing equivalent of a puzzle
+    /// with no solution.
+    pub fn place(
+        prompt: impl Into<String>,
+        visual: Visual,
+        at: f64,
+        why: impl Into<String>,
+    ) -> Round {
+        Round {
+            prompt: prompt.into(),
+            visual: Some(visual),
+            choices: Vec::new(),
+            answer: 0,
+            why: why.into(),
+            build: None,
+            tally: None,
+            place: Some(at),
         }
     }
 
@@ -496,7 +571,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].clone()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None }
     }
 }
 
@@ -994,6 +1069,14 @@ impl Lesson {
                 Some(n) => format!(",\"tally\":{n}"),
                 None => ",\"tally\":null".to_string(),
             });
+            out.push_str(",\"place\":");
+            match r.place {
+                // Through `num`, like every other number that reaches the page:
+                // a placing round whose target arrived as `NaN` would take the
+                // whole day's lesson down, since `JSON.parse` refuses it.
+                Some(at) => num(at, out),
+                None => out.push_str("null"),
+            }
             out.push(',');
             field_str("why", &r.why, out);
             out.push('}');
@@ -1103,11 +1186,40 @@ pub(crate) mod tests_support {
             // first draft of this put the check inside the counting branch,
             // where it was unreachable -- the should_panic test caught that by
             // not panicking.
+            let gestures = [r.build.is_some(), r.tally.is_some(), r.place.is_some()];
             assert!(
-                !(r.build.is_some() && r.tally.is_some()),
-                "{} round {i}: a round is a choice, a build or a count, not two of them",
+                gestures.iter().filter(|x| **x).count() <= 1,
+                "{} round {i}: a round is a choice, a build, a count or a placing, not two of them",
                 l.slug
             );
+            if let Some(at) = r.place {
+                // The placing equivalent of an unsolvable puzzle, and it is a
+                // quieter failure than either of the others. A target the line
+                // draws no tick for is not a wrong answer or a missing one: it
+                // is a question whose answer cannot be touched. Nothing throws,
+                // nothing logs, the figure looks exactly right, and a child
+                // taps all along the line and is never told they found it.
+                //
+                // `ticks()` mirrors the renderer's thinning, so this catches
+                // the real trap: asking for 7 on a line from 0 to 300, where
+                // the renderer keeps only every thirteenth tick and 7 is simply
+                // not drawn.
+                let ticks = r.visual.as_ref().and_then(|v| v.ticks()).unwrap_or_else(|| {
+                    panic!("{} round {i} on day {day}: a placing round needs a number line", l.slug)
+                });
+                assert!(
+                    ticks.iter().any(|t| (t - at).abs() < 1e-6),
+                    "{} round {i} on day {day}: asks for {at} to be placed, but the line draws no \
+                     tick there -- a question with no way to answer it",
+                    l.slug
+                );
+                assert!(
+                    r.choices.is_empty(),
+                    "{} round {i}: a placing round must not also carry choices",
+                    l.slug
+                );
+                continue;
+            }
             if let Some(b) = &r.build {
                 // A construction round has no choices. The thing it must not do
                 // -- the one failure crueller than two right answers -- is offer
@@ -1223,13 +1335,13 @@ pub(crate) mod tests_support {
         let mut asked: Vec<String> = l
             .rounds
             .iter()
-            // Construction and counting rounds have no choices and no numeric
-            // answer, so they have no key of this shape and two of them are not
-            // "the same question" in this sense -- the puzzle, or the picture,
-            // is what distinguishes them rather than the digits. Leave them out
-            // rather than collapse them all to one empty key that would read as
-            // duplicates.
-            .filter(|r| r.build.is_none() && r.tally.is_none())
+            // Construction, counting and placing rounds have no choices and no
+            // numeric answer, so they have no key of this shape and two of them
+            // are not "the same question" in this sense -- the puzzle, the
+            // picture, or the spot on the line is what distinguishes them
+            // rather than the digits. Leave them out rather than collapse them
+            // all to one empty key that would read as duplicates.
+            .filter(|r| r.build.is_none() && r.tally.is_none() && r.place.is_none())
             .map(|r| {
                 let digits: String = r.prompt.chars().filter(|c| c.is_ascii_digit()).collect();
                 let answer = r.choices.get(r.answer).cloned().unwrap_or_default();
@@ -1486,6 +1598,51 @@ mod tests {
             rounds,
             takeaway: "Checked.".into(),
         }
+    }
+
+    /// The line does not draw every tick it is given, and a placing round has
+    /// to know which ones survived. Twenty steps are all drawn; three hundred
+    /// are thinned to every thirteenth.
+    #[test]
+    fn a_line_knows_which_ticks_it_really_draws() {
+        let short = Visual::Line { from: 0.0, to: 20.0, step: 1.0, marks: Vec::new() };
+        let t = short.ticks().unwrap();
+        assert_eq!(t.len(), 21);
+        assert!(t.contains(&7.0));
+
+        let long = Visual::Line { from: 0.0, to: 300.0, step: 1.0, marks: Vec::new() };
+        let t = long.ticks().unwrap();
+        assert!(t.len() <= 25, "{} ticks is a grey smear", t.len());
+        assert!(!t.contains(&7.0), "7 survived a thinning that should have dropped it");
+
+        assert!(six_dots().ticks().is_none());
+    }
+
+    /// And the round is refused when its target is one of the thinned-away
+    /// ticks. This is the trap the method exists for: the figure looks
+    /// perfect, nothing throws, and the answer simply cannot be touched.
+    #[test]
+    #[should_panic(expected = "no way to answer it")]
+    fn a_placing_round_cannot_ask_for_a_tick_the_line_does_not_draw() {
+        let l = one_round_lesson(Round::place(
+            "Put your finger on 7.",
+            Visual::Line { from: 0.0, to: 300.0, step: 1.0, marks: Vec::new() },
+            7.0,
+            "Seven is near the very start of this line, just past where it begins.",
+        ));
+        tests_support::well_formed(&l, day_index(2026, 12, 28));
+    }
+
+    /// On a line that draws every tick, the same round is fine.
+    #[test]
+    fn a_placing_round_on_a_line_that_draws_its_ticks_is_fine() {
+        let l = one_round_lesson(Round::place(
+            "Put your finger on 7.",
+            Visual::Line { from: 0.0, to: 20.0, step: 1.0, marks: Vec::new() },
+            7.0,
+            "Seven is seven steps along from nought, a little before the middle of this line.",
+        ));
+        tests_support::well_formed(&l, day_index(2026, 12, 28));
     }
 
     /// A square, a triangle and an L all draw. The L is the one that matters:

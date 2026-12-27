@@ -288,7 +288,8 @@ function drawLine(v) {
   const count = Math.round(span / (v.step || 1));
   const every = Math.max(1, Math.ceil(count / 24));
   for (let k = 0; k <= count; k += every) {
-    const x = X(from + k * (v.step || 1));
+    const at = from + k * (v.step || 1);
+    const x = X(at);
     // Every fifth tick stands taller. Fives are how anybody actually reads a
     // ruler -- you find the long mark and count on from it -- and a row of
     // identical ticks hides them, which makes the line harder to read the more
@@ -300,6 +301,22 @@ function drawLine(v) {
         stroke: tall ? edgeOf('quiet') : toneOf('quiet'),
         'stroke-width': tall ? 2.5 : 2,
         'stroke-linecap': 'round',
+      })
+    );
+    // A tap target on every tick the line ACTUALLY draws, carrying the number
+    // it stands for. Inert until a placing round switches it on, and invisible
+    // always: it is a finger-sized hit area over a two-pixel tick, because a
+    // tick drawn at the size a four-year-old can hit would be a tick nobody
+    // could read past.
+    //
+    // Emitted by the renderer rather than worked out by the bench, so the
+    // mapping from a number to a position on the screen exists in exactly one
+    // place. A bench that recomputed it would agree today and drift the first
+    // time the padding changes, and would drift silently.
+    g.append(
+      s('circle', {
+        cx: x, cy: axis, r: 16,
+        fill: 'transparent', class: 'tick', 'data-at': at.toFixed(4),
       })
     );
   }

@@ -858,6 +858,78 @@ function buildBench(r, onSolved) {
 // check-figures.mjs -- which drives a real tap -- fell over on it immediately:
 // the bench was reaching out of itself for something only the lesson view
 // knows. A seam the checker cannot cross is a seam no test can cross either.
+// A placing round: the number line's ticks are the buttons.
+//
+// The counting round took "how many?" away from four buttons; this takes
+// "where?". Asked which of 3, 7, 12, 18 goes here you can often be right by
+// elimination, having located nothing; asked to put a finger ON seven you have
+// to find it.
+//
+// One tap is the answer, exactly as on a choice round -- which is why there is
+// no "move on" button here and there is one on the counting bench. A counting
+// round can be abandoned halfway through with nothing decided; a placing round
+// is decided by the first touch, so it can never trap anybody.
+//
+// What it does differently from a choice round is what happens when the answer
+// is wrong: your tick is marked AND the right one is marked beside it, and the
+// gap between the two stays on the line while the explanation is read. A child
+// who put seven where twelve goes needs to see the distance. Being told the
+// number is what the four buttons already failed at.
+//
+// `say` comes in as an argument for the reason the counting bench learned the
+// hard way: a bench that reaches for a page global is a bench no checker can
+// drive.
+function placeBench(r, onDone, say) {
+  const want = Number(r.place);
+  const fig = drawFigure(r.visual);
+  const spots = [...fig.querySelectorAll('circle')].filter((c) => c.getAttribute('data-at') !== null);
+  const box = h('div', { class: 'placing' }, fig);
+  const readout = h('div', { class: 'row', style: 'justify-content:center' });
+  box.append(readout);
+  let live = true;
+
+  const mark = (c, tone, big) => {
+    c.setAttribute('fill', toneOf(tone));
+    c.setAttribute('stroke', edgeOf(tone));
+    c.setAttribute('stroke-width', '1.5');
+    c.setAttribute('r', big ? '11' : '9');
+    c.classList.add('mark');
+    c.style.setProperty('--i', '0');
+  };
+
+  const touch = (c) => {
+    if (!live) return;
+    live = false;
+    const at = Number(c.getAttribute('data-at'));
+    const won = Math.abs(at - want) < 1e-3;
+    box.classList.add('done');
+    spots.forEach((o) => o.removeAttribute('tabindex'));
+    mark(c, won ? 'key' : 'other', true);
+    if (!won) {
+      // Where it should have gone, marked in the key tone, left on the line.
+      const right = spots.find((o) => Math.abs(Number(o.getAttribute('data-at')) - want) < 1e-3);
+      if (right) mark(right, 'key', true);
+    }
+    readout.append(h('span', { class: 'chose' + (won ? ' right' : '') }, String(want)));
+    if (say) say(want);
+    onDone(won);
+  };
+
+  spots.forEach((c) => {
+    c.setAttribute('tabindex', '0');
+    c.setAttribute('role', 'button');
+    c.addEventListener('click', () => touch(c));
+    c.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        touch(c);
+      }
+    });
+  });
+
+  return box;
+}
+
 function countBench(r, onDone, say) {
   const want = r.tally | 0;
   const fig = drawFigure(r.visual);
@@ -962,6 +1034,58 @@ function lessonView() {
   // things are there; the learner touches each one. Same `why` afterwards, same
   // "move on" escape as the bench, and the same rule that the explanation
   // arrives either way.
+  // **A placing round makes the number line the buttons.** `r.place` says
+  // which number the finger goes on. Unlike the two benches above it has a
+  // right answer, so one tap decides it and the pip is a real win or a real
+  // mistake -- and for that same reason it needs no "move on", since a round
+  // settled by its first touch can never trap anybody.
+  if (r.place !== null && r.place !== undefined) {
+    const land = (won) => {
+      if (run.marks[run.at] !== undefined) return;
+      run.marks[run.at] = won;
+      why.append(
+        h(
+          'div',
+          { class: 'why' },
+          h('span', { class: 'lead' }, won ? 'found it — and here is why' : 'here is where it goes'),
+          h('p', {}, r.why),
+          h(
+            'div',
+            { class: 'row', style: 'margin-top:.9rem' },
+            h('button', { class: 'btn primary', onclick: next }, run.at + 1 < l.rounds.length ? 'next →' : 'finish')
+          )
+        )
+      );
+      why.querySelector('.btn').focus();
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    };
+    const bench = placeBench(r, land, (n) => {
+      if (readingAloud(run.track)) speech.say(String(n));
+    });
+    return h(
+      'div',
+      { class: 'sheet' },
+      pips,
+      h('h2', {}, l.title),
+      h('p', { class: 'hk' }, l.hook),
+      h(
+        'details',
+        { class: 'idea-box', open: run.at === 0 ? '' : null },
+        h('summary', {}, run.at === 0 ? 'read this first' : 'the idea, again'),
+        h('div', { class: 'idea' }, l.idea.map((p) => h('p', {}, p)))
+      ),
+      h(
+        'div',
+        { class: 'askrow' },
+        h('p', { class: 'prompt' }, r.prompt),
+        speech.can
+          ? h('button', { class: 'say', type: 'button', title: 'read it out again', 'aria-label': 'read the question out loud', onclick: () => speech.say(r.prompt) }, '🔉')
+          : null
+      ),
+      bench,
+      why
+    );
+  }
   if (r.tally) {
     const land = (counted) => {
       if (run.marks[run.at] !== undefined) return;

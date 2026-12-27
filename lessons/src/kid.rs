@@ -3021,6 +3021,45 @@ fn number_track(s: &mut Seed) -> Lesson {
             ),
         ));
     }
+    // A sixth round, and the first placing round on the site (2026-12-28). The
+    // other five ask which number is missing and offer three to pick from, so
+    // a child who cannot read a numeral can still be right by elimination --
+    // which is exactly the hole in asking an ordering question with buttons.
+    // Here the whole line is labelled and there is nothing to eliminate: you
+    // have to FIND it. That is the lesson's own claim ("each number has its
+    // own place") asked in the only way that can actually test it.
+    //
+    // The target is one the five rounds have not already hidden, so the figure
+    // and the asking are both new, and it is kept off the ends where it could
+    // be found by "the last one" rather than by reading it.
+    let target = (3..=8).find(|t| !missing.contains(t)).unwrap_or(5);
+    rounds.push(Round::place(
+        format!("Put your finger on {target}."),
+        Visual::Line {
+            from: 0.0,
+            to: 11.0,
+            step: 1.0,
+            // EVERY number in the same tone, and the first draft had the
+            // target in `Subject` against `Quiet` for the rest. It looked
+            // handsome and it gave the answer away: the one blue bead on a
+            // line of grey ones can be found by a child who cannot read a
+            // single numeral, which is precisely the shortcut this round
+            // exists to close. A placing round must make the reader read.
+            marks: (1..=10)
+                .map(|x| Mark { at: x as f64, label: x.to_string(), tone: Tone::Subject })
+                .collect(),
+        },
+        target as f64,
+        format!(
+            "{target} sits between {} and {} \u{2014} always, on every number line there has \
+             ever been. That is what the line is for: it does not just say which numbers exist, \
+             it says where each one LIVES. Once you can find a number without counting up to it \
+             from one, you can start jumping about on the line, and that is how adding and \
+             taking away get quick.",
+            target - 1,
+            target + 1
+        ),
+    ));
     Lesson {
         slug: "number-track".into(),
         title: "The missing number".into(),
