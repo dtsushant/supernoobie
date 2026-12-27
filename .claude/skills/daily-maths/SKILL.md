@@ -757,7 +757,17 @@ renders the whole vocabulary in about ten seconds. The pie's size and the
 crust's weight were both invisible to 58,887 checked figures and obvious in the
 first picture. **Look at a visual change before shipping it.**
 
-**3. Something collected across days, for the youngest.** Asked for in those
+**3. Something collected across days, for the youngest.** **Done 2026-12-28,
+`911fe20`: the hoard.** One bead per round ever answered right, drawn as three
+ten-frames — hundreds, tens, ones. Ten beads in the ones frame do not
+become eleven: the frame empties and one bead appears in the tens frame. That
+is not a picture of carrying, it is carrying. It also answers "how much is a
+hundred?" the only honest way: a hundred is how long the middle frame takes to
+fill. On the front door and the finish screen, `localStorage` only, hidden
+until the first bead. **Next, if it is ever picked up: animate the carry
+itself** — today the frames are recomputed from the count, so the
+ten appears correctly but does not visibly travel. The original wording, kept
+because the constraint in it is the whole reason the design is what it is: Asked for in those
 words. It lives in `localStorage` and nowhere else — no account, no server,
 same as the streak. Keep the standing tension honest: the test is still whether
 somebody understands something afterwards that they did not before, so the
