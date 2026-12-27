@@ -418,6 +418,152 @@ pub fn rung_of(slug: &str) -> Option<u32> {
         .map(|r| r.n)
 }
 
+// ---------------------------------------------------------------------------
+// Serving a rung
+// ---------------------------------------------------------------------------
+//
+// With the rungs derived, a rung can do everything a level did, for everybody,
+// with one function instead of two. `(day, rung) -> lesson` is as pure as
+// `(day, level) -> lesson` was: the archive, `?day=`, `?topic=` and
+// practise-more all keep working untouched, because none of them ever depended
+// on which POOL a lesson came from.
+//
+// The pools are what disappear here. A rung draws from every lesson at that
+// height regardless of which shelf it was written on, which is the entire
+// point: `bits` and `pigeonhole` were locked behind a door marked "grown-up"
+// while sitting at depths 1 and 2, and a nine-year-old could not reach them.
+// Now the only thing that decides what a reader is offered is what they can
+// already do.
+
+/// How many rungs the ladder has today.
+pub fn height() -> u32 {
+    rungs().map(|r| r.len() as u32).unwrap_or(0)
+}
+
+/// The lesson a rung serves on a day, on an attempt.
+///
+/// `None` only for a rung that does not exist, which a hand-edited URL can ask
+/// for; callers clamp rather than show an empty page.
+///
+/// The salt carries the rung, so two readers a few rungs apart are not walking
+/// the same position through different lists and meeting the same shape of
+/// thing on the same morning.
+pub fn lesson(day: i64, rung: u32, attempt: u32) -> Option<crate::Lesson> {
+    let r = rungs()?.into_iter().find(|r| r.n == rung)?;
+    let which = crate::day::slot(day, r.slugs.len(), 0x11AD_DE00 ^ ((rung as u64) << 32));
+    build_by_slug(r.slugs[which], day, attempt)
+}
+
+/// A lesson by slug, from whichever shelf wrote it. The shelves are an
+/// implementation detail from here on.
+pub fn build_by_slug(slug: &str, day: i64, attempt: u32) -> Option<crate::Lesson> {
+    crate::kid::by_slug(slug, day, attempt)
+        .or_else(|| crate::grown::by_slug(slug, day, attempt))
+}
+
+/// Everything on a rung, as pictures to tap, in the rung's own order — the most
+/// leaned-on first. This is "explore by topic" narrowed to what a reader can
+/// actually do, which is what the level filter used to do and did badly: it
+/// narrowed by who the site guessed you were.
+pub fn menu(day: i64, rung: u32) -> Vec<crate::Topic> {
+    let Some(r) = rungs().and_then(|rs| rs.into_iter().find(|r| r.n == rung)) else {
+        return Vec::new();
+    };
+    let mut all = crate::kid::shelf(day);
+    all.extend(crate::grown::menu(day));
+    r.slugs
+        .iter()
+        .filter_map(|s| all.iter().find(|t| t.slug == *s).cloned())
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// The two shelves stop being difficulty and become REGISTER
+// ---------------------------------------------------------------------------
+//
+// Measured on 2026-12-27, once the rungs existed (`the_register_of_each_rung`
+// prints it): the reading register already follows the rung almost exactly.
+// Rungs 1 to 10 are nine-tenths lessons told for somebody who cannot read;
+// rungs 11 to 14 are told for a reader; rungs 13 and 14 have nothing for a
+// non-reader at all, and correctly so -- there is no picture-only telling of
+// eigenvectors, and pretending otherwise would be a lie told to a four-year-old.
+//
+// So the kid/grown split is not deleted. It is RE-READ. It was being used as a
+// difficulty scale, which it never was; what it actually records is **who the
+// prose is written for**. That is a real and permanent property of a lesson,
+// it needs no new table, and the ladder now carries the difficulty that the
+// split was pretending to carry.
+//
+// The two registers are not symmetric, and the asymmetry is the whole rule:
+//
+//   **An adult can read a child's lesson. A child cannot read an adult's.**
+//
+// So an adult who places low, or who asks to start from the beginning, is
+// served the child's telling of `arrays` without ceremony -- simpler prose,
+// identical mathematics. A child is NEVER served a reader's telling, because
+// they would be handed a wall of words and told it was their lesson. That is
+// why `bits` sitting at rung 1 is still not something the child's door may
+// serve: the ladder is right that a nine-year-old could do it, and the prose is
+// still written for their father.
+//
+// Which caps the child's door at a derived rung -- `top_for_a_non_reader` --
+// rather than at a number somebody chose. Today it is 12. Write a child's
+// telling of anything on rung 13 and the cap moves on its own.
+
+/// Is this lesson told for somebody who cannot read?
+///
+/// Which shelf wrote it is the answer, and now the only thing that shelf means.
+pub fn readingless(slug: &str, day: i64) -> bool {
+    crate::kid::by_slug(slug, day, 0).is_some()
+}
+
+/// The highest rung that can still serve a non-reader, counting from the
+/// bottom without a gap. The child's door climbs no further.
+///
+/// Contiguous on purpose: a reachable rung with nothing on it for a child is a
+/// dead end dressed as progress, so the cap is the last rung before the first
+/// hole rather than the highest rung that happens to have something.
+pub fn top_for_a_non_reader(day: i64) -> u32 {
+    let Some(rungs) = rungs() else { return 0 };
+    let mut top = 0;
+    for r in &rungs {
+        if r.slugs.iter().any(|s| readingless(s, day)) {
+            top = r.n;
+        } else {
+            break;
+        }
+    }
+    top
+}
+
+/// The lesson a rung serves, told for the reader who asked.
+///
+/// `non_reader` true serves only a child's telling and `None` if the rung has
+/// none -- the caller must clamp to `top_for_a_non_reader`, never fall back,
+/// because the fallback would be a page of words handed to somebody who cannot
+/// read. False prefers a reader's telling and falls back to the child's, which
+/// is always safe: the mathematics is the same and the prose is merely plainer.
+pub fn lesson_told(day: i64, rung: u32, attempt: u32, non_reader: bool) -> Option<crate::Lesson> {
+    let r = rungs()?.into_iter().find(|r| r.n == rung)?;
+    let (pictures, reading): (Vec<&str>, Vec<&str>) =
+        r.slugs.iter().partition(|s| readingless(s, day));
+
+    let from: &[&str] = if non_reader {
+        &pictures
+    } else if reading.is_empty() {
+        &pictures
+    } else {
+        &reading
+    };
+    if from.is_empty() {
+        return None;
+    }
+    // Salted by register as well as rung, so the two doors of one household do
+    // not walk their lists in step and meet the same shape of thing together.
+    let salt = 0x11AD_DE00 ^ ((rung as u64) << 32) ^ if non_reader { 0 } else { 0x5EED };
+    build_by_slug(from[crate::day::slot(day, from.len(), salt)], day, attempt)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -648,6 +794,193 @@ mod tests {
             println!();
         }
         println!("{} rungs, {} lessons", rungs.len(), NEEDS.len());
+    }
+
+    /// Every rung can serve a lesson, every day, and serves one of its own.
+    ///
+    /// This is the test that has to pass before the ladder may be wired to
+    /// anything a reader sees. A rung that cannot serve is a reader staring at
+    /// an empty page, and a rung that serves somebody else's lesson is the
+    /// ladder lying about what it is.
+    #[test]
+    fn every_rung_serves_its_own_lessons_every_day() {
+        let rungs = rungs().expect("the graph has a cycle");
+        for r in &rungs {
+            for d in 0..40 {
+                let day = crate::day_index(2026, 12, 1) + d;
+                let l = lesson(day, r.n, 0)
+                    .unwrap_or_else(|| panic!("rung {} served nothing on day {day}", r.n));
+                assert!(
+                    r.slugs.contains(&l.slug.as_str()),
+                    "rung {} served {}, which is not on it",
+                    r.n,
+                    l.slug
+                );
+                crate::tests_support::well_formed(&l, day);
+            }
+        }
+    }
+
+    /// A rung works through all of its lessons before repeating one.
+    ///
+    /// Checked on an ALIGNED cycle, not on an arbitrary window: a window of `n`
+    /// days starting wherever straddles two cycles, each cycle has its own
+    /// shuffle, and the join legitimately repeats. The first draft of this test
+    /// ignored that and failed on rung 1 -- the same trap `kid.rs` already had
+    /// a note about, which is a good argument for the note being there. The
+    /// guarantee is per cycle; what is also checked is the weaker and more
+    /// useful thing, that over a few cycles every lesson on the rung is
+    /// actually reachable.
+    #[test]
+    fn a_rung_does_not_repeat_until_it_has_to() {
+        let rungs = rungs().expect("the graph has a cycle");
+        let anchor = crate::day_index(2026, 12, 1);
+        for r in &rungs {
+            let n = r.slugs.len() as i64;
+            let base = anchor.div_euclid(n) * n;
+            let mut seen: Vec<String> =
+                (base..base + n).map(|d| lesson(d, r.n, 0).unwrap().slug).collect();
+            let order = seen.clone();
+            seen.sort();
+            seen.dedup();
+            assert_eq!(
+                seen.len() as i64,
+                n,
+                "rung {} repeats inside one cycle of {n}: {order:?}",
+                r.n
+            );
+
+            let mut reachable: Vec<String> = (anchor..anchor + 4 * n)
+                .map(|d| lesson(d, r.n, 0).unwrap().slug)
+                .collect();
+            reachable.sort();
+            reachable.dedup();
+            assert_eq!(
+                reachable.len() as i64,
+                n,
+                "rung {}: a lesson on it is unreachable",
+                r.n
+            );
+        }
+    }
+
+    /// The rung's menu is the rung, in the rung's order, with every tile a real
+    /// lesson that the same slug then serves.
+    #[test]
+    fn the_rung_menu_is_the_rung() {
+        let day = crate::day_index(2026, 12, 27);
+        for r in &rungs().expect("the graph has a cycle") {
+            let menu = menu(day, r.n);
+            let got: Vec<&str> = menu.iter().map(|t| t.slug.as_str()).collect();
+            assert_eq!(got, r.slugs, "rung {}'s menu is not its lessons", r.n);
+            for t in &menu {
+                assert!(!t.title.is_empty(), "{} has no title", t.slug);
+                let l = build_by_slug(&t.slug, day, 0)
+                    .unwrap_or_else(|| panic!("{} is on a menu but serves nothing", t.slug));
+                assert_eq!(l.title, t.title, "{} is titled differently inside", t.slug);
+            }
+        }
+        // A rung nobody has is empty rather than wrong.
+        assert!(menu(day, 0).is_empty());
+        assert!(menu(day, height() + 1).is_empty());
+        assert!(lesson(day, height() + 1, 0).is_none());
+    }
+
+    /// Which rungs can serve a non-reader, and which cannot.
+    ///
+    ///     cargo test -p lessons the_register_of_each_rung -- --nocapture
+    #[test]
+    fn the_register_of_each_rung() {
+        let day = crate::day_index(2026, 12, 27);
+        let kid: Vec<String> = kid::shelf(day).into_iter().map(|t| t.slug).collect();
+        println!();
+        for r in &rungs().expect("cycle") {
+            let (pic, read): (Vec<&&str>, Vec<&&str>) =
+                r.slugs.iter().partition(|s| kid.iter().any(|k| k == **s));
+            println!(
+                "rung {:>2}: {:>2} for a non-reader, {:>2} for a reader   {}",
+                r.n,
+                pic.len(),
+                read.len(),
+                if pic.is_empty() { "<-- NOTHING a child can read" } else { "" }
+            );
+            if !read.is_empty() {
+                println!("          reader-only here: {}", read.iter().map(|s| **s).collect::<Vec<_>>().join(", "));
+            }
+        }
+    }
+
+    /// A child is never handed a reader's lesson, on any rung they can reach,
+    /// on any day.
+    ///
+    /// The most important test on the ladder. Everything else here is about
+    /// whether the site is well organised; this one is about whether a
+    /// four-year-old is handed a page of words and told it is his lesson.
+    #[test]
+    fn a_child_is_never_handed_a_readers_lesson() {
+        let day0 = crate::day_index(2026, 12, 1);
+        let top = top_for_a_non_reader(day0);
+        assert!(top >= 10, "the child's ladder has shrunk to {top} rungs");
+
+        // Checked against the kid shelf itself, NOT against `readingless`.
+        // Asserting through the same function the code under test uses would
+        // make the two agree by construction and prove nothing.
+        let told_for_a_child: Vec<String> =
+            kid::shelf(day0).into_iter().map(|t| t.slug).collect();
+
+        for rung in 1..=top {
+            for d in 0..40 {
+                let day = day0 + d;
+                let l = lesson_told(day, rung, 0, true)
+                    .unwrap_or_else(|| panic!("rung {rung} served a child nothing on {day}"));
+                assert!(
+                    told_for_a_child.contains(&l.slug),
+                    "rung {rung} served a child {}, which is told for a reader",
+                    l.slug
+                );
+                crate::tests_support::well_formed(&l, day);
+            }
+        }
+    }
+
+    /// The child's ladder has no gap in it, and stops where it stops for a
+    /// reason: the rung above the cap genuinely has nothing a child can read.
+    #[test]
+    fn the_childs_ladder_is_contiguous() {
+        let day = crate::day_index(2026, 12, 1);
+        let top = top_for_a_non_reader(day);
+        for rung in 1..=top {
+            assert!(
+                lesson_told(day, rung, 0, true).is_some(),
+                "rung {rung} is under the cap but serves a child nothing"
+            );
+        }
+        if top < height() {
+            assert!(
+                lesson_told(day, top + 1, 0, true).is_none(),
+                "rung {} can serve a child, so the cap should be higher",
+                top + 1
+            );
+        }
+    }
+
+    /// An adult can climb the whole ladder, bottom to top, and is served the
+    /// child's telling where that is all there is.
+    #[test]
+    fn an_adult_can_climb_the_whole_ladder() {
+        let day0 = crate::day_index(2026, 12, 1);
+        for rung in 1..=height() {
+            for d in 0..10 {
+                let day = day0 + d;
+                let l = lesson_told(day, rung, 0, false)
+                    .unwrap_or_else(|| panic!("rung {rung} served an adult nothing on {day}"));
+                crate::tests_support::well_formed(&l, day);
+            }
+        }
+        // And low down, where no reader's telling exists, it is the child's --
+        // which is the asymmetry working, not a bug.
+        let low = lesson_told(day0, 3, 0, false).unwrap();
+        assert!(readingless(&low.slug, day0));
     }
 
 }
