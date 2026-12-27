@@ -372,3 +372,52 @@ breaks it precisely for the reader who most needed it — the one who got the
 answer wrong. The two-category split was a guess about the reader; a ladder with
 holes would be a promise to the reader that the site cannot keep. The guess was
 the better failure.
+
+## What step B found, 2026-12-27
+
+Fourteen rungs over a hundred and twenty-four lessons, derived — no rung is
+named by hand and no lesson is placed by hand:
+
+| rung | depths | lessons | built around |
+|---|---|---|---|
+| 1 | 1–2 | 10 | `how-many` |
+| 2 | 2 | 8 | `partners` |
+| 3 | 3 | 10 | `arrays` |
+| 4 | 3 | 8 | `number-track` |
+| 5 | 4 | 10 | `halving` |
+| 6 | 4 | 8 | `doubling-grows` |
+| 7 | 5 | 10 | `tens-and-ones` |
+| 8 | 5–6 | 10 | `bonds-to-100` |
+| 9 | 6 | 10 | `pythagoras` |
+| 10 | 6–7 | 10 | `nearest-ten` |
+| 11 | 7 | 6 | `tenths` |
+| 12 | 8 | 10 | `percentage` |
+| 13 | 8–9 | 6 | `primes-endless` |
+| 14 | 10–12 | 8 | `slope` |
+
+Three things are worth recording.
+
+**A rung is named by its landmark, not by a label.** The obvious move was a
+hand-written list of fourteen names, and it was rejected for the same reason a
+hand-written difficulty number was: the moment a lesson is added the grouping
+shifts and the names quietly describe the wrong thing. So a rung is "built
+around" the lesson inside it that the most later lessons rest on — derived,
+deterministic, and incapable of going stale. `how-many` carries fourteen
+dependents; `altogether` eleven; `arrays` eight. Those are the real landmarks of
+this subject and nobody had to decide it.
+
+**A fat depth gets cut inside.** Depth 3 holds eighteen lessons and depth 11
+holds one, so rungs cannot simply be depths. Cutting inside a depth is safe by
+construction — there are no edges within a depth, because anything needing a
+same-depth lesson would itself be a depth lower — and within a depth the order
+is by *how much rests on it*, so when a fat depth splits, the load-bearing half
+is met first rather than whoever won the alphabet.
+
+**The first version of the invariant test was wrong, and failing it was useful.**
+It asserted that a prerequisite sits on a strictly lower *rung*. That fails on
+`how-many` and `one-more-one-less`, which share rung 1 because depth 1 holds
+only five lessons and has to borrow from depth 2 to be a rung at all. The claim
+the ladder actually makes is about **the order a reader meets things in**, so
+that is what is now asserted — position in the climb, with rung numbers checked
+to be non-decreasing as the weaker half of the same statement. A rung may span
+two depths; a prerequisite is then met earlier *within* the rung.

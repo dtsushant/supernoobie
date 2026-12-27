@@ -283,6 +283,141 @@ pub fn depths() -> Option<HashMap<&'static str, u32>> {
     Some(depth)
 }
 
+// ---------------------------------------------------------------------------
+// Step B: depths grouped into rungs
+// ---------------------------------------------------------------------------
+//
+// A derived depth is the honest number but it is not a presentable one. The
+// twelve depths over a hundred and twenty-four lessons come out lumpy -- five
+// at the floor, eighteen at depth three, one at depth eleven -- so a reader
+// told "you are on depth 3" is being told about a bucket with eighteen things
+// in it, and a reader on depth 11 is alone on their rung.
+//
+// So depth is DERIVED and checkable; the rung is PRESENTED and balanced. The
+// grouping is a function of the depths rather than a second hand-written list,
+// which is the same decision as the graph itself: add a lesson and the rungs
+// re-balance, with nobody re-sorting anything.
+//
+// Two rules, and they fight each other on purpose:
+//
+//   * prefer to cut where the depth changes, because a depth boundary is a
+//     real boundary -- everything above it genuinely rests on something below;
+//   * but never let a rung grow past `MOST`, because a rung is a thing a
+//     reader is supposed to be able to see the end of.
+//
+// When a depth is too fat to be a rung on its own -- depth 3 holds eighteen --
+// the cut lands INSIDE it. That is safe, and not merely tolerable: there are no
+// edges within a depth, by construction. If two lessons sat at the same depth
+// and one needed the other, the one that needed it would be a depth lower. So
+// any ordering within a depth keeps the invariant that matters, which
+// `no_rung_rests_on_a_rung_above_it` checks directly rather than trusting this
+// paragraph.
+//
+// Within a depth the order is by HOW MUCH RESTS ON IT -- the count of later
+// lessons that name it, highest first, slug to break a tie. So when a fat depth
+// is split, the load-bearing half is met first, and `place-value` is not
+// stranded behind `money` by an accident of the alphabet.
+
+/// The fewest lessons a rung may hold. Thinner than this and the rung is not a
+/// stage of a climb, it is a step on a staircase with a missing tread.
+pub const FEWEST: usize = 4;
+
+/// The most a rung may hold. A reader should be able to see a rung whole.
+pub const MOST: usize = 10;
+
+/// Enough to be worth calling a rung, when a depth boundary offers a cut.
+const ENOUGH: usize = 6;
+
+/// One rung of the ladder: a contiguous band of derived depths, balanced.
+#[derive(Debug, Clone)]
+pub struct Rung {
+    /// 1-based, bottom first.
+    pub n: u32,
+    /// The derived depths this rung covers, lowest and highest.
+    pub depths: (u32, u32),
+    /// The lesson the rung is built around: the one inside it that the most
+    /// later lessons rest on. Derived, so it cannot go stale, and honest --
+    /// it says what the rung is ABOUT rather than what somebody once decided
+    /// to call it.
+    pub landmark: &'static str,
+    /// Its lessons, in the order described above.
+    pub slugs: Vec<&'static str>,
+}
+
+/// How many later lessons name each lesson as a prerequisite.
+pub fn dependents() -> HashMap<&'static str, usize> {
+    let mut n: HashMap<&str, usize> = NEEDS.iter().map(|(s, _)| (*s, 0)).collect();
+    for (_, needs) in NEEDS {
+        for d in *needs {
+            *n.entry(d).or_insert(0) += 1;
+        }
+    }
+    n
+}
+
+/// The ladder as rungs. `None` only when the graph has a cycle, which
+/// `depths` would have reported first.
+pub fn rungs() -> Option<Vec<Rung>> {
+    let depth = depths()?;
+    let leaned_on = dependents();
+
+    let mut order: Vec<&'static str> = NEEDS.iter().map(|(s, _)| *s).collect();
+    order.sort_by_key(|s| {
+        (
+            depth[s],
+            std::cmp::Reverse(leaned_on.get(s).copied().unwrap_or(0)),
+            *s,
+        )
+    });
+
+    let mut out: Vec<Vec<&'static str>> = Vec::new();
+    let mut cur: Vec<&'static str> = Vec::new();
+    for (i, slug) in order.iter().enumerate() {
+        cur.push(slug);
+        let last = i + 1 == order.len();
+        let boundary = last || depth[order[i + 1]] != depth[slug];
+        if cur.len() >= MOST || (boundary && cur.len() >= ENOUGH) {
+            out.push(std::mem::take(&mut cur));
+        }
+    }
+    // Whatever is left over joins the rung below it rather than standing as a
+    // stub. Only the top of the ladder can be short, and only because the
+    // ladder has a top.
+    if !cur.is_empty() {
+        match out.last_mut() {
+            Some(prev) if prev.len() + cur.len() <= MOST => prev.append(&mut cur),
+            _ => out.push(std::mem::take(&mut cur)),
+        }
+    }
+
+    Some(
+        out.into_iter()
+            .enumerate()
+            .map(|(i, slugs)| {
+                let lo = slugs.iter().map(|s| depth[s]).min().unwrap_or(1);
+                let hi = slugs.iter().map(|s| depth[s]).max().unwrap_or(1);
+                // The first slug is already the most leaned-on of the lowest
+                // depth in the rung, which is exactly the landmark wanted.
+                let landmark = slugs[0];
+                Rung {
+                    n: i as u32 + 1,
+                    depths: (lo, hi),
+                    landmark,
+                    slugs,
+                }
+            })
+            .collect(),
+    )
+}
+
+/// Which rung a lesson is on, 1-based. `None` if it is not on the ladder.
+pub fn rung_of(slug: &str) -> Option<u32> {
+    rungs()?
+        .into_iter()
+        .find(|r| r.slugs.iter().any(|s| *s == slug))
+        .map(|r| r.n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,4 +521,133 @@ mod tests {
             println!("   {slug}{mark}");
         }
     }
+    /// The rungs are balanced, cover everything, and cover it once.
+    ///
+    /// The balance bound is the whole point of having a rung at all: a derived
+    /// depth can hold eighteen lessons or one, and neither is a stage of a
+    /// climb. If this fails after lessons were added, the fix is to adjust
+    /// `ENOUGH` or the bounds -- never to hand-place a lesson on a rung.
+    #[test]
+    fn the_rungs_are_balanced() {
+        let rungs = rungs().expect("the graph has a cycle");
+        let all: Vec<&str> = NEEDS.iter().map(|(s, _)| *s).collect();
+
+        let mut seen: Vec<&str> = Vec::new();
+        for r in &rungs {
+            assert!(
+                r.slugs.len() >= FEWEST,
+                "rung {} holds only {} lesson(s) -- too thin to be a stage",
+                r.n,
+                r.slugs.len()
+            );
+            assert!(
+                r.slugs.len() <= MOST,
+                "rung {} holds {} lessons -- too many to see whole",
+                r.n,
+                r.slugs.len()
+            );
+            seen.extend(&r.slugs);
+        }
+
+        assert_eq!(
+            seen.len(),
+            all.len(),
+            "the rungs hold {} lessons but the ladder has {}",
+            seen.len(),
+            all.len()
+        );
+        for s in &all {
+            assert_eq!(
+                seen.iter().filter(|x| *x == s).count(),
+                1,
+                "{s} is on no rung, or on more than one"
+            );
+        }
+
+        // Rungs go up: a rung never starts below where the one under it ended.
+        for pair in rungs.windows(2) {
+            assert!(
+                pair[1].depths.0 >= pair[0].depths.1,
+                "rung {} (depths {:?}) starts below rung {} (depths {:?})",
+                pair[1].n,
+                pair[1].depths,
+                pair[0].n,
+                pair[0].depths
+            );
+        }
+    }
+
+    /// Nothing rests on anything above it, anywhere in the presented order.
+    ///
+    /// This is the invariant the whole ladder exists to provide, and the one
+    /// that makes "what do I need first?" possible: if a lesson's prerequisite
+    /// sat higher up, a reader climbing in order would meet the harder thing
+    /// first and the site's offer of help would point UPWARDS, which is worse
+    /// than no offer at all.
+    ///
+    /// It is checked on the POSITION, not on the rung number, because a rung
+    /// is allowed to span two depths when the lower one is too thin to stand
+    /// alone -- rung 1 covers depths 1 and 2 for exactly that reason, so
+    /// `how-many` and `one-more-one-less` share a rung and the prerequisite is
+    /// simply met earlier WITHIN it. Checking rung numbers alone first failed
+    /// on that pair, which is the test doing its job: the claim being made is
+    /// about the order a reader meets things in, so that is what is asserted.
+    /// The rung numbers are still checked to be non-decreasing, which is the
+    /// weaker half of the same statement and catches a bad partition.
+    #[test]
+    fn nothing_rests_on_anything_above_it() {
+        let rungs = rungs().expect("the graph has a cycle");
+        let mut at: HashMap<&str, (u32, usize)> = HashMap::new();
+        let mut i = 0usize;
+        for r in &rungs {
+            for s in &r.slugs {
+                at.insert(s, (r.n, i));
+                i += 1;
+            }
+        }
+        for (slug, needs) in NEEDS {
+            let (mine, pos) = at[slug];
+            for n in *needs {
+                let (theirs, before) = at[n];
+                assert!(
+                    before < pos,
+                    "{slug} comes before {n} in the climb, but needs it"
+                );
+                assert!(
+                    theirs <= mine,
+                    "{slug} is on rung {mine} but needs {n}, which is on rung {theirs}"
+                );
+            }
+        }
+    }
+
+    /// Print the ladder as rungs, which is how a human reviews the grouping.
+    ///
+    ///     cargo test -p lessons the_ladder_as_rungs -- --nocapture
+    #[test]
+    fn the_ladder_as_rungs() {
+        let rungs = rungs().expect("the graph has a cycle");
+        let leaned_on = dependents();
+        println!();
+        for r in &rungs {
+            let span = if r.depths.0 == r.depths.1 {
+                format!("depth {}", r.depths.0)
+            } else {
+                format!("depths {}-{}", r.depths.0, r.depths.1)
+            };
+            println!(
+                "-- rung {:>2}  ({}, {} lessons)  around: {}",
+                r.n,
+                span,
+                r.slugs.len(),
+                r.landmark
+            );
+            for s in &r.slugs {
+                println!("     {:<26} {} rest on it", s, leaned_on.get(s).copied().unwrap_or(0));
+            }
+            println!();
+        }
+        println!("{} rungs, {} lessons", rungs.len(), NEEDS.len());
+    }
+
 }
