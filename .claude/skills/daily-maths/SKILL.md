@@ -617,11 +617,72 @@ character — and there is also no renderer that draws a shape. Order:
 
 | | | |
 |---|---|---|
-| a | **restyle all six renderers** | first, because it shows up on every lesson at once. Weight, fill, warmth. The four-meaning tone rule stays — this is about how a tone is *drawn*, not about adding colours |
+| a | ~~**restyle all six renderers**~~ | **done 2026-12-28, `185f434`.** See "What the restyle settled" below |
 | b | **a polygon renderer, the seventh kind** | edges, vertices, an optional fold line. Unlocks symmetry, which is still unwritten, and gives `area` and `perimeter` something better than squares |
 
 A half-applied restyle is worse than none: six renderers restyled inconsistently
 reads as a bug. Do all six in one pass or none of them.
+
+#### What the restyle settled, 2026-12-28 — four rules, not one change
+
+All six went in one pass, as required. What is worth carrying forward is not
+the pixels but the four rules the pass produced, because the next renderer
+(the polygon, item b) has to obey them or it will be the odd one out.
+
+**One. There are still four meanings. `edgeOf` and `washOf` are how one is
+drawn, not a fifth.** Both live beside `toneOf` in `figure.js` and both are
+derived from `var(--tone)`, so a repaint that changes the four values changes
+these with no line of its own:
+
+- `edgeOf(t)` — the meaning as an EDGE, 74% of the tone mixed toward a warm
+  brown. A filled shape with a rim sits *on* the page; without one it is a
+  stain on it. Darkened toward brown rather than black so a rim never reads as
+  soot on the warm ground.
+- `washOf(t, pct)` — the meaning as GROUND. An empty place on a ten-frame is a
+  *place*, "nothing here yet", and drawing it as bare paper made it a hole: a
+  figure saying "four of ten" only ever showed the four.
+
+**Two. Every stroke added has to say something the flat version could not.**
+That was the test each change had to pass, and it is the reason the restyle is
+teaching rather than decoration:
+
+| the bar's track | a short bar is visibly a small SHARE, not merely short |
+| every fifth tick taller | how anybody reads a ruler: find the long mark, count on |
+| the ring under a marker | it marks a PLACE, it is not a dot that happens to sit there |
+| the pie's crust | twelve slice edges on bare background look like a broken plate |
+| the plane's origin dot | every arrow starts there unless it says otherwise |
+| the curve's shadow | the curve stops belonging to the grid it is drawn on |
+| the dot's rim and gleam | a bead a hand could pick up; a child reaches for a *thing* |
+
+**Three. A figure is drawn into a viewBox and then stretched to the sheet's
+width.** Right for a ten-frame, absurd for a pie: on a phone it became a dinner
+plate taller than the question above it, and every stroke scaled up with it, so
+a 2.5px crust rendered as a tyre. `figure.fig svg` now carries
+`max-height: 340px`, which letterboxes the square kinds and leaves the wide
+ones alone. **Any new renderer with a roughly square viewBox inherits this and
+should be eyed at full width before shipping.** This was found by looking, not
+by a test — see rule four.
+
+**Four. State that a stylesheet depends on must be proved, not remembered.**
+The gleam is shown by `circle.lit + ellipse.gleam`, never by the renderer. That
+sibling rule is what makes a dot a FINGER fills gleam exactly like a dot the
+page fills, with the counting bench knowing nothing about gleams — one
+vocabulary enforced by the stylesheet instead of by two bits of code agreeing
+to remember. It is also silently fragile: slip any element between a circle and
+its gleam and every lit dot loses its gleam, or, through the `:not`, every
+*empty* dot gains one, which is a figure that lies about how many are filled.
+So `check-figures.mjs` now proves the adjacency, and its NaN sweep covers
+`fill`, `stroke` and `transform`, which the restyle made computed for the first
+time. Both proved by sabotage before being trusted: 11,616 and 3,577 problems
+reported, zero when restored.
+
+**And a working habit worth keeping.** Headless Chrome is on this machine at
+`/c/Program Files/Google/Chrome/Application/chrome.exe`. A throwaway page in
+the scratchpad that inlines `learn.css` and `figure.js` and calls `drawFigure`
+on one sample of each kind, screenshotted with `--headless --screenshot`,
+renders the whole vocabulary in about ten seconds. The pie's size and the
+crust's weight were both invisible to 58,887 checked figures and obvious in the
+first picture. **Look at a visual change before shipping it.**
 
 **3. Something collected across days, for the youngest.** Asked for in those
 words. It lives in `localStorage` and nowhere else — no account, no server,
