@@ -776,6 +776,37 @@ A sticker per lesson is a bribe; a picture that gets built out of the figures a
 reader has actually earned is the same reward and also a record of what they
 know.
 
+#### The box fills up, 2026-12-27 — read this before debugging a failed ship
+
+The fourth ship of the day failed: twenty-three minutes, then
+`Connection reset by peer` during "building and restarting", then
+`STOPPED: ship.sh failed -- the previous version is still serving`. That last
+line is `ship.sh` behaving correctly — a failed build must leave the
+old version up — so **a STOPPED line is not a bug in the deploy, it is
+a symptom. Go and look at the box.**
+
+The cause was disk. 47G total, 3.6G free, 93% used, and a Rust build inside
+Docker needs more than that. Two things hold the space, and only one of them
+is ours:
+
+- **`/var/lib/containerd`, 22G of Docker build cache.** Nothing prunes it and
+  two projects build on this box, so it grows without limit.
+  `sudo docker builder prune -af` reclaimed 20.5G and took it to 55%. It
+  touches only Docker's own cache, no files of anyone's, and all five
+  containers stayed up through it. The cost is that the next deploy of
+  supernoobie AND of Corporate Mapper rebuilds from scratch.
+- **`/home/myadmin/check/target`, 14G.** This is a **Loop** checkout's Rust
+  build artifacts, last touched 7 December. **Not ours.** It was offered to the
+  owner and he chose not to clear it. Do not touch it.
+
+**Check `df -h /` on the box before concluding anything about a slow or failed
+ship.** A ship that normally takes two minutes took twenty-three before dying,
+and the slowness was the only early signal.
+
+The owner was asked before anything was cleared, because that box is shared
+with Corporate Mapper. Ask again next time: a prune is cheap to undo and a
+wrong guess on a shared production box is not.
+
 **4. The daily job is now two-sourced.** The owner will log in, and will also
 **send a wake-up prompt in chat to start a two-hour session, possibly twice a
 day**. So a session may begin either from `schtasks` at 05:43 or from a typed
