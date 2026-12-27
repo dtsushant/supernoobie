@@ -296,13 +296,30 @@ rm -f "$STUCK"
 # writing down, because the obvious reading of that log line was wrong and the
 # obvious fix -- a longer timeout -- would have been fixing nothing.
 #
-# Ten minutes, then: three times the real cost, and short enough that a genuine
-# hang cannot eat the window and take the deploy down with it.
+# Ten minutes was the first answer and it was the wrong one. On both 26 and 27
+# December the push burned the whole ten and then failed, and an interactive
+# `git push` run by hand straight afterwards finished in about two seconds. So
+# it was never slow: Git Credential Manager wanted to ASK something, found no
+# terminal to ask it in, and sat there. `GIT_TERMINAL_PROMPT=0` only closes the
+# terminal prompt; GCM's own dialog is a separate door, and `GCM_INTERACTIVE=never`
+# is the one that shuts it.
+#
+# What that buys is not a push that works -- an expired credential still needs a
+# human -- but a push that FAILS IN SECONDS. Ten minutes of hanging sat between
+# the tests passing and the deploy starting, so a backup problem was delaying
+# the one part of the run that the person reading the page actually sees. Four
+# minutes now: still comfortably over the three a real slow push costs here,
+# and no longer able to hold the day's lesson hostage.
+#
+# The warning names the fix, because the fix needs a person and a warning that
+# does not say what to do is a warning that gets read and forgotten. Twice.
 if git remote get-url origin >/dev/null 2>&1; then
-  if timeout 600 env GIT_TERMINAL_PROMPT=0 git push origin HEAD:main >>"$LOG" 2>&1; then
+  if timeout 240 env GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git push origin HEAD:main >>"$LOG" 2>&1; then
     say "pushed to $(git remote get-url origin)"
   else
-    say "WARNING: push failed or timed out -- committed locally but not backed up"
+    say "WARNING: push failed -- committed locally but not backed up"
+    say "         the credential needs a person: run 'git push' from a terminal here"
+    say "         (it refreshes the stored token, and unattended runs work again)"
   fi
 fi
 
