@@ -78,9 +78,20 @@ pub struct Play {
 /// What the handle moves.
 #[derive(Clone, Copy, Debug)]
 enum Handle {
-    /// A frame of places, filled one at a time. The ten-frame, which is the
-    /// single most useful picture in early number.
-    Frame { rows: u32, cols: u32 },
+    /// A frame of places. The ten-frame, which is the single most useful
+    /// picture in early number.
+    ///
+    /// `by` is how many places one press adds. Almost always one; two for
+    /// counting in twos, and five or ten where the frame is big enough that
+    /// one at a time would be a hundred presses. It exists because the first
+    /// version did not have it and `count-in-twos` shipped saying "fill a
+    /// whole column each time" above a button that filled one dot —
+    /// the instruction describing a gesture the handle could not make. Nothing
+    /// could have caught that but reading the screen.
+    ///
+    /// `pair` is the renderer's column-first fill, which is what makes a pair
+    /// a PAIR rather than two dots that happen to be next to each other.
+    Frame { rows: u32, cols: u32, by: u32, pair: bool },
     /// A circle cut into `total` equal slices, shaded one at a time.
     Slices { total: u32 },
     /// A marker sliding along a number line.
@@ -97,31 +108,31 @@ enum Handle {
 const PLAYS: &[(&str, Handle, &str, &str)] = &[
     (
         "how-many",
-        Handle::Frame { rows: 2, cols: 5 },
+        Handle::Frame { rows: 2, cols: 5, by: 1, pair: false },
         "Add one. Add another. What do you see?",
         "{n}",
     ),
     (
         "fill-the-frame",
-        Handle::Frame { rows: 2, cols: 5 },
+        Handle::Frame { rows: 2, cols: 5, by: 1, pair: false },
         "Fill some in. How many places are left?",
         "{n} filled, {r} empty",
     ),
     (
         "subitise",
-        Handle::Frame { rows: 1, cols: 6 },
+        Handle::Frame { rows: 1, cols: 6, by: 1, pair: false },
         "Change it, and look without counting.",
         "{n}",
     ),
     (
         "take-away",
-        Handle::Frame { rows: 2, cols: 5 },
+        Handle::Frame { rows: 2, cols: 5, by: 1, pair: false },
         "Take some away. How many are left?",
         "{n} left out of {t}",
     ),
     (
         "bonds-to-ten",
-        Handle::Frame { rows: 2, cols: 5 },
+        Handle::Frame { rows: 2, cols: 5, by: 1, pair: false },
         "Move it. The two numbers always add to ten.",
         "{n} and {r} make {t}",
     ),
@@ -149,9 +160,31 @@ const PLAYS: &[(&str, Handle, &str, &str)] = &[
         "Move it one step at a time, and count as you go.",
         "{n}",
     ),
+    // The grown-up track, because he said BOTH. A play is not a children's
+    // feature: an adult reading about percentages has exactly the same
+    // problem, which is that a paragraph defining one per cent is not the
+    // same as watching a hundred squares fill.
+    (
+        "percentage",
+        Handle::Frame { rows: 10, cols: 10, by: 5, pair: false },
+        "A hundred squares, so each one is one per cent. Fill some.",
+        "{n} of {t}, which is {n}%",
+    ),
+    (
+        "half-benchmark",
+        Handle::Slices { total: 8 },
+        "Shade it, and each time ask: is that more than half?",
+        "{n} of {t}",
+    ),
+    (
+        "tens-and-ones",
+        Handle::Frame { rows: 10, cols: 10, by: 1, pair: false },
+        "Add one at a time. Watch what happens at every tenth.",
+        "{n}",
+    ),
     (
         "count-in-twos",
-        Handle::Frame { rows: 2, cols: 6 },
+        Handle::Frame { rows: 2, cols: 6, by: 2, pair: true },
         "Fill a whole column each time, and watch the number.",
         "{n}",
     ),
@@ -183,7 +216,7 @@ pub fn with_a_play() -> Vec<&'static str> {
 
 fn total(h: Handle) -> i64 {
     match h {
-        Handle::Frame { rows, cols } => (rows * cols) as i64,
+        Handle::Frame { rows, cols, .. } => (rows * cols) as i64,
         Handle::Slices { total } => total as i64,
         Handle::Slide { from, to } => to - from,
     }
@@ -191,18 +224,19 @@ fn total(h: Handle) -> i64 {
 
 fn positions(h: Handle) -> Vec<i64> {
     match h {
-        Handle::Frame { .. } | Handle::Slices { .. } => (0..=total(h)).collect(),
+        Handle::Frame { by, .. } => (0..=total(h)).step_by(by.max(1) as usize).collect(),
+        Handle::Slices { .. } => (0..=total(h)).collect(),
         Handle::Slide { from, to } => (from..=to).collect(),
     }
 }
 
 fn draw(h: Handle, n: i64) -> Visual {
     match h {
-        Handle::Frame { rows, cols } => Visual::Dots {
+        Handle::Frame { rows, cols, pair, .. } => Visual::Dots {
             rows,
             cols,
             lit: n.max(0) as u32,
-            pair: false,
+            pair,
             struck: 0,
         },
         Handle::Slices { total } => Visual::Pie { total, shaded: n.max(0) as u32 },
