@@ -827,6 +827,108 @@ function buildBench(r, onSolved) {
   return bench;
 }
 
+// ---------------------------------------------------------------------------
+// the counting round
+// ---------------------------------------------------------------------------
+//
+// Asked for on 2026-12-27: *"the kid doesn't care for the constantly clicking
+// the 1 of the 4 answers as the option some variation and some interactivity
+// would help there"*. Counting is the obvious first answer, because it is the
+// one thing on this whole site that multiple choice genuinely cannot ask.
+// "How many?" with four buttons tests whether you can RECOGNISE six. It does
+// not touch one-to-one correspondence -- every thing counted once, nothing
+// counted twice, nothing missed, and the last number you say is how many there
+// are -- which is the actual skill, and the one a four-year-old is in the
+// middle of acquiring.
+//
+// So here the figure's own dots are the buttons. Tap one and it fills and says
+// its number. There is no wrong tap, by construction: an already-counted dot
+// is inert, so double-counting is impossible, and the round is finished by
+// having finished counting. That is deliberate -- there is nothing to be wrong
+// about until you are done, which is the opposite of a quiz and the whole
+// reason this round shape exists.
+//
+// `tally` on the round says how many there are, and Rust guarantees it is the
+// number the figure actually draws (`Visual::things`, and `well_formed`
+// refuses a round that asks for more than it shows). The page never counts the
+// picture itself, because two places counting the same thing is two places to
+// disagree.
+// `say` is passed in rather than read off the page's globals. The first draft
+// called `readingAloud(run.track)` from inside the tap handler, and
+// check-figures.mjs -- which drives a real tap -- fell over on it immediately:
+// the bench was reaching out of itself for something only the lesson view
+// knows. A seam the checker cannot cross is a seam no test can cross either.
+function countBench(r, onDone, say) {
+  const want = r.tally | 0;
+  const fig = drawFigure(r.visual);
+  const spots = [...fig.querySelectorAll('circle')];
+  let got = 0;
+  let live = true;
+
+  const readout = h('div', { class: 'tally' }, h('span', { class: 'n' }, '0'), h('span', { class: 'of' }, `of ${want}`));
+
+  const finishUp = (won) => {
+    if (!live) return;
+    live = false;
+    spots.forEach((c) => {
+      c.classList.remove('tapme');
+      c.removeAttribute('tabindex');
+    });
+    onDone(won);
+  };
+
+  const touch = (c, k) => {
+    if (!live || c.dataset.counted) return;
+    c.dataset.counted = '1';
+    got += 1;
+    c.setAttribute('fill', toneOf('subject'));
+    c.setAttribute('stroke', 'none');
+    c.removeAttribute('stroke-dasharray');
+    c.classList.remove('tapme');
+    // Reusing the figure's own arrival animation, so a dot you count looks
+    // exactly like a dot the page counted for you in any other lesson. One
+    // vocabulary of motion, not two.
+    c.classList.add('lit');
+    c.style.setProperty('--i', '0');
+    readout.querySelector('.n').textContent = String(got);
+    // The number spoken as it is touched is the point for a learner who cannot
+    // read it: the sound, the touch and the dot filling are the same event.
+    if (say) say(got);
+    if (got >= want) {
+      readout.classList.add('done');
+      setTimeout(() => finishUp(true), 450);
+    }
+  };
+
+  spots.forEach((c, k) => {
+    c.classList.add('tapme');
+    c.setAttribute('tabindex', '0');
+    c.setAttribute('role', 'button');
+    c.addEventListener('click', () => touch(c, k));
+    c.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        touch(c, k);
+      }
+    });
+  });
+
+  return h(
+    'div',
+    { class: 'counting' },
+    fig,
+    readout,
+    // The way out, beside the thing it is a way out of. A child who stops
+    // enjoying it mid-count must not be trapped in a round with no button on
+    // it; the lesson goes on and the explanation still arrives.
+    h(
+      'div',
+      { class: 'row' },
+      h('button', { class: 'btn', type: 'button', onclick: () => finishUp(false) }, 'move on')
+    )
+  );
+}
+
 function lessonView() {
   const l = run.lesson;
   const r = l.rounds[run.at];
@@ -851,6 +953,62 @@ function lessonView() {
   // the explanation the moment it matches the target. `onSolved(true)` is the
   // win; `onSolved(false)` is the "skip for now" that keeps a stuck reader from
   // being trapped, since there is no wrong answer here to move them along.
+  // **A counting round makes the figure the buttons.** `r.tally` says how many
+  // things are there; the learner touches each one. Same `why` afterwards, same
+  // "move on" escape as the bench, and the same rule that the explanation
+  // arrives either way.
+  if (r.tally) {
+    const land = (counted) => {
+      if (run.marks[run.at] !== undefined) return;
+      // Counting all of them is a win. Moving on part-way is neither a win nor
+      // a mistake -- `null` leaves the pip neutral, because giving up on a
+      // count is not a wrong answer and must not be scored as one.
+      run.marks[run.at] = counted ? true : null;
+      why.append(
+        h(
+          'div',
+          { class: 'why' },
+          h('span', { class: 'lead' }, counted ? 'counted them — and here is what it means' : 'here is what it means'),
+          h('p', {}, r.why),
+          h(
+            'div',
+            { class: 'row', style: 'margin-top:.9rem' },
+            h('button', { class: 'btn primary', onclick: next }, run.at + 1 < l.rounds.length ? 'next →' : 'finish')
+          )
+        )
+      );
+      if (readingAloud(run.track)) speech.say(counted ? `${r.tally}` : 'Here is what it means');
+      why.querySelector('.btn').focus();
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    };
+    const bench = countBench(r, land, (n) => {
+      if (readingAloud(run.track)) speech.say(String(n));
+    });
+    return h(
+      'div',
+      { class: 'sheet' },
+      pips,
+      h('h2', {}, l.title),
+      h('p', { class: 'hk' }, l.hook),
+      h(
+        'details',
+        { class: 'idea-box', open: run.at === 0 ? '' : null },
+        h('summary', {}, run.at === 0 ? 'read this first' : 'the idea, again'),
+        h('div', { class: 'idea' }, l.idea.map((p) => h('p', {}, p)))
+      ),
+      h(
+        'div',
+        { class: 'askrow' },
+        h('p', { class: 'prompt' }, r.prompt),
+        speech.can
+          ? h('button', { class: 'say', type: 'button', title: 'read it out again', 'aria-label': 'read the question out loud', onclick: () => speech.say(r.prompt) }, '🔉')
+          : null
+      ),
+      bench,
+      why
+    );
+  }
+
   if (r.build) {
     const reveal = (won) => {
       if (run.marks[run.at] !== undefined) return;

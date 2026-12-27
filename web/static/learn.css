@@ -761,3 +761,46 @@ figure.fig .slice { animation-name: fillin; animation-timing-function: ease-out;
    arriving together is a fairground, not a menu, and the tile is a thing to
    recognise rather than a thing to watch. So the same markup sits still. */
 .tile figure.fig :is(.lit, .gone, .bar, .mark, .slice) { animation: none; }
+
+/* ---- the counting round ------------------------------------------------
+   The figure's own dots are the buttons. Everything here exists to say "touch
+   these" to somebody who cannot read the sentence that would say it. */
+
+.counting { margin: 0.2rem 0 0; }
+.counting figure.fig { margin-bottom: 0.7rem; }
+
+/* An uncounted thing invites a finger: it breathes, slowly and all together,
+   which reads as "these are waiting" rather than as six separate animations.
+   Counted ones stop, so the breathing is also the progress bar. */
+.counting circle.tapme {
+  cursor: pointer;
+  animation: waiting 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes waiting {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.09); }
+}
+.counting circle.tapme:focus-visible { outline: 3px solid var(--key); outline-offset: 3px; }
+
+/* The running count, large, because for a learner who cannot read it is the
+   only part of the page that is addressed to them. */
+.tally {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.tally .n {
+  font-size: 2.6rem;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--subject);
+}
+.tally .of { color: var(--soft); font-size: 0.95rem; }
+/* Reaching the last one lands the same way finishing a lesson does. */
+.tally.done .n { animation: land 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+
+.counting .row { justify-content: center; margin-top: 0.8rem; }

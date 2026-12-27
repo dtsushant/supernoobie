@@ -35,10 +35,27 @@ function node(tag, ns) {
     attrs: {},
     kids: [],
     className: '',
+    classes: new Set(),
+    dataset: {},
+    style: { setProperty() {} },
+    on: {},
     setAttribute(k, v) {
       this.attrs[k] = String(v);
     },
-    addEventListener() {},
+    removeAttribute(k) {
+      delete this.attrs[k];
+    },
+    // Handlers are RECORDED, not discarded, so this script can drive an
+    // interactive round the way a finger would. A counting round that cannot
+    // be finished -- no tap targets, or a tap that does not count -- throws
+    // nothing and logs nothing, which is the same kind of silent failure as a
+    // NaN coordinate and belongs in the same net.
+    addEventListener(type, fn) {
+      (this.on[type] ||= []).push(fn);
+    },
+    fire(type, ev = {}) {
+      for (const fn of this.on[type] || []) fn(ev);
+    },
     append(...cs) {
       this.kids.push(...cs);
     },
@@ -46,11 +63,27 @@ function node(tag, ns) {
       this.kids = cs;
     },
     querySelector() {
-      return { focus() {} };
+      return { focus() {}, textContent: '' };
+    },
+    querySelectorAll(sel) {
+      const want = sel.trim();
+      const out = [];
+      const walk = (n) => {
+        if (!n || !n.kids) return;
+        if (n.tag === want) out.push(n);
+        for (const k of n.kids) walk(k);
+      };
+      for (const k of this.kids) walk(k);
+      return out;
     },
     focus() {},
     get classList() {
-      return { add: () => {} };
+      const set = this.classes;
+      return {
+        add: (...c) => c.forEach((x) => set.add(x)),
+        remove: (...c) => c.forEach((x) => set.delete(x)),
+        contains: (c) => set.has(c),
+      };
     },
   };
   return e;
@@ -82,6 +115,10 @@ const sandbox = {
   },
   location: { search: '', hash: '', href: '' },
   window: { scrollTo() {} },
+  // Immediate, on purpose: the counting round defers its "done" by 450ms so the
+  // last dot has time to land. Here the deferral is not the thing being
+  // checked, and waiting for it would only make the check slower and flakier.
+  setTimeout: (fn) => fn(),
   document: {
     createElement: (t) => node(t),
     createElementNS: (ns, t) => node(t, ns),
@@ -111,7 +148,7 @@ if (typeof drawFigure !== 'function') {
 // this file checks it too, using learn.js's OWN bench logic. Rust (`build.rs`)
 // proves the puzzle CAN be solved; this proves the page agrees about WHEN it
 // is. These are the same functions the browser runs.
-const { gateApply, buildInputRows, wiringSolves, buildBench } = sandbox;
+const { gateApply, buildInputRows, wiringSolves, buildBench, countBench } = sandbox;
 
 // --- walk every attribute of every element ---------------------------------
 
@@ -159,12 +196,57 @@ function countLeaves(el, kinds) {
   for (const kid of el.kids || []) countLeaves(kid, kinds);
 }
 
+// Exercise a counting round the way a finger will. A counting round has no
+// buttons, so every way it can fail is silent: no tap targets at all, a tap
+// that does not register, a double tap that counts twice, or a round that
+// reports itself finished before anything was touched. None of those throw.
+function verifyCount(round, where) {
+  let found = 0;
+  const flag = (m) => {
+    console.error(`  BAD  ${where}: ${m}`);
+    found++;
+  };
+  const want = round.tally | 0;
+
+  let reported = null;
+  let el;
+  try {
+    el = countBench(round, (won) => {
+      reported = won;
+    });
+  } catch (e) {
+    flag(`the counting bench threw: ${e.message}`);
+    return found;
+  }
+  inspect(el, where);
+  if (reported !== null) flag('the round reported itself finished before anything was touched');
+
+  const spots = el.querySelectorAll('circle');
+  if (spots.length !== want) {
+    flag(`asks to count ${want} but offers ${spots.length} things to touch`);
+    return found;
+  }
+
+  // Touching the same one twice must not count twice, or the round finishes
+  // early and the count on screen is a lie.
+  spots[0].fire('click');
+  spots[0].fire('click');
+  if (want > 1 && reported !== null) flag('one dot touched twice finished the round');
+
+  for (const c of spots.slice(1)) c.fire('click');
+  if (reported !== true) flag('touching every dot did not finish the round');
+
+  countsChecked++;
+  return found;
+}
+
 // --- run -------------------------------------------------------------------
 
 const shapes = new Set();
 const seenKinds = new Map();
 let rounds = 0;
 let buildsChecked = 0;
+let countsChecked = 0;
 
 // Exercise a construction round the way the browser will. Returns how many
 // problems it found (added to the running total, same as `inspect`).
@@ -295,6 +377,11 @@ for (let i = 0; i < days; i++) {
           problems += verifyBuild(round, `${where}#${n} build`);
           continue;
         }
+        if (round.tally) {
+          problems += verifyCount(round, `${where}#${n} count`);
+          // Falls through on purpose: a counting round still has a figure, and
+          // that figure gets the same NaN sweep as any other.
+        }
         if (!round.visual) continue;
         const kind = round.visual.kind;
         seenKinds.set(kind, (seenKinds.get(kind) || 0) + 1);
@@ -330,6 +417,7 @@ for (let i = 0; i < days; i++) {
 
 console.log(`\n${days} days · ${attempts} attempt(s) each · ${rounds} rounds · ${drawn} figures drawn`);
 console.log(`construction rounds checked : ${buildsChecked}`);
+console.log(`counting rounds checked     : ${countsChecked}`);
 console.log('figure kinds :', [...seenKinds.entries()].map(([k, v]) => `${k}×${v}`).join('  '));
 console.log('svg elements :', [...shapes].sort().join(' '));
 

@@ -111,6 +111,30 @@ pub enum Visual {
     Graph { pts: Vec<(f64, f64)>, segs: Vec<Seg>, dots: Vec<Dot>, xlabel: String, ylabel: String },
 }
 
+impl Visual {
+    /// How many separate things this figure puts on the screen to be counted,
+    /// for the figures where that question has an answer.
+    ///
+    /// The clamps match `figure.js` exactly, and that is the whole point: a
+    /// counting round promises that the number asked for is the number drawn,
+    /// so this must count what the renderer will actually draw rather than what
+    /// the description asked for. A figure of fourteen hundred dots is drawn as
+    /// twelve by fourteen, and a round built on it must say 168.
+    ///
+    /// `None` for the figures where counting is not the question -- a number
+    /// line has ticks but they are positions, not objects, and a graph has
+    /// samples, which are neither.
+    pub fn things(&self) -> Option<u32> {
+        match self {
+            Visual::Dots { rows, cols, .. } => {
+                Some((*rows).clamp(1, 12) * (*cols).clamp(1, 14))
+            }
+            Visual::Pie { total, .. } => Some((*total).clamp(1, 24)),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Bar {
     pub label: String,
@@ -200,6 +224,21 @@ pub struct Round {
     /// output wanted. The page builds a bench; `build.rs` guarantees the bench
     /// can reach the target.
     pub build: Option<build::Build>,
+    /// Present only on a counting round: how many things are there to touch.
+    ///
+    /// Added 2026-12-27, on the owner watching a four-year-old lose interest in
+    /// tapping one of four buttons. Counting is not a thing you can be asked
+    /// with buttons. One-to-one correspondence -- every thing touched once, and
+    /// the last number you say is how many there are -- is the foundation the
+    /// whole shelf stands on, and multiple choice cannot test it, because the
+    /// answer can be recognised without ever being counted.
+    ///
+    /// So on a counting round there is nothing to choose. The figure's own
+    /// things are the buttons, and the round is answered by having counted
+    /// them. `Visual::things` says how many a figure holds, and `well_formed`
+    /// refuses to ship a round that asks for a number the picture does not
+    /// contain -- the counting equivalent of an unsolvable puzzle.
+    pub tally: Option<u32>,
 }
 
 impl Round {
@@ -244,7 +283,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].to_string()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None }
     }
 
     /// A construction round: a puzzle to WIRE UP rather than an answer to pick.
@@ -264,6 +303,34 @@ impl Round {
             answer: 0,
             why: why.into(),
             build: Some(build),
+            tally: None,
+        }
+    }
+
+    /// A counting round: a picture of things, and the asking to count them.
+    ///
+    /// There are no choices. The page makes the figure's own things tappable
+    /// and keeps the running count; the round is done when all of them have
+    /// been touched, once each. A wrong tap is not possible by construction,
+    /// which is deliberate -- the skill being practised is the correspondence
+    /// itself, and there is nothing to be wrong about until you have finished.
+    pub fn count(
+        prompt: impl Into<String>,
+        visual: Visual,
+        why: impl Into<String>,
+    ) -> Round {
+        // The figure decides how many, not the caller. A caller passing a
+        // number of its own is how a round comes to ask for seven while showing
+        // six, so the number is simply read off the picture.
+        let want = visual.things().unwrap_or(0);
+        Round {
+            prompt: prompt.into(),
+            visual: Some(visual),
+            choices: Vec::new(),
+            answer: 0,
+            why: why.into(),
+            build: None,
+            tally: Some(want),
         }
     }
 
@@ -288,7 +355,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].clone()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None }
     }
 }
 
@@ -746,6 +813,10 @@ impl Lesson {
                 Some(b) => b.json(out),
                 None => out.push_str("null"),
             }
+            out.push_str(&match r.tally {
+                Some(n) => format!(",\"tally\":{n}"),
+                None => ",\"tally\":null".to_string(),
+            });
             out.push(',');
             field_str("why", &r.why, out);
             out.push('}');
@@ -819,7 +890,7 @@ impl Daily {
 /// track appears the standard must not quietly fork.
 #[cfg(test)]
 pub(crate) mod tests_support {
-    use super::Lesson;
+    use super::{Lesson, Visual};
 
     pub fn well_formed(l: &Lesson, day: i64) {
         assert!(!l.title.is_empty(), "no title on {}", l.slug);
@@ -839,6 +910,16 @@ pub(crate) mod tests_support {
                 l.slug,
                 r.why.len()
             );
+            // Checked before either branch, because the build branch ends in a
+            // `continue` and would otherwise hide a round that is both. The
+            // first draft of this put the check inside the counting branch,
+            // where it was unreachable -- the should_panic test caught that by
+            // not panicking.
+            assert!(
+                !(r.build.is_some() && r.tally.is_some()),
+                "{} round {i}: a round is a choice, a build or a count, not two of them",
+                l.slug
+            );
             if let Some(b) = &r.build {
                 // A construction round has no choices. The thing it must not do
                 // -- the one failure crueller than two right answers -- is offer
@@ -856,6 +937,41 @@ pub(crate) mod tests_support {
                 assert!(
                     r.choices.is_empty(),
                     "{} round {i}: a construction round must not also carry choices",
+                    l.slug
+                );
+                continue;
+            }
+            if let Some(want) = r.tally {
+                // The counting equivalent of an unsolvable puzzle is a round
+                // that asks for a number the picture does not hold. Counting
+                // seven things out of six drawn cannot be done, and the only
+                // conclusion available to somebody who tries is about
+                // themselves rather than about the picture.
+                let drawn = r.visual.as_ref().and_then(|v| v.things());
+                assert_eq!(
+                    drawn,
+                    Some(want),
+                    "{} round {i} on day {day}: asks to count {want} but the figure holds {drawn:?}",
+                    l.slug
+                );
+                assert!(want >= 1, "{} round {i}: nothing to count", l.slug);
+                // A counting round must be DOTS, and this is a constraint about
+                // the page rather than about the mathematics. `countBench` finds
+                // its tap targets with `querySelectorAll('circle')`, so a pie --
+                // which `things()` can honestly count, and which is drawn as
+                // paths -- would render a round with nothing tappable on it: a
+                // dead end that throws nothing, logs nothing and simply cannot
+                // be finished. If a pie is ever wanted here, the renderer needs
+                // tappable slices first and this line is what will say so.
+                assert!(
+                    matches!(r.visual, Some(Visual::Dots { .. })),
+                    "{} round {i}: a counting round needs a dots figure -- nothing else \
+                     draws things the page can hand over to a finger",
+                    l.slug
+                );
+                assert!(
+                    r.choices.is_empty(),
+                    "{} round {i}: a counting round must not also carry choices",
                     l.slug
                 );
                 continue;
@@ -906,12 +1022,13 @@ pub(crate) mod tests_support {
         let mut asked: Vec<String> = l
             .rounds
             .iter()
-            // Construction rounds have no choices and no numeric answer, so they
-            // have no key of this shape and two of them are not "the same
-            // question" in this sense -- the puzzle, not the digits, is what
-            // distinguishes them. Leave them out rather than collapse them all
-            // to one empty key that would read as duplicates.
-            .filter(|r| r.build.is_none())
+            // Construction and counting rounds have no choices and no numeric
+            // answer, so they have no key of this shape and two of them are not
+            // "the same question" in this sense -- the puzzle, or the picture,
+            // is what distinguishes them rather than the digits. Leave them out
+            // rather than collapse them all to one empty key that would read as
+            // duplicates.
+            .filter(|r| r.build.is_none() && r.tally.is_none())
             .map(|r| {
                 let digits: String = r.prompt.chars().filter(|c| c.is_ascii_digit()).collect();
                 let answer = r.choices.get(r.answer).cloned().unwrap_or_default();
@@ -1145,4 +1262,80 @@ mod tests {
             }
         }
     }
+    fn six_dots() -> Visual {
+        Visual::Dots { rows: 2, cols: 3, lit: 0, pair: false, struck: 0 }
+    }
+
+    /// Four copies of one round with distinct prompts -- `well_formed` requires
+    /// four rounds and refuses a repeated question, so a probe lesson has to
+    /// clear both bars before it can test anything else.
+    fn one_round_lesson(r: Round) -> Lesson {
+        let rounds = (0..4)
+            .map(|k| {
+                let mut c = r.clone();
+                c.prompt = format!("{} ({k})", r.prompt);
+                c
+            })
+            .collect();
+        Lesson {
+            slug: "probe".into(),
+            title: "Probe".into(),
+            hook: "A lesson made only to be checked.".into(),
+            idea: vec!["One.".into(), "Two.".into()],
+            rounds,
+            takeaway: "Checked.".into(),
+        }
+    }
+
+    /// A figure says how many things it draws, counting the clamps the renderer
+    /// applies rather than what the description asked for.
+    #[test]
+    fn a_figure_knows_how_many_things_it_draws() {
+        assert_eq!(six_dots().things(), Some(6));
+        // The renderer caps a figure at twelve by fourteen, so that is what is
+        // on the screen and that is what may be asked for.
+        assert_eq!(
+            Visual::Dots { rows: 99, cols: 99, lit: 0, pair: false, struck: 0 }.things(),
+            Some(12 * 14)
+        );
+        assert_eq!(Visual::Pie { total: 4, shaded: 3 }.things(), Some(4));
+        // Positions and samples are not objects.
+        assert_eq!(
+            Visual::Line { from: 0.0, to: 10.0, step: 1.0, marks: vec![] }.things(),
+            None
+        );
+    }
+
+    /// A counting round reads its number off its own picture, so it cannot ask
+    /// for a number that is not there.
+    #[test]
+    fn a_counting_round_asks_for_what_is_drawn() {
+        let r = Round::count("Count them.", six_dots(), &"x".repeat(70));
+        assert_eq!(r.tally, Some(6));
+        assert!(r.choices.is_empty(), "a counting round has nothing to choose");
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 27));
+    }
+
+    /// And a hand-made one that asks for more than it draws is refused.
+    ///
+    /// `Round::count` cannot produce this, but a future constructor or a hand
+    /// edit could, and the bar has to live where it is enforced rather than
+    /// where it happens to be satisfied.
+    #[test]
+    #[should_panic(expected = "asks to count 7")]
+    fn a_counting_round_cannot_ask_for_what_is_not_there() {
+        let mut r = Round::count("Count them.", six_dots(), &"x".repeat(70));
+        r.tally = Some(7);
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 27));
+    }
+
+    /// A round is one shape or another, never two.
+    #[test]
+    #[should_panic(expected = "not two of them")]
+    fn a_round_cannot_be_a_count_and_a_build_at_once() {
+        let mut r = Round::count("Count them.", six_dots(), &"x".repeat(70));
+        r.build = Some(build::xor_from_basics());
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 27));
+    }
+
 }

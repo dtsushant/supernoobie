@@ -2065,6 +2065,29 @@ fn how_many_pairs(s: &mut Seed) -> Lesson {
 fn how_many(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
     let ns = s.spread(1, 10, 5);
+    // **The first round is counted, not chosen.** This lesson's own
+    // explanation has always said "touch each one as you say the number", and
+    // until 2026-12-27 the page gave no way to do it -- the round asked for the
+    // answer with four buttons, which can be got right by recognising six
+    // without ever counting anything. So the opening round hands over the
+    // dots: touch them, they fill, the count says itself. Recognition is then
+    // what the remaining rounds check, which is the right order -- do it
+    // first, name it second.
+    {
+        let n = ns[0].max(3);
+        rounds.push(Round::count(
+            "Touch every dot.",
+            Visual::Dots { rows: 1, cols: n as u32, lit: 0, pair: false, struck: 0 },
+            format!(
+                "{n}. Every dot got touched once, and the last number you said \u{2014} {n} \u{2014} \
+                 is how many there are. That last bit is the whole idea and it is not obvious: \
+                 the numbers are not labels stuck on the dots, they are a running total, so the \
+                 one you finish on counts the lot. A child who can say 'one two three four five' \
+                 perfectly and still cannot answer 'how many' has the song but not the counting, \
+                 and touching each dot once is what turns the one into the other."
+            ),
+        ));
+    }
     for &n in ns.iter() {
         rounds.push(Round::numeric(
             s,
