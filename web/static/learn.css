@@ -855,6 +855,35 @@ figure.fig circle.lit + ellipse.gleam { animation-name: gleam; }
 }
 .counting circle.tapme:focus-visible { outline: 3px solid var(--key); outline-offset: 3px; }
 
+/* ---- the hoard ---------------------------------------------------------
+   One bead per round ever answered right, drawn as place value. The frames
+   are the teaching: ten beads in the ones frame do not become eleven, the
+   frame empties and one bead appears in the tens frame. Figures here are the
+   SAME renderer the lessons use, which is the point -- a child recognises his
+   collection as made of the thing he has been counting all week. */
+
+.hoard { margin: 1.1rem 0 0; }
+.hoard .frames {
+  display: flex;
+  gap: 0.7rem;
+  justify-content: center;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.hoard .frame { width: 7.4rem; max-width: 30vw; text-align: center; }
+.hoard .frame figure.fig { margin: 0 0 0.25rem; padding: 0.5rem; }
+.hoard .fname { font-size: 0.74rem; color: var(--soft); letter-spacing: 0.02em; }
+.hoard .hcount { text-align: center; color: var(--soft); font-size: 0.92rem; margin: 0.55rem 0 0; }
+.hoard .hcount b { color: var(--ink); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+
+/* Said only on the day it happens. */
+.carried {
+  text-align: center;
+  margin: 0.5rem 0 0;
+  font-weight: 650;
+  color: var(--key);
+}
+
 /* ---- the placing round -------------------------------------------------
    The number line's own ticks are the buttons. Every number line on the site
    carries the targets; only a placing round turns them on, which is why they

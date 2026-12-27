@@ -80,6 +80,9 @@ function load() {
       lvl_kid: raw.lvl_kid,
       up: raw.up | 0,
       down: raw.down | 0,
+      // The hoard: one bead for every round ever answered right, on this
+      // device, since the day it started. See `hoard()`.
+      beads: raw.beads | 0,
     };
   } catch (e) {
     // A corrupt or unavailable store (private browsing refuses it in some
@@ -119,8 +122,19 @@ function recordDone(day, track, score, total) {
   }
   if (s.streak > s.best) s.best = s.streak;
   s.xp += score * 10 + (score === total ? 25 : 0);
+  const beadsBefore = s.beads | 0;
+  s.beads = beadsBefore + score;
   save(s);
-  return { streak: s.streak, grew, xp: s.xp, both: (s.done[day] || []).length >= 2 };
+  return {
+    streak: s.streak,
+    grew,
+    xp: s.xp,
+    both: (s.done[day] || []).length >= 2,
+    beads: s.beads,
+    // What the hoard was BEFORE this lesson, so the finish screen can say what
+    // arrived -- and, when a ten filled, that a ten filled.
+    beadsBefore,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -392,6 +406,12 @@ function doors() {
       h('button', { class: 'explore-link', onclick: () => openExplore('grown') }, '☕ ', h('span', {}, 'explore grown-up topics'))
     ),
     curio(),
+    // The hoard on the front door, not only on the finish screen. A thing
+    // "collected across days" has to be visible on a day you have not played
+    // yet, or it is not a collection -- it is a receipt. Hidden until the
+    // first bead, because three empty frames say nothing to somebody who has
+    // not started.
+    st.beads > 0 ? hoard(st.beads, 0) : null,
     h(
       'p',
       { class: 'quiet', style: 'margin-top:1.5rem;text-align:center' },
@@ -1006,6 +1026,58 @@ function countBench(r, onDone, say) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// the hoard
+//
+// Asked for on 2026-12-27, in these words: *"something collected across
+// days"*. The constraint set with it is the whole design: it has to be made
+// OF the mathematics rather than bolted beside it. A sticker per lesson is a
+// bribe. There is already an `xp` number in this store doing exactly that, and
+// it teaches nobody anything.
+//
+// So the hoard is one bead per round ever answered right, and it is drawn as
+// PLACE VALUE. Ten beads in the ones frame do not become eleven: the frame
+// empties and a single bead appears in the tens frame. That is not a metaphor
+// for carrying, it IS carrying, and a child watching his own collection do it
+// is watching the thing `tens-and-ones`, `bonds-to-ten` and `grouping` all
+// spend six rounds explaining.
+//
+// It is also, quietly, the answer to "how much is a hundred?". A hundred is
+// how long it takes to fill the middle frame. Nothing on this page can tell
+// somebody that; only collecting a hundred of something can.
+//
+// `localStorage` and nowhere else, like the streak: no account, no server
+// record, nothing to leak, and his to clear whenever he likes.
+function hoard(n, arrived) {
+  const total = Math.max(0, n | 0);
+  const ones = total % 10;
+  const tens = Math.floor(total / 10) % 10;
+  const hundreds = Math.min(10, Math.floor(total / 100));
+
+  const frame = (lit, name) =>
+    h(
+      'div',
+      { class: 'frame' },
+      drawFigure({ kind: 'dots', rows: 2, cols: 5, lit, pair: false, struck: 0 }),
+      h('span', { class: 'fname' }, name)
+    );
+
+  return h(
+    'div',
+    { class: 'hoard' },
+    // Written large-to-small, the way a number is written, so the picture and
+    // the numeral agree about which end is which.
+    h('div', { class: 'frames' }, frame(hundreds, 'hundreds'), frame(tens, 'tens'), frame(ones, 'ones')),
+    h(
+      'p',
+      { class: 'hcount' },
+      h('b', {}, String(total)),
+      total === 1 ? ' bead, ever' : ' beads, ever',
+      arrived > 0 ? ` · ${arrived} today` : ''
+    )
+  );
+}
+
 function lessonView() {
   const l = run.lesson;
   const r = l.rounds[run.at];
@@ -1301,6 +1373,13 @@ function finish() {
     h('div', { class: 'take' }, h('strong', {}, 'Take away: '), l.takeaway),
     st.grew
       ? h('p', { class: 'tally' }, `🔥 ${st.streak} ${st.streak === 1 ? 'day' : 'days'} in a row`)
+      : null,
+    hoard(st.beads, score),
+    // Said only when it happens, and said plainly, because it is the one event
+    // in the whole collection that is a piece of mathematics rather than a
+    // milestone: ten ones left the first frame and came back as one ten.
+    Math.floor(st.beads / 10) > Math.floor(st.beadsBefore / 10)
+      ? h('p', { class: 'carried' }, 'ten ones just became one ten')
       : null,
     h(
       'div',
