@@ -109,6 +109,36 @@ pub enum Visual {
     Plane { span: f64, arrows: Vec<Arrow>, dots: Vec<Dot>, fill: Vec<Dot> },
     /// A sampled curve, with straight segments laid over it.
     Graph { pts: Vec<(f64, f64)>, segs: Vec<Seg>, dots: Vec<Dot>, xlabel: String, ylabel: String },
+    /// A shape with corners, given as its corners in order.
+    ///
+    /// The seventh kind, added 2026-12-28. The six before it could draw
+    /// quantity, position and change, and not one of them could draw a SHAPE.
+    /// That showed: `perimeter` drew a solid block of dots and then asked how
+    /// far it is round the EDGE — a figure showing the inside while the
+    /// question is about the outline, which is the exact confusion the lesson
+    /// then spends a round undoing.
+    ///
+    /// Corners rather than width and height on purpose. A rectangle's
+    /// perimeter has a formula and hides the idea; an L-shaped room has no
+    /// formula and you have to actually walk it, which is the lesson. The
+    /// renderer draws the edges one at a time, in order, so the figure walks
+    /// it too.
+    Shape {
+        /// The corners in order. The last joins back to the first, so a
+        /// triangle is three points and not four.
+        pts: Vec<(f64, f64)>,
+        /// A label per edge, edge `i` running from `pts[i]` to the next.
+        /// Either empty, or exactly as long as `pts`.
+        sides: Vec<String>,
+        /// Lines drawn across the shape: a fold for symmetry, a cut that
+        /// splits it into two pieces whose areas add back up.
+        folds: Vec<Seg>,
+        /// Unit squares behind it, so area is something you can count rather
+        /// than something you are told.
+        grid: bool,
+        /// What the shape itself means.
+        tone: Tone,
+    },
 }
 
 impl Visual {
@@ -130,9 +160,120 @@ impl Visual {
                 Some((*rows).clamp(1, 12) * (*cols).clamp(1, 14))
             }
             Visual::Pie { total, .. } => Some((*total).clamp(1, 24)),
+            // A shape's corners ARE countable, and "how many corners?" is a
+            // real question — but the counting round is built on dots
+            // today and says so in `well_formed`. Left `None` deliberately
+            // rather than by oversight: widening the counting round to shapes
+            // is a change to the round, not to this table.
             _ => None,
         }
     }
+
+    /// Whether this figure describes something that can actually be drawn.
+    ///
+    /// The other six kinds are proved by `scripts/check-figures.mjs`, which
+    /// drives the real renderers over every lesson for ninety days and catches
+    /// anything that lands off the canvas or as a NaN. That net cannot catch a
+    /// bad SHAPE, because a bad shape draws perfectly: a polygon whose edges
+    /// cross renders without complaint and simply is not the shape the lesson
+    /// says it is. A four-sided figure crossed in the middle has no inside, so
+    /// its area is a lie and its perimeter is a different walk from the one
+    /// the words describe.
+    ///
+    /// So this is a property of the DESCRIPTION, checkable here, before a
+    /// browser is involved at all. Same rule as the construction round: the
+    /// guarantee comes before the toy.
+    pub fn well_drawn(&self) -> Result<(), String> {
+        let Visual::Shape { pts, sides, folds, .. } = self else {
+            return Ok(());
+        };
+        if pts.len() < 3 {
+            return Err(format!("a shape needs three corners, got {}", pts.len()));
+        }
+        if pts.len() > 12 {
+            return Err(format!("{} corners is more than the renderer draws", pts.len()));
+        }
+        if !sides.is_empty() && sides.len() != pts.len() {
+            return Err(format!(
+                "{} corners but {} side labels: label every edge or none",
+                pts.len(),
+                sides.len()
+            ));
+        }
+        for (i, p) in pts.iter().enumerate() {
+            if !p.0.is_finite() || !p.1.is_finite() {
+                return Err(format!("corner {i} is not a number"));
+            }
+            if p.0.abs() > 100.0 || p.1.abs() > 100.0 {
+                return Err(format!("corner {i} is off anybody's paper"));
+            }
+        }
+        for f in folds {
+            if !f.from.0.is_finite() || !f.from.1.is_finite() || !f.to.0.is_finite() || !f.to.1.is_finite() {
+                return Err("a fold line is not a number".into());
+            }
+        }
+        let n = pts.len();
+        for i in 0..n {
+            let a = pts[i];
+            let b = pts[(i + 1) % n];
+            if (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9 {
+                return Err(format!("corners {i} and {} are the same point", (i + 1) % n));
+            }
+        }
+        // No two edges that are not neighbours may cross. O(n^2) over at most
+        // twelve corners, which is nothing, and it is the check the whole
+        // method exists for.
+        //
+        // **Before the area check, and that ordering is load-bearing.** The
+        // first draft had it after, and the test that was supposed to prove it
+        // works instead proved the ordering wrong: a bowtie — the four
+        // corners of a rectangle with two of them swapped, the single easiest
+        // typo to make here — encloses equal area clockwise and
+        // anticlockwise, so its signed area is exactly zero. It was being
+        // turned away as a shape with no inside, which is true in a useless way
+        // and says nothing about what is actually wrong with it.
+        for i in 0..n {
+            for j in (i + 1)..n {
+                let neighbours = j == i + 1 || (i == 0 && j == n - 1);
+                if neighbours {
+                    continue;
+                }
+                if crosses(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]) {
+                    return Err(format!("edges {i} and {j} cross, so this is not one shape"));
+                }
+            }
+        }
+        // Twice the signed area. Zero, with nothing crossing, means every
+        // corner is on one line: a stick drawn as though it had an inside.
+        let mut twice = 0.0f64;
+        for i in 0..n {
+            let a = pts[i];
+            let b = pts[(i + 1) % n];
+            twice += a.0 * b.1 - b.0 * a.1;
+        }
+        if twice.abs() < 1e-9 {
+            return Err("every corner is on the same line, so the shape has no inside".into());
+        }
+        Ok(())
+    }
+}
+
+/// Whether segment `a`-`b` strictly crosses segment `c`-`d`.
+///
+/// Strict: two segments that merely touch at a shared endpoint do not count,
+/// which is what lets neighbouring edges of a polygon meet at a corner. It
+/// also means a pair of edges lying exactly on top of each other is not
+/// reported — true, and left alone on purpose: every shape here is
+/// authored in Rust a few corners at a time, and a check that tries to be
+/// total would be harder to read than the shapes it guards.
+fn crosses(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
+    let side = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
+        (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
+    };
+    let (d1, d2) = (side(c, d, a), side(c, d, b));
+    let (d3, d4) = (side(a, b, c), side(a, b, d));
+    ((d1 > 0.0) != (d2 > 0.0)) && ((d3 > 0.0) != (d4 > 0.0))
 }
 
 #[derive(Clone, Debug)]
@@ -756,6 +897,42 @@ impl Visual {
                 out.push(',');
                 field_str("ylabel", ylabel, out);
             }
+            Visual::Shape { pts, sides, folds, grid, tone } => {
+                field_str("kind", "shape", out);
+                out.push_str(",\"pts\":[");
+                for (i, p) in pts.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    pair(*p, out);
+                }
+                out.push_str("],\"sides\":[");
+                for (i, t) in sides.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    quote(t, out);
+                }
+                out.push_str("],\"folds\":[");
+                for (i, f) in folds.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    out.push_str("{\"from\":");
+                    pair(f.from, out);
+                    out.push_str(",\"to\":");
+                    pair(f.to, out);
+                    out.push(',');
+                    field_str("label", &f.label, out);
+                    out.push(',');
+                    field_str("tone", f.tone.key(), out);
+                    out.push('}');
+                }
+                out.push_str("],\"grid\":");
+                out.push_str(if *grid { "true" } else { "false" });
+                out.push(',');
+                field_str("tone", tone.key(), out);
+            }
         }
         out.push('}');
     }
@@ -910,6 +1087,17 @@ pub(crate) mod tests_support {
                 l.slug,
                 r.why.len()
             );
+            // Every figure is asked whether it can be drawn at all. Today only
+            // `Shape` has an answer that can be no — the other six are
+            // proved by `scripts/check-figures.mjs` driving the real renderers
+            // over ninety days. A bad shape is the one kind of bad figure that
+            // DRAWS fine: edges that cross render without complaint and simply
+            // are not the shape the words describe.
+            if let Some(v) = &r.visual {
+                if let Err(e) = v.well_drawn() {
+                    panic!("{} round {i} on day {day}: {e}", l.slug);
+                }
+            }
             // Checked before either branch, because the build branch ends in a
             // `continue` and would otherwise hide a round that is both. The
             // first draft of this put the check inside the counting branch,
@@ -1298,6 +1486,90 @@ mod tests {
             rounds,
             takeaway: "Checked.".into(),
         }
+    }
+
+    /// A square, a triangle and an L all draw. The L is the one that matters:
+    /// it is the shape a rectangle's perimeter formula cannot help with, which
+    /// is the reason the kind exists.
+    #[test]
+    fn a_shape_with_an_inside_can_be_drawn() {
+        for pts in [
+            vec![(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)],
+            vec![(0.0, 0.0), (4.0, 0.0), (2.0, 3.0)],
+            vec![(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (2.0, 2.0), (2.0, 4.0), (0.0, 4.0)],
+        ] {
+            let v = Visual::Shape { pts, sides: Vec::new(), folds: Vec::new(), grid: true, tone: Tone::Subject };
+            assert!(v.well_drawn().is_ok(), "{v:?}");
+        }
+    }
+
+    /// The check the whole method exists for. These four corners are a perfectly
+    /// good list of points and a perfectly good drawing; what they are not is
+    /// one shape. Swapping two corners of a rectangle is the easiest typo in
+    /// the world to make and the hardest to see, because the picture that comes
+    /// back looks deliberate.
+    #[test]
+    fn a_shape_whose_edges_cross_is_not_one_shape() {
+        let v = Visual::Shape {
+            pts: vec![(0.0, 0.0), (4.0, 0.0), (0.0, 3.0), (4.0, 3.0)],
+            sides: Vec::new(),
+            folds: Vec::new(),
+            grid: false,
+            tone: Tone::Subject,
+        };
+        let e = v.well_drawn().unwrap_err();
+        assert!(e.contains("cross"), "{e}");
+    }
+
+    /// Three corners on one line draw a stick. Asking for its area, or filling
+    /// it in, is asking about an inside it does not have.
+    #[test]
+    fn a_shape_flat_on_one_line_has_no_inside() {
+        let v = Visual::Shape {
+            pts: vec![(0.0, 0.0), (2.0, 1.0), (4.0, 2.0)],
+            sides: Vec::new(),
+            folds: Vec::new(),
+            grid: false,
+            tone: Tone::Subject,
+        };
+        assert!(v.well_drawn().unwrap_err().contains("no inside"));
+    }
+
+    /// Label every edge or none. Three labels on a four-sided shape is a figure
+    /// where one side's length is silently missing, and the reader cannot tell
+    /// whether that was the point.
+    #[test]
+    fn a_shape_labels_every_edge_or_none() {
+        let v = Visual::Shape {
+            pts: vec![(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)],
+            sides: vec!["4".into(), "3".into(), "4".into()],
+            folds: Vec::new(),
+            grid: false,
+            tone: Tone::Subject,
+        };
+        assert!(v.well_drawn().unwrap_err().contains("label every edge or none"));
+    }
+
+    /// And `well_formed` actually asks. A guarantee nothing calls is a comment.
+    #[test]
+    #[should_panic(expected = "cross")]
+    fn a_lesson_cannot_carry_a_shape_that_crosses_itself() {
+        let bad = Visual::Shape {
+            pts: vec![(0.0, 0.0), (4.0, 0.0), (0.0, 3.0), (4.0, 3.0)],
+            sides: Vec::new(),
+            folds: Vec::new(),
+            grid: false,
+            tone: Tone::Subject,
+        };
+        let l = one_round_lesson(Round::numeric(
+            &mut crate::day::Seed::new(1),
+            "How far round?",
+            Some(bad),
+            14,
+            &[10, 12, 16],
+            "Fourteen steps, because you walk every edge and add them up as you go round.",
+        ));
+        tests_support::well_formed(&l, day_index(2026, 12, 28));
     }
 
     /// A figure says how many things it draws, counting the clamps the renderer

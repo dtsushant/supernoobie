@@ -737,7 +737,7 @@ button.streak.aloud.on { border-color: var(--key); color: var(--key); }
    still on the front door's hundred and twenty-four tiles -- exactly the
    decision the tones made, and the reason a figure survives a repaint. */
 
-figure.fig :is(.lit, .gone, .bar, .mark, .slice, .gleam) {
+figure.fig :is(.lit, .gone, .bar, .mark, .slice, .gleam, .edge) {
   transform-box: fill-box;
   animation-duration: 0.34s;
   animation-fill-mode: both;
@@ -750,6 +750,29 @@ figure.fig .gone { animation-name: leave; animation-timing-function: ease-out; }
 figure.fig .bar { transform-origin: left center; animation-name: reach; }
 figure.fig .mark { animation-name: alight; }
 figure.fig .slice { animation-name: fillin; animation-timing-function: ease-out; }
+
+/* The walk round a shape. Every other kind staggers to show the order things
+   should be read in; this one is different, and overrides the shared timing on
+   purpose. Here the animation IS the content: a perimeter is a trip you take,
+   and the one thing a finished picture of a rectangle cannot tell you is that
+   you have to come back to where you started. So each edge waits for the one
+   before it rather than overlapping, and the whole circuit takes long enough
+   to be a journey instead of a flicker.
+
+   `--len` comes from the renderer because nothing else knows it: a stylesheet
+   cannot measure an SVG line, and `stroke-dasharray` needs the real length or
+   the edge draws on at the wrong speed and stops in the wrong place. */
+figure.fig .edge {
+  stroke-dasharray: var(--len);
+  animation-name: draw;
+  animation-duration: 0.42s;
+  animation-delay: calc(var(--i, 0) * 0.3s);
+  animation-timing-function: ease-in-out;
+}
+@keyframes draw {
+  from { stroke-dashoffset: var(--len); }
+  to { stroke-dashoffset: 0; }
+}
 
 @keyframes arrive {
   from { transform: scale(0.1); opacity: 0; }
@@ -808,7 +831,7 @@ figure.fig circle.lit + ellipse.gleam { animation-name: gleam; }
 /* The picture menu holds twenty-odd of these at once. Twenty figures all
    arriving together is a fairground, not a menu, and the tile is a thing to
    recognise rather than a thing to watch. So the same markup sits still. */
-.tile figure.fig :is(.lit, .gone, .bar, .mark, .slice, .gleam) { animation: none; }
+.tile figure.fig :is(.lit, .gone, .bar, .mark, .slice, .gleam, .edge) { animation: none; }
 
 /* ---- the counting round ------------------------------------------------
    The figure's own dots are the buttons. Everything here exists to say "touch

@@ -56,6 +56,21 @@ function s(tag, attrs, ...kids) {
   return e;
 }
 
+// A short, stable name derived from a string. Used only where SVG forces an
+// id on us, which is a problem worth naming: ids are global to the PAGE, and
+// the picture menu puts twenty-odd figures on one page at once. Deriving the
+// id from the figure's own description keeps the renderer pure -- same figure,
+// same id, every time -- and two copies of one shape sharing a definition is
+// harmless, because the definition they share is the one they both want.
+function fnv(str) {
+  let x = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    x ^= str.charCodeAt(i);
+    x = (x * 0x01000193) >>> 0;
+  }
+  return x.toString(36);
+}
+
 // A meaning, turned into the colour the stylesheet chose for it. One function,
 // so the mapping exists once.
 const toneOf = (t) => `var(--${t || 'quiet'})`;
@@ -524,6 +539,142 @@ function drawGraph(v) {
   return g;
 }
 
+// A shape with corners. The seventh kind, added 2026-12-28.
+//
+// The six before it drew quantity, position and change, and not one of them
+// drew a SHAPE, so `perimeter` drew a solid block of dots and then asked how
+// far it is round the edge -- a figure showing the inside while the question
+// is about the outline.
+//
+// The edges are drawn as separate lines on purpose, each marked with its place
+// in the walk AND its own length in pixels. The stylesheet uses the length to
+// draw each edge on from its start, so the figure walks the outline in order
+// instead of presenting a finished shape. That is the lesson: a perimeter is a
+// trip you take, and the one thing a still picture of a rectangle cannot say
+// is that you have to come back to where you started.
+function drawShape(v) {
+  const pts = (v.pts || []).slice(0, 12).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  if (pts.length < 3) return svgBox(10, 10);
+  const tone = v.tone || 'subject';
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs);
+  const y0 = Math.min(...ys);
+  const y1 = Math.max(...ys);
+  const across = Math.max(1e-6, x1 - x0);
+  const down = Math.max(1e-6, y1 - y0);
+  // ONE scale for both directions, never two. A square that arrives as a
+  // square has to leave as one, and a shape stretched to fill its box is a
+  // figure quietly lying about every length in the lesson beside it.
+  const BOX = 360;
+  const pad = 44;
+  const k = Math.min((BOX - pad * 2) / across, (BOX - pad * 2) / down);
+  const W = across * k + pad * 2;
+  const H = down * k + pad * 2;
+  const X = (x) => pad + (x - x0) * k;
+  const Y = (y) => H - pad - (y - y0) * k; // y counts UP, as it does on paper
+  const g = svgBox(W, H);
+  g.setAttribute('aria-label', `a shape with ${pts.length} corners`);
+
+  const poly = pts.map((p) => `${X(p[0])},${Y(p[1])}`).join(' ');
+
+  // Unit squares behind it, when the lesson wants the area countable rather
+  // than told. Thinned the same way the number line thins its ticks: past
+  // about sixteen a side they stop being squares you could count and become a
+  // texture.
+  //
+  // **Clipped to the shape, which the first draft was not.** Drawn across the
+  // bounding box instead, an L-shaped room came out with a neat grid of
+  // squares filling the corner that is not part of the room -- a figure
+  // inviting you to count squares that are not there, in the one lesson whose
+  // whole point is which squares are inside and which are not. Obvious in the
+  // first screenshot, invisible to every test.
+  if (v.grid) {
+    const id = `sh${fnv(poly)}`;
+    const keep = s('clipPath', { id });
+    keep.append(s('polygon', { points: poly }));
+    g.append(s('defs', {}, keep));
+    const inside = s('g', { 'clip-path': `url(#${id})` });
+    const every = Math.max(1, Math.ceil(Math.max(across, down) / 16));
+    for (let x = Math.ceil(x0); x <= x1 + 1e-9; x += every) {
+      inside.append(s('line', { x1: X(x), y1: Y(y0), x2: X(x), y2: Y(y1), stroke: toneOf('quiet'), 'stroke-width': 1, opacity: 0.45 }));
+    }
+    for (let y = Math.ceil(y0); y <= y1 + 1e-9; y += every) {
+      inside.append(s('line', { x1: X(x0), y1: Y(y), x2: X(x1), y2: Y(y), stroke: toneOf('quiet'), 'stroke-width': 1, opacity: 0.45 }));
+    }
+    g.append(inside);
+  }
+
+  // The inside, drawn before the outline so the outline sits on top of it.
+  g.append(s('polygon', { points: poly, fill: washOf(tone, 20), stroke: 'none' }));
+
+  for (const f of v.folds || []) {
+    g.append(
+      s('line', {
+        x1: X(f.from[0]), y1: Y(f.from[1]), x2: X(f.to[0]), y2: Y(f.to[1]),
+        stroke: toneOf(f.tone), 'stroke-width': 2.5,
+        'stroke-dasharray': '8 6', 'stroke-linecap': 'round',
+      })
+    );
+  }
+
+  // Where the middle is, in screen terms, so a side label can be pushed to the
+  // OUTSIDE of the edge it belongs to rather than landing on the shape.
+  const cx = pts.reduce((t, p) => t + X(p[0]), 0) / pts.length;
+  const cy = pts.reduce((t, p) => t + Y(p[1]), 0) / pts.length;
+
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    const ax = X(p[0]);
+    const ay = Y(p[1]);
+    const bx = X(q[0]);
+    const by = Y(q[1]);
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    g.append(
+      s('line', {
+        x1: ax, y1: ay, x2: bx, y2: by,
+        stroke: toneOf(tone), 'stroke-width': 4, 'stroke-linecap': 'round',
+        class: 'edge',
+        // `--len` is this edge's length in pixels, which only the renderer
+        // knows. The stylesheet cannot measure an SVG line, so without it the
+        // walk is impossible to animate honestly.
+        style: `--i:${i};--len:${len.toFixed(1)}`,
+      })
+    );
+    const label = (v.sides || [])[i];
+    if (label) {
+      const nx = -(by - ay) / len;
+      const ny = (bx - ax) / len;
+      const mx = (ax + bx) / 2;
+      const my = (ay + by) / 2;
+      const out = (mx - cx) * nx + (my - cy) * ny >= 0 ? 1 : -1;
+      g.append(
+        s('text', {
+          x: mx + nx * out * 18,
+          y: my + ny * out * 18 + 5,
+          'text-anchor': 'middle',
+          class: 'big mark',
+          style: `--i:${i}`,
+          fill: edgeOf(tone),
+        }, label)
+      );
+    }
+  });
+
+  // The corners last, so each one sits over the two edge-ends meeting there.
+  pts.forEach((p, i) => {
+    g.append(
+      s('circle', {
+        cx: X(p[0]), cy: Y(p[1]), r: 5,
+        fill: edgeOf(tone), class: 'mark', style: `--i:${i}`,
+      })
+    );
+  });
+
+  return g;
+}
+
 function drawFigure(v) {
   if (!v) return null;
   const by = {
@@ -533,6 +684,7 @@ function drawFigure(v) {
     pie: drawPie,
     plane: drawPlane,
     graph: drawGraph,
+    shape: drawShape,
   };
   const fn = by[v.kind];
   // An unknown kind means the server knows a figure this page does not. Draw

@@ -5653,9 +5653,24 @@ fn perimeter(s: &mut Seed) -> Lesson {
         let (w, h) = cases[deal[i]];
         let per = 2 * (w + h);
         let area = w * h;
-        // All the squares filled, so the rectangle reads as one solid block and
-        // the edge to be counted is its outline.
-        let fig = Some(Visual::Dots { rows: h as u32, cols: w as u32, lit: (w * h) as u32, pair: false, struck: 0 });
+        // A SHAPE, since 2026-12-28, and this lesson is why the kind exists.
+        // It drew a solid block of dots before, which showed the inside while
+        // the question is about the outline -- the exact confusion round four
+        // then spends its whole explanation undoing. Now the outline is an
+        // outline, every side carries its length, and the renderer draws the
+        // edges one at a time so the figure walks the trip the question asks
+        // about. The squares are still there, under it, for the round that
+        // holds area and perimeter up side by side.
+        let rect = |w: i64, h: i64| {
+            Some(Visual::Shape {
+                pts: vec![(0.0, 0.0), (w as f64, 0.0), (w as f64, h as f64), (0.0, h as f64)],
+                sides: vec![w.to_string(), h.to_string(), w.to_string(), h.to_string()],
+                folds: Vec::new(),
+                grid: true,
+                tone: Tone::Subject,
+            })
+        };
+        let fig = rect(w, h);
         // The true mistakes: counting the squares INSIDE (that is the area, the
         // other lesson), going round only ONE of each side (w + h, half the
         // way), and forgetting that the four corner squares each sit on TWO
@@ -5676,6 +5691,57 @@ fn perimeter(s: &mut Seed) -> Lesson {
                      perimeter is the walk around the OUTSIDE: {w} along the top, {w} along the \
                      bottom, {h} up each side, which is {w} + {w} + {h} + {h} = {per}. Same box, two \
                      different measurements: one counts inside, one counts the edge."
+                ),
+            ));
+        } else if i == 2 {
+            // The round the seventh figure kind was built for, and one that
+            // could not be asked at all while every figure was a rectangle.
+            //
+            // Cut a corner out of a {w} by {h} box and the perimeter does not
+            // change. That is genuinely surprising, it is the moment perimeter
+            // stops being a formula and goes back to being a walk, and the
+            // only way to see it is to take the walk: the two new edges you
+            // detour along are exactly as long as the two bits of the old
+            // edges you no longer use.
+            let a = 1;
+            let b = 1;
+            let lost = a * b;
+            rounds.push(Round::numeric(
+                s,
+                format!(
+                    "Someone has cut a corner off this {w} by {h} box. How far is it round the edge NOW?"
+                ),
+                Some(Visual::Shape {
+                    pts: vec![
+                        (0.0, 0.0),
+                        (w as f64, 0.0),
+                        (w as f64, (h - b) as f64),
+                        ((w - a) as f64, (h - b) as f64),
+                        ((w - a) as f64, h as f64),
+                        (0.0, h as f64),
+                    ],
+                    sides: vec![
+                        w.to_string(),
+                        (h - b).to_string(),
+                        a.to_string(),
+                        b.to_string(),
+                        (w - a).to_string(),
+                        h.to_string(),
+                    ],
+                    folds: Vec::new(),
+                    grid: true,
+                    tone: Tone::Subject,
+                }),
+                per,
+                &[per - 2 * lost, area - lost, w + h],
+                format!(
+                    "Still {per} \u{2014} exactly what it was before the corner came off. Walk it and you \
+                     can see why: where you used to go straight along, you now go {a} in and {b} along \
+                     and {a} back out. Those two little edges are the same length as the two pieces of \
+                     the old edges you no longer walk, so the trip is the same length. The AREA did \
+                     change \u{2014} there are {lost} fewer squares inside \u{2014} which is the \
+                     clearest proof there is that area and perimeter are two different measurements. \
+                     Taking a bite out of a shape can shrink one and leave the other alone."
                 ),
             ));
         } else if i == 5 {
