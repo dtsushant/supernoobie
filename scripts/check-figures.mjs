@@ -136,7 +136,12 @@ function inspect(el, where) {
         problems++;
       }
     }
-    if ((k === 'points' || k === 'd') && /NaN|Infinity|undefined/.test(v)) {
+    // `style` carries the stagger (`--i`), added 2026-12-27 so figures arrive
+    // in the order they are meant to be read. A NaN in there is a dot whose
+    // animation-delay never resolves, which in some browsers is a dot that
+    // never appears -- invisible in exactly the way this whole script exists
+    // to catch.
+    if ((k === 'points' || k === 'd' || k === 'style') && /NaN|Infinity|undefined/.test(v)) {
       console.error(`  BAD  ${where} <${el.tag} ${k}> contains ${v.match(/NaN|Infinity|undefined/)[0]}`);
       problems++;
     }

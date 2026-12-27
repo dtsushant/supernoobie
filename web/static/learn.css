@@ -695,3 +695,69 @@ button.streak.aloud.on { border-color: var(--key); color: var(--key); }
 .tmark { text-align: center; color: var(--key); font-weight: 700; }
 
 .skip { display: block; margin: 1rem auto 0; text-align: center; }
+
+/* ---- figures that arrive, instead of figures that are just there -------
+   Asked for on 2026-12-27, after a four-year-old stopped caring: *"the visual
+   is not very appealing... something that teaches the animation it relies on,
+   same on the shapes too its all plain and repeating"*.
+
+   The whole mechanism is one custom property. A renderer in `figure.js` marks
+   each element that is an EVENT -- a dot arriving, a dot leaving, a bar
+   growing, a slice filling, a marker landing -- and gives it `--i`, its place
+   in the order the figure is meant to be read. Nothing here is authored per
+   lesson, so all hundred and twenty-four gained this at once, and a lesson
+   written next week gets it without asking.
+
+   It is teaching rather than decoration because the ORDER is the mathematics.
+   Six dots arriving one after another is what six means to somebody who cannot
+   yet read the word. Three slices filling clockwise is three quarters being
+   taken, not a disc that was always three-quarters full. A bar growing out of
+   its own label says "this much".
+
+   The renderers only DESCRIBE the order; each stylesheet decides whether to act
+   on it. That is why the same six renderers can breathe here and sit perfectly
+   still on the front door's hundred and twenty-four tiles -- exactly the
+   decision the tones made, and the reason a figure survives a repaint. */
+
+figure.fig :is(.lit, .gone, .bar, .mark, .slice) {
+  transform-box: fill-box;
+  animation-duration: 0.34s;
+  animation-fill-mode: both;
+  animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.35);
+  animation-delay: calc(var(--i, 0) * 0.055s);
+}
+
+figure.fig .lit { transform-origin: center; animation-name: arrive; }
+figure.fig .gone { animation-name: leave; animation-timing-function: ease-out; }
+figure.fig .bar { transform-origin: left center; animation-name: reach; }
+figure.fig .mark { animation-name: alight; }
+figure.fig .slice { animation-name: fillin; animation-timing-function: ease-out; }
+
+@keyframes arrive {
+  from { transform: scale(0.1); opacity: 0; }
+  60% { transform: scale(1.14); opacity: 1; }
+  to { transform: scale(1); opacity: 1; }
+}
+/* Leaving is a fade, not a bounce. A dot being taken away should not look
+   pleased with itself -- rule 7 again: nothing on this page celebrates a loss. */
+@keyframes leave {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes reach {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes alight {
+  from { transform: translateY(-14px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes fillin {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* The picture menu holds twenty-odd of these at once. Twenty figures all
+   arriving together is a fairground, not a menu, and the tile is a thing to
+   recognise rather than a thing to watch. So the same markup sits still. */
+.tile figure.fig :is(.lit, .gone, .bar, .mark, .slice) { animation: none; }

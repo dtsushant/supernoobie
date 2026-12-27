@@ -115,6 +115,12 @@ function drawDots(v) {
   for (let c = 0; c < cols; c++) {
     for (let row = 0; row < rows; row++) {
       const index = v.pair && rows === 2 ? c * rows + row : row * cols + c;
+      // What arrives as ONE thing. On a ten-frame the unit is the dot, because
+      // the lesson is counting; on a seven-by-eight array it is the ROW,
+      // because the lesson is that eight sevens are seven rows of eight. Not a
+      // speed fix -- a figure of sixty dots arriving one by one would also be
+      // teaching the wrong thing about what is in front of you.
+      const beat = rows * cols <= 20 ? index : row;
       const on = index < lit;
       const gone = index >= firstStruck;
       const cx = pad + c * gap + gap / 2;
@@ -124,6 +130,14 @@ function drawDots(v) {
           cx,
           cy,
           r,
+          // The order the figure is MEANT to be read in, handed to the
+          // stylesheet as `--i` so it can stagger. A counting figure that
+          // counts ITSELF in is the lesson, not decoration: a four-year-old
+          // watching six dots arrive one at a time is being shown what six
+          // means. Empty circles that are merely empty stay still -- only the
+          // lit ones (arriving) and the struck ones (leaving) are events.
+          class: on ? 'lit' : gone ? 'gone' : null,
+          style: on ? `--i:${beat}` : gone ? `--i:${lit + (index - firstStruck)}` : null,
           fill: on ? toneOf('subject') : 'none',
           // A struck circle gets a SOLID outline so the cross has something to
           // sit on; an ordinary empty one stays dashed.
@@ -144,6 +158,8 @@ function drawDots(v) {
           g.append(
             s('line', {
               x1, y1, x2, y2,
+              class: 'gone',
+              style: `--i:${lit + (index - firstStruck)}`,
               stroke: toneOf('other'),
               'stroke-width': 3,
               'stroke-linecap': 'round',
@@ -173,6 +189,9 @@ function drawBars(v) {
       s('rect', {
         x: labelW, y: y + 7, width: w, height: rowH - 22,
         rx: 6, fill: toneOf(b.tone),
+        // A bar that grows out of its label says "this much" in a way a bar
+        // that is simply there does not.
+        class: 'bar', style: `--i:${i}`,
       })
     );
   });
@@ -201,15 +220,21 @@ function drawLine(v) {
     g.append(s('line', { x1: x, y1: axis - 6, x2: x, y2: axis + 6, stroke: toneOf('quiet'), 'stroke-width': 2 }));
   }
 
-  for (const m of v.marks || []) {
+  (v.marks || []).forEach((m, i) => {
     const x = X(m.at);
-    g.append(s('circle', { cx: x, cy: axis, r: 9, fill: toneOf(m.tone) }));
+    // Markers land in the order they were listed, which is the order the
+    // lesson means them to be read -- a hop from one number to the next lands
+    // after the number it hopped from.
+    g.append(s('circle', { cx: x, cy: axis, r: 9, fill: toneOf(m.tone), class: 'mark', style: `--i:${i}` }));
     if (m.label) {
       g.append(
-        s('text', { x, y: axis - 20, 'text-anchor': 'middle', class: 'big', fill: toneOf(m.tone) }, m.label)
+        s('text', {
+          x, y: axis - 20, 'text-anchor': 'middle', class: 'big mark',
+          style: `--i:${i}`, fill: toneOf(m.tone),
+        }, m.label)
       );
     }
-  }
+  });
   return g;
 }
 
@@ -238,6 +263,10 @@ function drawPie(v) {
         fill: k < shaded ? toneOf('subject') : 'none',
         stroke: toneOf('quiet'),
         'stroke-width': 2,
+        // Three quarters shaded is three slices arriving, not a shape that was
+        // always three-quarters full.
+        class: k < shaded ? 'slice' : null,
+        style: k < shaded ? `--i:${k}` : null,
       })
     );
   }
