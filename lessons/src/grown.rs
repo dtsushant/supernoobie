@@ -7688,7 +7688,22 @@ fn symmetry(s: &mut Seed) -> Lesson {
     // two rounds are the same question. Dealt once, in a shuffled order, so the
     // sequence moves with the day without any round repeating.
     let rect = vec![(0.0, 0.0), (6.0, 0.0), (6.0, 3.0), (0.0, 3.0)];
-    let iso = vec![(0.0, 0.0), (4.0, 0.0), (2.0, 3.2)];
+    // Tall and narrow, and that is not decoration.
+    //
+    // This was (0,0),(4,0),(2,3.2) until a screenshot of the matching round
+    // put it next to the equilateral: sides of 4, 3.77 and 3.77 \u{2014} a six
+    // per cent difference nobody can see. Shown alone it made the choice round
+    // unfair too, because a shape that LOOKS equilateral makes the distractor
+    // 3 a perfectly good answer to "how many lines of symmetry". Base 3.6
+    // against equal sides of 5.9 cannot be mistaken for anything.
+    //
+    // Worth stating as a rule: `well_formed` refuses two rows that are the
+    // SAME figure, and nothing in Rust can refuse two that merely LOOK the
+    // same. That is a judgement, and it needs a human or a screenshot.
+    let iso = vec![(0.0, 0.0), (3.6, 0.0), (1.8, 5.6)];
+    // The same triangle again for the matching round at the end: `iso` itself
+    // is moved into `rest` below.
+    let iso2 = iso.clone();
     let rest: Vec<(Visual, i64, Vec<i64>, String)> = vec![
         (
             shape(rect, Vec::new()),
@@ -7755,6 +7770,53 @@ fn symmetry(s: &mut Seed) -> Lesson {
             why.clone(),
         ));
     }
+
+    // The last round: four shapes and four counts, joined up.
+    //
+    // The owner asked for the grown-up half of the two shapes his son likes,
+    // and this is matching's first appearance on the grown track \u{2014} which is
+    // also the test of whether the round shape was built right. It is a table
+    // of four shapes and a prompt; no new engine, no new figure kind, nothing
+    // in `lib.rs` touched. If adding the second one had cost more than that,
+    // the design would have been wrong.
+    //
+    // Three triangles and a rectangle, on purpose. The three triangles look
+    // alike at a glance and have ZERO, ONE and THREE folds, so the round
+    // cannot be answered by shape-recognition \u{2014} you have to look for the
+    // fold in each one. And the rectangle is the trap this lesson names out
+    // loud: it has two, not the four its diagonals suggest.
+    //
+    // The zero is the one nobody has met yet. Every round above has an answer
+    // of at least one, so a reader has quietly learned that a fold always
+    // exists; the 3-4-5 triangle is where that stops being true. Making the
+    // surprise a row in a matching table rather than its own question is the
+    // point of the shape: it is discovered by elimination, which is a better
+    // way to meet "none" than being asked for it.
+    let scalene = vec![(0.0, 0.0), (4.0, 0.0), (0.0, 3.0)];
+    let eq = regular(3);
+    let rect2 = vec![(0.0, 0.0), (6.0, 0.0), (6.0, 3.0), (0.0, 3.0)];
+    let sym_rows: Vec<(Visual, &str)> = vec![
+        (shape(scalene, Vec::new()), "0"),
+        (shape(iso2, Vec::new()), "1"),
+        (shape(rect2, Vec::new()), "2"),
+        (shape(eq, Vec::new()), "3"),
+    ];
+    rounds.push(Round::matching(
+        s,
+        "Join each shape to its number of lines of symmetry.",
+        &sym_rows,
+        "Zero, one, two, three. The three triangles are the whole point: they look alike and they \
+         are not alike. The 3-4-5 right triangle has three different side lengths, so there is no \
+         fold anywhere that lands it on itself \u{2014} zero, and zero is a real answer, which is \
+         easy to forget after a page of shapes that all had one. The isosceles has two equal sides \
+         and therefore exactly one fold, down the middle between them. The equilateral has three \
+         equal sides and three folds. So the count is reading off how many ways the shape repeats \
+         itself, and 'how regular is this?' has a number. The rectangle is the trap: two, not four, \
+         because folding a long rectangle along a diagonal lays a long side across a short one. \
+         Done side by side rather than one at a time, this is the first look at a classification \
+         \u{2014} shapes sorted by their symmetry group rather than by what they are called, \
+         which is exactly the move Klein's Erlangen programme made for the whole of geometry.",
+    ));
 
     Lesson {
         slug: "symmetry".into(),

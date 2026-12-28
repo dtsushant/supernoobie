@@ -778,6 +778,28 @@ for (let i = 0; i < days; i++) {
   }
 }
 
+// And the grown track's matching round, in `symmetry`. Named separately rather
+// than trusted to the sweep for the same reason, and because it is the one
+// matching round whose rows are SHAPES rather than dots — a kind with
+// corners, an inside and a scale of its own, drawn in a column a third of the
+// usual width. If any figure kind is going to come out wrong in a matching
+// row, it is this one.
+{
+  const res = await fetch(`${base}/learn/day.json?day=${from}&topic=symmetry`);
+  if (res.ok) {
+    const data = await res.json();
+    const round = (data.grown.rounds || []).find((r) => r.pairs);
+    if (round) problems += verifyMatch(round, 'symmetry match (by name)');
+    else {
+      console.error('  BAD  symmetry carries no matching round');
+      problems++;
+    }
+  } else {
+    console.error('  BAD  symmetry could not be fetched');
+    problems++;
+  }
+}
+
 {
   const res = await fetch(`${base}/learn/day.json?day=${from}&topic=build-xor`);
   if (res.ok) {
