@@ -156,7 +156,7 @@ if (typeof drawFigure !== 'function') {
 // this file checks it too, using learn.js's OWN bench logic. Rust (`build.rs`)
 // proves the puzzle CAN be solved; this proves the page agrees about WHEN it
 // is. These are the same functions the browser runs.
-const { gateApply, buildInputRows, wiringSolves, buildBench, countBench, placeBench } = sandbox;
+const { gateApply, buildInputRows, wiringSolves, buildBench, countBench, placeBench, fillBench } = sandbox;
 
 // --- walk every attribute of every element ---------------------------------
 
@@ -350,6 +350,70 @@ function verifyPlace(round, where) {
   return found;
 }
 
+// Exercise a fill round the way a finger will. It has a right answer, so unlike
+// the counting bench its ways of failing silently are the placing round's: a
+// gap the tile has nowhere to land in, a wrong tile that answers nothing, a
+// tap that keeps changing a settled answer. And one more of its own -- a figure
+// with no gap at all, which is the fill version of a placing round whose tick
+// was thinned away: the question looks complete and simply cannot be answered.
+function verifyFill(round, where) {
+  let found = 0;
+  const flag = (m) => {
+    console.error(`  BAD  ${where}: ${m}`);
+    found++;
+  };
+  const fill = round.fill;
+
+  let reported = null;
+  let el;
+  try {
+    el = fillBench(round, (won) => {
+      reported = won;
+    });
+  } catch (e) {
+    flag(`the fill bench threw: ${e.message}`);
+    return found;
+  }
+  inspect(el, where);
+  if (reported !== null) flag('the round reported itself answered before anything was touched');
+
+  // The gap has to be in the figure, or the tile has nowhere to land -- as
+  // silent as a NaN. Found the same way the renderer tags it: by attribute.
+  const gap = el.querySelectorAll('text').find((t) => t.attrs['data-gap'] !== undefined);
+  if (!gap) {
+    flag('a fill round with no gap in its figure to fill');
+    return found;
+  }
+
+  // One tile per piece, or there is a piece with nothing to touch.
+  const tiles = el.querySelectorAll('button');
+  if (tiles.length !== fill.pieces.length) {
+    flag(`offers ${fill.pieces.length} tiles but renders ${tiles.length} to touch`);
+    return found;
+  }
+
+  // A wrong tile settles the round as wrong rather than doing nothing, and a
+  // second tap must not overwrite the mistake with a win.
+  const wrongIdx = fill.pieces.findIndex((_, i) => i !== fill.fits);
+  if (wrongIdx >= 0) {
+    tiles[wrongIdx].fire('click');
+    if (reported !== false) flag('touching a wrong tile did not answer the round');
+    tiles[fill.fits].fire('click');
+    if (reported !== false) flag('a second tap changed the answer after the round was settled');
+  }
+
+  // A fresh bench, answered correctly.
+  let won = null;
+  const fresh = fillBench(round, (w) => {
+    won = w;
+  });
+  fresh.querySelectorAll('button')[fill.fits].fire('click');
+  if (won !== true) flag('touching the fitting tile did not win the round');
+
+  fillsChecked++;
+  return found;
+}
+
 // --- run -------------------------------------------------------------------
 
 const shapes = new Set();
@@ -358,6 +422,7 @@ let rounds = 0;
 let buildsChecked = 0;
 let countsChecked = 0;
 let placesChecked = 0;
+let fillsChecked = 0;
 let playSettings = 0;
 
 // Exercise a construction round the way the browser will. Returns how many
@@ -519,6 +584,11 @@ for (let i = 0; i < days; i++) {
           // Falls through on purpose: a counting round still has a figure, and
           // that figure gets the same NaN sweep as any other.
         }
+        if (round.fill) {
+          problems += verifyFill(round, `${where}#${n} fill`);
+          // Falls through: a fill round's figure gets the same sweep as any
+          // other, and the gap it draws is a figure element like the rest.
+        }
         if (!round.visual) continue;
         const kind = round.visual.kind;
         seenKinds.set(kind, (seenKinds.get(kind) || 0) + 1);
@@ -556,6 +626,16 @@ for (let i = 0; i < days; i++) {
       console.error('  BAD  number-track carries no placing round');
       problems++;
     }
+    // The fill round, added 2026-12-28. Fetched by name for the same reason as
+    // the placing round above was: a fill round is rare in the rotation, and a
+    // short window could sweep clean having driven its gesture not once. A
+    // verifier that is never reached is indistinguishable from one that works.
+    const filled = (data.kid.rounds || []).find((r) => r.fill);
+    if (filled) problems += verifyFill(filled, 'number-track fill (by name)');
+    else {
+      console.error('  BAD  number-track carries no fill round');
+      problems++;
+    }
   } else {
     console.error('  BAD  number-track could not be fetched');
     problems++;
@@ -579,6 +659,7 @@ console.log(`\n${days} days · ${attempts} attempt(s) each · ${rounds} rounds �
 console.log(`construction rounds checked : ${buildsChecked}`);
 console.log(`counting rounds checked     : ${countsChecked}`);
 console.log(`placing rounds checked      : ${placesChecked}`);
+console.log(`fill rounds checked         : ${fillsChecked}`);
 console.log(`play settings drawn         : ${playSettings}`);
 console.log('figure kinds :', [...seenKinds.entries()].map(([k, v]) => `${k}×${v}`).join('  '));
 console.log('svg elements :', [...shapes].sort().join(' '));

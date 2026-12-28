@@ -3002,15 +3002,22 @@ fn number_track(s: &mut Seed) -> Lesson {
                 tone: if x == m { Tone::Key } else { Tone::Subject },
             })
             .collect();
-        rounds.push(Round::numeric(
+        rounds.push(Round::fill(
             s,
             "Which number is missing?",
-            Some(Visual::Line { from: (lo - 1) as f64, to: (hi + 1) as f64, step: 1.0, marks }),
-            m,
-            // The two neighbours of the gap, both already on the line -- the
-            // mistake a child actually makes (grabbing the number next to the
-            // hole) rather than an arbitrary wrong one.
-            &[m - 1, m + 1],
+            // A fill round (2026-12-28), where it used to be four buttons. The
+            // owner asked for the shapes his four-year-old actually reaches for
+            // -- *"fil in the missing part kind of thing"* -- and named this
+            // lesson's own before-and-after: the row of numbers has one empty
+            // place, and instead of picking an abstract button you touch a tile
+            // and watch it drop into the hole. The figure is unchanged; the gap
+            // is still the `?` mark, so `Round::fill` reads the answer straight
+            // off it and cannot ask for a number the line does not hold.
+            Visual::Line { from: (lo - 1) as f64, to: (hi + 1) as f64, step: 1.0, marks },
+            // The gap's own number and its two neighbours, both already on the
+            // line -- the mistake a child actually makes (grabbing the number
+            // next to the hole) rather than an arbitrary wrong one.
+            &[m - 1, m, m + 1],
             format!(
                 "{m}. The counting numbers go in one fixed order along the line, and each has \
                  its own place: {} comes just before {m} and {} just after, so the empty spot \
@@ -7718,7 +7725,16 @@ mod tests {
                     let Some(v) = &r.visual else { continue };
                     let mut drawn = String::new();
                     v.json(&mut drawn);
-                    let answer = r.choices.get(r.answer).cloned().unwrap_or_default();
+                    // A fill round has no `choices`; its answer is the tile that
+                    // fits the gap. Reading it from there keeps this guarantee
+                    // biting on fill rounds too -- two fill rounds sharing a
+                    // figure but fitting different numbers would be the same
+                    // "two answers, one picture" trap a non-reader cannot win.
+                    let answer = if let Some(f) = &r.fill {
+                        f.pieces.get(f.fits).cloned().unwrap_or_default()
+                    } else {
+                        r.choices.get(r.answer).cloned().unwrap_or_default()
+                    };
                     if let Some((_, other)) = seen.iter().find(|(dr, a)| *dr == drawn && *a != answer) {
                         panic!(
                             "{} day {d} attempt {attempt} round {i}: this figure also appears on \

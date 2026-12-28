@@ -1011,3 +1011,55 @@ figure.fig circle.tick { pointer-events: none; }
 .tally.done .n { animation: land 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
 
 .counting .row { justify-content: center; margin-top: 0.8rem; }
+
+/* ---- fill in the missing part ---------------------------------------- */
+
+.filling { margin: 0.2rem 0 0; }
+.filling figure.fig { margin-bottom: 0.9rem; }
+
+/* The empty place pulses while it waits -- the same "this is where it goes"
+   the placing round breathes with its whole line, so a child who cannot read
+   the prompt still sees where a tile is wanted. It stops the instant one lands,
+   and the number pops in where the `?` was. */
+.filling figure.fig text.gap { animation: waiting 2.6s ease-in-out infinite; transform-origin: center; }
+.filling figure.fig text.landed { animation: land 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+
+/* The tiles: big numbers to touch, laid across rather than stacked, because
+   three in a row read as "pick one of these" at a glance. Sized well past the
+   44px floor rule 9 sets -- a tile is the thing a four-year-old actually puts
+   a finger on, so it is bigger than an answer button, not merely legal. */
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7rem;
+}
+.tile {
+  appearance: none;
+  font: inherit;
+  font-size: 1.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 0.5rem 0.9rem;
+  background: var(--panel-2);
+  border: 2px solid var(--edge);
+  color: var(--ink);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.12s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tile:hover:not(:disabled) { border-color: var(--subject); }
+.tile:focus-visible { outline: 3px solid var(--key); outline-offset: 3px; }
+.tile:disabled { cursor: default; }
+.tile.right { border-color: var(--key); background: color-mix(in srgb, var(--key) 16%, transparent); }
+.tile.wrong { border-color: var(--wrong); background: color-mix(in srgb, var(--wrong) 16%, transparent); }
+.tile.dim { opacity: 0.4; }
+/* Popped only on a hit, same reward and same rule as the choice button: a
+   wrong pick stays perfectly still, because rule 7 forbids punishment and a
+   shake would be one. */
+.tile.right.chosen { animation: pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }

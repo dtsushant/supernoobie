@@ -206,6 +206,24 @@ impl Visual {
         Some(out)
     }
 
+    /// The positions of the gaps in this figure -- the marks the renderer
+    /// draws as a bare `?`, which a fill round asks to be filled in.
+    ///
+    /// A gap is a `Line` mark whose label is exactly `?`. That is the one the
+    /// renderer already draws for "the missing number" and it carries the
+    /// answer with it: the number that belongs in the gap is the number that
+    /// lives at the gap's place on the line, so the fill round reads its answer
+    /// off the figure rather than taking it on trust. Any other figure has no
+    /// gaps today and returns an empty list, which is what makes `well_formed`
+    /// refuse a fill round built on one -- there would be nowhere for the tile
+    /// to go.
+    pub fn gaps(&self) -> Vec<f64> {
+        let Visual::Line { marks, .. } = self else {
+            return Vec::new();
+        };
+        marks.iter().filter(|m| m.label == "?").map(|m| m.at).collect()
+    }
+
     /// Whether this figure describes something that can actually be drawn.
     ///
     /// The other six kinds are proved by `scripts/check-figures.mjs`, which
@@ -431,6 +449,39 @@ pub struct Round {
     /// The guarantee is `ticks()`: the answer must sit on a tick the renderer
     /// really draws, not merely inside the range.
     pub place: Option<f64>,
+    /// Present only on a fill round: the pieces offered, and which one belongs
+    /// in the gap.
+    ///
+    /// Added 2026-12-28, the owner having watched his four-year-old and asked
+    /// for the shapes the child actually reaches for -- *"match the following,
+    /// fil in the missing part kind of thing"*. "Fill in the missing part" is
+    /// first because the child already likes it and `number-track` already asks
+    /// it with four buttons, so there is a direct before-and-after: the same
+    /// "which number fell out of the row?" becomes a tile you touch and watch
+    /// drop into the empty place on the line, rather than an abstract button.
+    ///
+    /// The gap lives in the FIGURE -- the one mark the renderer labels `?` --
+    /// and the piece that fits is the number that lives at the gap's place on
+    /// the line. Reading the answer off the figure (`Visual::gaps`) rather than
+    /// taking it on trust is the same guarantee the counting and placing rounds
+    /// hold: the question cannot ask for something the picture does not contain.
+    pub fill: Option<Fill>,
+}
+
+/// A fill-in-the-missing-part round: tiles offered, and the one that belongs.
+///
+/// There is no `answer` index into choices, because a fill round has no
+/// choices -- the tiles are its own thing, and the figure's gap is where they
+/// go. `well_formed` holds it to two promises, which are the whole reason the
+/// shape is distinct from a four-button question: the figure has exactly one
+/// gap to fill, and exactly one offered tile fits it (the tiles are distinct,
+/// so a "wrong" tile can never secretly be a second right answer).
+#[derive(Clone, Debug)]
+pub struct Fill {
+    /// The tiles offered, as labels, in the order they are shown.
+    pub pieces: Vec<String>,
+    /// Which tile belongs in the gap.
+    pub fits: usize,
 }
 
 impl Round {
@@ -475,7 +526,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].to_string()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None }
     }
 
     /// A construction round: a puzzle to WIRE UP rather than an answer to pick.
@@ -497,6 +548,7 @@ impl Round {
             build: Some(build),
             tally: None,
             place: None,
+            fill: None,
         }
     }
 
@@ -525,6 +577,7 @@ impl Round {
             build: None,
             tally: Some(want),
             place: None,
+            fill: None,
         }
     }
 
@@ -548,6 +601,52 @@ impl Round {
             build: None,
             tally: None,
             place: Some(at),
+            fill: None,
+        }
+    }
+
+    /// A fill-in-the-missing-part round: a figure with a gap, and tiles to drop
+    /// into it.
+    ///
+    /// The gap is the `?` mark already in `visual`, and the tile that belongs
+    /// is read off the figure -- it is the number living at the gap's place on
+    /// the line, so the caller cannot offer a set of tiles that disagrees with
+    /// the picture. The pieces are shuffled from the date like a choice round's
+    /// so the fitting tile is not always in the same spot; distractors are
+    /// deduplicated here for the same reason `numeric` does it, because two
+    /// tiles bearing the answer would be two tiles that fit.
+    pub fn fill(
+        seed: &mut Seed,
+        prompt: impl Into<String>,
+        visual: Visual,
+        pieces: &[i64],
+        why: impl Into<String>,
+    ) -> Round {
+        // The number that belongs in the gap, read off the figure. If the
+        // figure has no single gap this is left for `well_formed` to refuse --
+        // a NaN here cannot reach the page, and `fits` simply falls to 0 and is
+        // then caught by the grounding check, so the constructor never panics.
+        let want = visual.gaps().first().copied().unwrap_or(f64::NAN);
+        let mut all: Vec<i64> = Vec::new();
+        for &p in pieces {
+            if !all.contains(&p) {
+                all.push(p);
+            }
+        }
+        let order = seed.order(all.len());
+        let labels: Vec<String> = order.iter().map(|&i| all[i].to_string()).collect();
+        let want_label = (want as i64).to_string();
+        let fits = labels.iter().position(|l| *l == want_label).unwrap_or(0);
+        Round {
+            prompt: prompt.into(),
+            visual: Some(visual),
+            choices: Vec::new(),
+            answer: 0,
+            why: why.into(),
+            build: None,
+            tally: None,
+            place: None,
+            fill: Some(Fill { pieces: labels, fits }),
         }
     }
 
@@ -572,7 +671,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].clone()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None }
     }
 }
 
@@ -1014,6 +1113,19 @@ impl Visual {
     }
 }
 
+impl Fill {
+    fn json(&self, out: &mut String) {
+        out.push_str("{\"pieces\":[");
+        for (i, p) in self.pieces.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            quote(p, out);
+        }
+        out.push_str(&format!("],\"fits\":{}}}", self.fits));
+    }
+}
+
 fn dot_json(d: &Dot, out: &mut String) {
     out.push_str("{\"at\":");
     pair(d.at, out);
@@ -1076,6 +1188,11 @@ impl Lesson {
                 // a placing round whose target arrived as `NaN` would take the
                 // whole day's lesson down, since `JSON.parse` refuses it.
                 Some(at) => num(at, out),
+                None => out.push_str("null"),
+            }
+            out.push_str(",\"fill\":");
+            match &r.fill {
+                Some(f) => f.json(out),
                 None => out.push_str("null"),
             }
             out.push(',');
@@ -1198,10 +1315,10 @@ pub(crate) mod tests_support {
             // first draft of this put the check inside the counting branch,
             // where it was unreachable -- the should_panic test caught that by
             // not panicking.
-            let gestures = [r.build.is_some(), r.tally.is_some(), r.place.is_some()];
+            let gestures = [r.build.is_some(), r.tally.is_some(), r.place.is_some(), r.fill.is_some()];
             assert!(
                 gestures.iter().filter(|x| **x).count() <= 1,
-                "{} round {i}: a round is a choice, a build, a count or a placing, not two of them",
+                "{} round {i}: a round is a choice, a build, a count, a placing or a fill, not two of them",
                 l.slug
             );
             if let Some(at) = r.place {
@@ -1228,6 +1345,65 @@ pub(crate) mod tests_support {
                 assert!(
                     r.choices.is_empty(),
                     "{} round {i}: a placing round must not also carry choices",
+                    l.slug
+                );
+                continue;
+            }
+            if let Some(f) = &r.fill {
+                // A fill round's two promises, and they are the whole reason it
+                // is a round shape and not a four-button question dressed up.
+                //
+                // First: the figure has exactly one gap. No gap and the tile
+                // has nowhere to go -- a question with no answer slot, as silent
+                // as a placing round whose tick was thinned away. Two gaps and
+                // one tile cannot say which it fills.
+                let gaps = r.visual.as_ref().map(|v| v.gaps()).unwrap_or_default();
+                assert_eq!(
+                    gaps.len(),
+                    1,
+                    "{} round {i} on day {day}: a fill round needs exactly one gap in its \
+                     figure (a mark labelled '?'), found {}",
+                    l.slug,
+                    gaps.len()
+                );
+                assert!(
+                    f.pieces.len() >= 2,
+                    "{} round {i}: a fill round with fewer than two tiles has nothing to choose",
+                    l.slug
+                );
+                assert!(
+                    f.fits < f.pieces.len(),
+                    "{} round {i}: the fitting tile is out of range",
+                    l.slug
+                );
+                // Second: exactly one tile fits. Two tiles bearing the same
+                // label would be two tiles that fit the gap, one of them marked
+                // wrong -- the same two-right-answers bug a choice round's
+                // dedup guards against.
+                let mut seen = f.pieces.clone();
+                seen.sort();
+                seen.dedup();
+                assert_eq!(
+                    seen.len(),
+                    f.pieces.len(),
+                    "{} round {i} on day {day} offers the same tile twice: {:?}",
+                    l.slug,
+                    f.pieces
+                );
+                // And the tile that fits is the number living at the gap, read
+                // off the figure -- so the question cannot offer a set of tiles
+                // that disagrees with its own picture. This is the fill round's
+                // version of a counting round reading its tally off its dots.
+                let want = (gaps[0] as i64).to_string();
+                assert_eq!(
+                    f.pieces[f.fits], want,
+                    "{} round {i} on day {day}: the tile marked as fitting is '{}', but the gap on \
+                     the line sits at {} -- the answer disagrees with the picture",
+                    l.slug, f.pieces[f.fits], want
+                );
+                assert!(
+                    r.choices.is_empty(),
+                    "{} round {i}: a fill round must not also carry choices",
                     l.slug
                 );
                 continue;
@@ -1347,13 +1523,15 @@ pub(crate) mod tests_support {
         let mut asked: Vec<String> = l
             .rounds
             .iter()
-            // Construction, counting and placing rounds have no choices and no
-            // numeric answer, so they have no key of this shape and two of them
-            // are not "the same question" in this sense -- the puzzle, the
-            // picture, or the spot on the line is what distinguishes them
-            // rather than the digits. Leave them out rather than collapse them
-            // all to one empty key that would read as duplicates.
-            .filter(|r| r.build.is_none() && r.tally.is_none() && r.place.is_none())
+            // Construction, counting, placing and fill rounds have no choices
+            // and no numeric answer, so they have no key of this shape and two
+            // of them are not "the same question" in this sense -- the puzzle,
+            // the picture, the spot on the line, or the gap being filled is
+            // what distinguishes them rather than the digits. Leave them out
+            // rather than collapse them all to one empty key that would read as
+            // duplicates. (A fill round's figures are kept distinct by the
+            // level-1 reading test, which checks that no two share a picture.)
+            .filter(|r| r.build.is_none() && r.tally.is_none() && r.place.is_none() && r.fill.is_none())
             .map(|r| {
                 let digits: String = r.prompt.chars().filter(|c| c.is_ascii_digit()).collect();
                 let answer = r.choices.get(r.answer).cloned().unwrap_or_default();
@@ -1790,6 +1968,98 @@ mod tests {
         let mut r = Round::count("Count them.", six_dots(), &"x".repeat(70));
         r.build = Some(build::xor_from_basics());
         tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 27));
+    }
+
+    /// A short run of numbers with one place left as a `?` -- the figure a fill
+    /// round is built on.
+    fn line_with_gap(lo: i64, hi: i64, gap: i64) -> Visual {
+        Visual::Line {
+            from: (lo - 1) as f64,
+            to: (hi + 1) as f64,
+            step: 1.0,
+            marks: (lo..=hi)
+                .map(|x| Mark {
+                    at: x as f64,
+                    label: if x == gap { "?".into() } else { x.to_string() },
+                    tone: Tone::Subject,
+                })
+                .collect(),
+        }
+    }
+
+    /// A fill round reads its fitting tile off the gap, offers distinct tiles,
+    /// and keeps no choices.
+    #[test]
+    fn a_fill_round_fits_the_number_that_lives_at_the_gap() {
+        let r = Round::fill(
+            &mut Seed::new(7),
+            "Which number is missing?",
+            line_with_gap(3, 7, 5),
+            &[4, 5, 6],
+            &"x".repeat(70),
+        );
+        let f = r.fill.as_ref().unwrap();
+        assert_eq!(f.pieces[f.fits], "5", "the gap at 5 is filled by the 5 tile");
+        assert_eq!(f.pieces.len(), 3);
+        assert!(r.choices.is_empty(), "a fill round has nothing to choose");
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 28));
+    }
+
+    /// A fill round built on a figure with no gap is refused -- the tile would
+    /// have nowhere to go, and nothing on the page or in an SVG would say so.
+    #[test]
+    #[should_panic(expected = "needs exactly one gap")]
+    fn a_fill_round_needs_a_gap_to_fill() {
+        let no_gap = Visual::Line {
+            from: 0.0,
+            to: 6.0,
+            step: 1.0,
+            marks: (1..=5).map(|x| Mark { at: x as f64, label: x.to_string(), tone: Tone::Subject }).collect(),
+        };
+        // `Round::fill` cannot find a gap, so `fits` falls to 0; `well_formed`
+        // is where the missing gap is caught.
+        let r = Round::fill(&mut Seed::new(1), "Fill it.", no_gap, &[3, 4, 5], &"x".repeat(70));
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 28));
+    }
+
+    /// And a hand-made one whose fitting tile disagrees with the gap is refused:
+    /// the answer must match the picture, not merely be plausible.
+    #[test]
+    #[should_panic(expected = "disagrees with the picture")]
+    fn a_fill_round_tile_must_match_the_gap() {
+        let mut r = Round::fill(
+            &mut Seed::new(2),
+            "Which number is missing?",
+            line_with_gap(3, 7, 5),
+            &[4, 5, 6],
+            &"x".repeat(70),
+        );
+        // Point `fits` at a tile that is not the number at the gap. A hand edit
+        // could do this even though the constructor never would.
+        let f = r.fill.as_mut().unwrap();
+        f.fits = f.pieces.iter().position(|p| p != "5").unwrap();
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 28));
+    }
+
+    /// Two tiles bearing the same number are two tiles that fit, one marked
+    /// wrong -- the two-right-answers bug, refused.
+    #[test]
+    #[should_panic(expected = "the same tile twice")]
+    fn a_fill_round_cannot_offer_the_same_tile_twice() {
+        let mut r = Round::fill(
+            &mut Seed::new(3),
+            "Which number is missing?",
+            line_with_gap(3, 7, 5),
+            &[4, 5, 6],
+            &"x".repeat(70),
+        );
+        // Force a duplicate past the constructor's own dedup.
+        let f = r.fill.as_mut().unwrap();
+        f.pieces[0] = f.pieces[1].clone();
+        if f.fits == 0 {
+            f.fits = 1;
+        }
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 28));
     }
 
 }

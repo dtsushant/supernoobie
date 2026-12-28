@@ -1026,6 +1026,91 @@ function countBench(r, onDone, say) {
   );
 }
 
+// A fill-in-the-missing-part round: touch the tile that belongs in the gap.
+//
+// Asked for on 2026-12-27, when the owner watched his four-year-old and named
+// the shapes the child actually reaches for -- *"match the following, fil in
+// the missing part kind of thing"*. This one is first because the child
+// already likes it and `number-track` already asked it with four buttons, so
+// there is a straight before-and-after: the row of numbers with one empty
+// place used to be a question with abstract buttons below it, and now the
+// empty place is a hole you fill by touching a tile and watching the number
+// drop in.
+//
+// What it does that four buttons could not is put the answer back INTO the
+// picture. A button says "the answer is 5"; a tile dropped into the gap says
+// "5 is the number that was missing from THIS row, right here". The figure is
+// complete afterwards and reads as the thing it is -- a row of counting
+// numbers in order -- which is the lesson.
+//
+// It has a right answer, so one tap decides it, exactly like the placing round
+// and unlike the two benches that can be abandoned half-done: there is no
+// "move on", because a round settled by its first touch can never trap anybody.
+// On a miss the gap is filled with the number that really belonged and the tile
+// that fits is marked, so the completed row is correct either way and the child
+// sees where their tile should have gone -- the same thing `placeBench` does by
+// leaving the right tick marked beside the wrong one.
+//
+// `say` comes in as an argument, not read off a page global, for the reason the
+// counting bench learned the hard way: a bench that reaches for a global is a
+// bench no checker can drive.
+function fillBench(r, onDone, say) {
+  const fill = r.fill;
+  const fig = drawFigure(r.visual);
+  // The gap the renderer tagged -- the one `?` on the line. Found by attribute,
+  // the way `placeBench` finds its ticks, so the checker's tagless DOM can find
+  // it too. `null` when the figure has no gap, which Rust refuses to ship but
+  // the bench still guards against rather than throwing on.
+  const gap = [...fig.querySelectorAll('text')].find((t) => t.getAttribute('data-gap') !== null);
+  const tray = h('div', { class: 'tiles' });
+  const box = h('div', { class: 'filling' }, fig, tray);
+  let live = true;
+
+  // Held in an array, not read back off `tray` afterwards: the figure checker's
+  // DOM has no `.children`, and a bench that reaches for a browser-only property
+  // is a bench no checker can drive -- the same lesson the counting bench
+  // learned about page globals. The checker caught exactly this.
+  const tiles = fill.pieces.map((label, i) => {
+    const b = h('button', { class: 'tile', type: 'button' }, label);
+    b.addEventListener('click', () => settle(i));
+    b.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        settle(i);
+      }
+    });
+    return b;
+  });
+
+  function settle(i) {
+    if (!live) return;
+    live = false;
+    const won = i === fill.fits;
+    if (gap) {
+      // The chosen number drops into the gap, in the key tone on a hit and the
+      // "other" tone on a miss -- but filled with the number that truly belongs
+      // either way, so the row is never left wrong.
+      gap.textContent = won ? fill.pieces[i] : fill.pieces[fill.fits];
+      gap.classList.remove('gap');
+      gap.classList.add('landed', won ? 'right' : 'wrong');
+      gap.setAttribute('fill', toneOf(won ? 'key' : 'other'));
+      gap.style.setProperty('--i', '0');
+    }
+    tiles.forEach((t, j) => {
+      t.disabled = true;
+      if (j === fill.fits) t.classList.add('right');
+      else if (j === i) t.classList.add('wrong');
+      else t.classList.add('dim');
+    });
+    if (won) tiles[i].classList.add('chosen');
+    if (say) say(fill.pieces[fill.fits]);
+    onDone(won);
+  }
+
+  tray.append(...tiles);
+  return box;
+}
+
 // ---------------------------------------------------------------------------
 // the hoard
 //
@@ -1342,6 +1427,61 @@ function lessonView() {
       window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     };
     const bench = buildBench(r, reveal);
+    return h(
+      'div',
+      { class: 'sheet' },
+      pips,
+      h('h2', {}, l.title),
+      h('p', { class: 'hk' }, l.hook),
+      h(
+        'details',
+        { class: 'idea-box', open: run.at === 0 ? '' : null },
+        h('summary', {}, run.at === 0 ? 'read this first' : 'the idea, again'),
+        h('div', { class: 'idea' }, l.idea.map((p) => h('p', {}, p)))
+      ),
+      h(
+        'div',
+        { class: 'askrow' },
+        h('p', { class: 'prompt' }, r.prompt),
+        speech.can
+          ? h('button', { class: 'say', type: 'button', title: 'read it out again', 'aria-label': 'read the question out loud', onclick: () => speech.say(r.prompt) }, '🔉')
+          : null
+      ),
+      bench,
+      why
+    );
+  }
+
+  // **A fill round makes the figure's gap the answer slot.** `r.fill` carries
+  // the tiles and which one belongs; the learner touches a tile and it drops
+  // into the `?` on the line. Like the placing round it has a right answer and
+  // settles on the first touch, so it moves the kid level (a run of three) and
+  // needs no "move on".
+  if (r.fill) {
+    const land = (won) => {
+      if (run.marks[run.at] !== undefined) return;
+      run.marks[run.at] = won;
+      if (run.track === 'kid') noteKidAnswer(won);
+      why.append(
+        h(
+          'div',
+          { class: 'why' },
+          h('span', { class: 'lead' }, won ? 'that fits — and here is why' : 'here is what goes there'),
+          h('p', {}, r.why),
+          h(
+            'div',
+            { class: 'row', style: 'margin-top:.9rem' },
+            h('button', { class: 'btn primary', onclick: next }, run.at + 1 < l.rounds.length ? 'next →' : 'finish')
+          )
+        )
+      );
+      if (readingAloud(run.track)) speech.say(won ? 'Yes' : 'Not quite');
+      why.querySelector('.btn').focus();
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    };
+    const bench = fillBench(r, land, (n) => {
+      if (readingAloud(run.track)) speech.say(String(n));
+    });
     return h(
       'div',
       { class: 'sheet' },

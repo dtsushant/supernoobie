@@ -343,9 +343,19 @@ function drawLine(v) {
       })
     );
     if (m.label) {
+      // A gap -- a mark drawn as a bare `?` -- is tagged so a fill round can
+      // find the one place a tile is meant to drop into. Tagged by an
+      // attribute rather than by reading the text back out, because the figure
+      // checker's DOM matches on tag and attribute, never on text content, and
+      // a seam the checker cannot cross is a seam no test can cross. `data-at`
+      // carries the number that belongs there, the same way a tick does, so
+      // the bench never has to recompute a position the renderer already knows.
+      const gap = m.label === '?';
       g.append(
         s('text', {
-          x, y: axis - 20, 'text-anchor': 'middle', class: 'big mark',
+          x, y: axis - 20, 'text-anchor': 'middle',
+          class: 'big mark' + (gap ? ' gap' : ''),
+          'data-gap': gap ? m.at.toFixed(4) : null,
           style: `--i:${i}`, fill: toneOf(m.tone),
         }, m.label)
       );
