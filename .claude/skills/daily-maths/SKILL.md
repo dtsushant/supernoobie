@@ -900,6 +900,21 @@ figure cannot have two answers had to be taught to read matching rows, or the
 2026-12-17 trap would have been rebuilt inside a single lesson. **Any new
 round shape that carries figures: extend that ledger in the same commit.**
 
+**The limit of the check, which matters most for matching.** `well_formed`
+refuses two rows that are the SAME figure. Nothing in Rust can refuse two that
+merely LOOK the same. `symmetry`'s isosceles triangle had sides of 4, 3.77 and
+3.77 — six per cent off equilateral, indistinguishable beside the
+equilateral row, and a reasonable answer would have been marked wrong. It had
+also been unfair in its own choice round all along, where "3" was a perfectly
+defensible answer to a triangle that looks equilateral. **Every matching round
+gets looked at before it ships, and a near-regular figure is near enough to
+regular to be wrong.**
+
+**And the proof the shape was built right:** the second matching round, on the
+grown track, cost a table of four shapes and a prompt. No new bench, no new
+figure kind, nothing in `lib.rs`. That is the bar for the next round shape
+too.
+
 #### Two harness traps that cost a screenshot each
 
 Neither is a product bug, and both will happen again.
