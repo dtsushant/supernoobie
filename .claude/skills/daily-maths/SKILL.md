@@ -857,6 +857,47 @@ A sticker per lesson is a bribe; a picture that gets built out of the figures a
 reader has actually earned is the same reward and also a record of what they
 know.
 
+#### The push, solved properly on 2026-12-28
+
+Three days of "the credential needs a person" turned out not to be about the
+credential at all. The whole chain, because every step of it was a wrong guess
+worth not repeating:
+
+1. **"The push is slow."** It was not. It was waiting to ask something with no
+   terminal to ask in. `GCM_INTERACTIVE=never` made it fail in seconds instead
+   of eating ten minutes before the deploy (`3f31fa0`).
+2. **"The token has expired."** It had not. An interactive push worked first
+   time.
+3. **"GCM is storing nothing."** It was storing fine. That reading came from
+   `cmdkey /list` run in Git Bash, where `/list` is mangled into a path and the
+   command never runs — it printed its usage text, which does not
+   look like an error at a glance. **Run `cmdkey /list` through PowerShell, or
+   `cmdkey //list`.** This is a general trap on this machine, not a git one.
+4. **The actual cause.** Four GitHub identities are in the Windows credential
+   store: `dtsushant`, `sushantpandey-citytech`, `x-access-token`, and a bare
+   `github.com`. With more than one, GCM must ask WHICH ACCOUNT —
+   and `GCM_INTERACTIVE=never` forbids asking, so it returns nothing and git
+   falls back to a prompt that cannot appear either.
+
+The fix is to remove the question, repo-locally:
+
+```
+git config --local credential.credentialStore wincredman
+git config --local credential.https://github.com.username dtsushant
+```
+
+Verified by running the exact command `daily.sh` runs
+(`GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git push origin HEAD:main`) and
+getting exit 0. **Repo-local on purpose:** the owner was asked, and chose not
+to change global git config, because the work repos on this machine
+authenticate as `sushantpandey-citytech` and must keep doing so. See
+`vertical-kinds-subtractive` style reasoning — one account per
+remote, never a machine-wide default.
+
+If this ever regresses, the question to ask is not "has the token expired" but
+**"how many accounts does GCM have for this host, and has anybody told it
+which one to use?"**
+
 #### The box fills up, 2026-12-27 — read this before debugging a failed ship
 
 The fourth ship of the day failed: twenty-three minutes, then
