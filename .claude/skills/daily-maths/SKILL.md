@@ -854,6 +854,79 @@ If a simulation ever genuinely needs stepping on both sides, that is the point
 to consider WASM, and the point to weigh it against the project's standing
 refusal to own a build step. Not before.
 
+#### What the matching round settled, 2026-12-28
+
+Both shapes he named are now built. What came out of the second one, that the
+first did not teach:
+
+**A matching round is not four questions stacked up, and the difference is
+worth defending.** Every other round here shows ONE picture. This is the only
+shape that asks what tells two pictures APART. Reading a number off a picture
+is counting; deciding THIS picture and not that one carries it is comparing.
+If a future matching round could be answered by looking at each row on its
+own, it has lost the only thing it has that the four-button round does not.
+
+**Elimination is the method, not a cheat.** With four rows, pairing the three
+you are sure of leaves the fourth. That is the round working. It is also why
+three rows is the floor in Rust and two is refused: with two there is nothing
+to rule out.
+
+**Two rows must never be swappable, and that needs TWO checks from opposite
+ends.** Same label on two rows = two labels fit one picture. Same picture on
+two rows = two pictures fit one label. Both mark a correct answer wrong, which
+is the one failure a child can neither argue with nor learn from.
+
+**Compare pictures with the tones stripped out.** `bare()` in `tests_support`
+runs the real serialiser and removes every `"tone":"..."`, because tone is
+what a figure MEANS and not what it shows — two pies both
+three-quarters shaded are one picture to somebody matching them, however
+differently they are coloured. Built from the serialiser rather than a second
+hand-written description, so a figure kind added later is covered the day it
+is added and no copy exists to drift. The `ticks()`-against-`drawLine` lesson,
+applied before it could bite.
+
+**A round that can only END by being correct is better than one that marks.**
+A wrong join marks both cards and leaves them in play; the round is over when
+every row is joined. So the screen can never finish in a wrong state, the
+finished table is always the true one, and `onDone(wrong === 0)` is the only
+place the mistake is remembered. Fill does the same thing by always dropping
+the right number into the gap. **This is now the house style for a new round
+shape: the page shows the truth, the score remembers the attempt.**
+
+**The level-1 ledger must learn every new shape, and this is not tidiness.**
+`subitise` now draws ten-frames in two different round shapes in the same
+lesson, from two shuffles that overlap. The check that two rounds sharing a
+figure cannot have two answers had to be taught to read matching rows, or the
+2026-12-17 trap would have been rebuilt inside a single lesson. **Any new
+round shape that carries figures: extend that ledger in the same commit.**
+
+#### Two harness traps that cost a screenshot each
+
+Neither is a product bug, and both will happen again.
+
+**A scratch page's script must be wrapped in an IIFE.** `learn.js` declares
+`app` (and more) with `const` at top level. A second top-level `const app` in
+a later `<script>` is a PARSE error for that whole block, so it never runs,
+nothing renders, and the screenshot comes back blank with no error anywhere —
+`window.onerror` set inside the same block was never installed. Second time
+this exact trap has cost a screenshot (the first was a variable named `s`,
+which collides with `figure.js`'s SVG helper).
+
+**Headless Chrome ignores `--window-size` for the viewport.** It crops the
+IMAGE to that width while laying the page out at whatever it likes (526px when
+asked for 430). A column sitting past the crop looks deleted. To test a narrow
+screen, force it: `document.body.style.width = '360px'` and measure
+`getBoundingClientRect()`, rather than trusting what the picture shows.
+
+**And the real bug those two were hiding, which no figure check can ever
+catch:** a grid column holding a full-width SVG refuses to shrink below the
+figure's intrinsic width, so on a 360px phone the whole label column laid out
+past the right edge — rendered, focusable, correct, invisible. The fix
+needs BOTH `grid-template-columns: minmax(0, 1fr) auto` on the track AND
+`min-width: 0` on the item: they fix two different refusals (the column's
+minimum, and the item's), and either alone leaves it broken. **Check any new
+two-column layout at 360px before shipping it.**
+
 #### The risk, stated plainly
 
 A recipe is the most tempting thing in this repo to hand-build, and a
@@ -936,7 +1009,7 @@ move behind these two.
 2. **Fill in the missing part** — closest to what he already likes,
    and `number-track` already asks it with buttons, so there is a direct
    before-and-after.
-3. **Match the following.**
+3. ~~**Match the following.**~~ Done 2026-12-28 (`70b0d85`), in `subitise`.
 4. More handles: a shape that grows, a bar, a curve's parameter.
 
 Everything in the 27 Dec list above is done and live (`185f434`, `963e131`,
