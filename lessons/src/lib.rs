@@ -140,6 +140,40 @@ pub enum Visual {
         /// What the shape itself means.
         tone: Tone,
     },
+    /// A graduated vessel: a container with marks up its side and a level in
+    /// it. A measuring jug, a kitchen scale, a thermometer.
+    ///
+    /// The eighth kind, added 2026-12-28, and the one the recipe needs. Every
+    /// figure before it draws an amount as a COUNT (dots, slices, corners) or
+    /// as a DISTANCE (a bar, a line, a curve). A vessel draws it as a LEVEL,
+    /// which is how every quantity a child meets outside a maths book is
+    /// actually read: milk in a jug, flour on a scale, the weather on a
+    /// thermometer. Those are not three subjects, they are one gesture
+    /// — find the mark, read across — and one renderer serves all of
+    /// them, which is the test that this is a kind and not a picture.
+    ///
+    /// Deliberately NOT a bar rotated ninety degrees. A bar is measured from a
+    /// baseline against other bars; a vessel is read against ITS OWN marks,
+    /// and the marks are the lesson. That is also why it carries `unit`: this
+    /// is the first figure on the site where a number means nothing without
+    /// one. Thirty is not an amount of flour; thirty grams is.
+    Vessel {
+        /// The graduation at the bottom. Usually 0, but a thermometer starts
+        /// below it.
+        from: f64,
+        /// The graduation at the top: how much the vessel HOLDS, which is a
+        /// fact about the vessel and not about the question.
+        to: f64,
+        /// The spacing of the graduations.
+        step: f64,
+        /// How full it is drawn, or `None` for an empty vessel waiting to be
+        /// filled.
+        fill: Option<f64>,
+        /// `ml`, `g`, `cm`. Written beside the marks.
+        unit: String,
+        /// What the contents mean.
+        tone: Tone,
+    },
 }
 
 impl Visual {
@@ -183,8 +217,16 @@ impl Visual {
     /// Same contract as `things()`: count what the renderer will actually
     /// draw, never what the description asked for.
     pub fn ticks(&self) -> Option<Vec<f64>> {
-        let Visual::Line { from, to, step, .. } = self else {
-            return None;
+        // Two kinds are graduated, and they share every line of this. The
+        // vessel was added on 2026-12-28 as a match arm here rather than as a
+        // second function, because the ONE thing this method exists to do is
+        // agree with the renderer's thinning -- and two copies of a thinning
+        // rule is exactly the drift `drawLine` already taught us about. One
+        // body, two ways in.
+        let (from, to, step) = match self {
+            Visual::Line { from, to, step, .. } => (from, to, step),
+            Visual::Vessel { from, to, step, .. } => (from, to, step),
+            _ => return None,
         };
         let step = if *step == 0.0 { 1.0 } else { *step };
         let span = to - from;
@@ -239,6 +281,39 @@ impl Visual {
     /// browser is involved at all. Same rule as the construction round: the
     /// guarantee comes before the toy.
     pub fn well_drawn(&self) -> Result<(), String> {
+        // A vessel nobody can read is as silent as a NaN: it draws, it looks
+        // like a jug, and the thing it is supposed to measure cannot be found
+        // on it.
+        if let Visual::Vessel { from, to, step, fill, unit, .. } = self {
+            if !from.is_finite() || !to.is_finite() || !step.is_finite() {
+                return Err("a vessel's marks are not numbers".into());
+            }
+            if to <= from {
+                return Err(format!("a vessel that holds from {from} up to {to} holds nothing"));
+            }
+            if *step <= 0.0 {
+                return Err("a vessel needs a spacing between its marks".into());
+            }
+            if unit.trim().is_empty() {
+                // The one figure where a bare number is meaningless. Thirty is
+                // not an amount of flour.
+                return Err("a vessel without a unit measures nothing".into());
+            }
+            if let Some(f) = fill {
+                if !f.is_finite() || f < from || f > to {
+                    return Err(format!("filled to {f}, which is not between {from} and {to}"));
+                }
+            }
+            // Drawn marks, not asked-for ones -- the same contract `ticks()`
+            // and `things()` hold. A jug of 0..1000 by 1 draws every fortieth
+            // mark, and a lesson that believes it drew a thousand is a lesson
+            // about to ask for one that is not there.
+            match self.ticks() {
+                Some(t) if t.len() >= 2 => {}
+                _ => return Err("a vessel needs at least two marks to read between".into()),
+            }
+            return Ok(());
+        }
         let Visual::Shape { pts, sides, folds, .. } = self else {
             return Ok(());
         };
@@ -1201,6 +1276,24 @@ impl Visual {
                 out.push(',');
                 field_str("tone", tone.key(), out);
             }
+            Visual::Vessel { from, to, step, fill, unit, tone } => {
+                field_str("kind", "vessel", out);
+                out.push_str(",\"from\":");
+                num(*from, out);
+                out.push_str(",\"to\":");
+                num(*to, out);
+                out.push_str(",\"step\":");
+                num(*step, out);
+                out.push_str(",\"fill\":");
+                match fill {
+                    Some(f) => num(*f, out),
+                    None => out.push_str("null"),
+                }
+                out.push(',');
+                field_str("unit", unit, out);
+                out.push(',');
+                field_str("tone", tone.key(), out);
+            }
         }
         out.push('}');
     }
@@ -1495,12 +1588,16 @@ pub(crate) mod tests_support {
                 // the renderer keeps only every thirteenth tick and 7 is simply
                 // not drawn.
                 let ticks = r.visual.as_ref().and_then(|v| v.ticks()).unwrap_or_else(|| {
-                    panic!("{} round {i} on day {day}: a placing round needs a number line", l.slug)
+                    panic!(
+                        "{} round {i} on day {day}: a placing round needs a graduated figure \
+                         -- a number line or a vessel",
+                        l.slug
+                    )
                 });
                 assert!(
                     ticks.iter().any(|t| (t - at).abs() < 1e-6),
-                    "{} round {i} on day {day}: asks for {at} to be placed, but the line draws no \
-                     tick there -- a question with no way to answer it",
+                    "{} round {i} on day {day}: asks for {at} to be placed, but the figure draws \
+                     no mark there -- a question with no way to answer it",
                     l.slug
                 );
                 assert!(
@@ -2399,6 +2496,57 @@ mod tests {
         let rows = frames(&[5, 6, 8, 9]);
         let mut r = matching_of(&rows, 14);
         r.pairs.as_mut().unwrap().shown = vec![0, 0, 1, 2];
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 28));
+    }
+
+    // -- the vessel ---------------------------------------------------------
+
+    fn jug(to: f64, step: f64, unit: &str) -> Visual {
+        Visual::Vessel { from: 0.0, to, step, fill: None, unit: unit.into(), tone: Tone::Subject }
+    }
+
+    /// The whole reason the vessel can carry a placing round: it answers
+    /// `ticks()`, with the same thinning the number line uses, so the existing
+    /// guarantee works on it unchanged.
+    #[test]
+    fn a_vessel_is_graduated_like_a_number_line() {
+        let t = jug(100.0, 10.0, "ml").ticks().expect("a vessel has marks");
+        assert_eq!(t.len(), 11, "0 to 100 by tens is eleven marks");
+        assert!(t.iter().any(|x| (x - 60.0).abs() < 1e-9), "60 is one of them");
+        // And the thinning really is shared: a jug graduated in single
+        // millilitres up to 1000 cannot draw a thousand marks, so it must
+        // report what it WILL draw -- the same promise `things()` makes.
+        let fine = jug(1000.0, 1.0, "ml").ticks().expect("still graduated");
+        assert!(fine.len() <= 25, "thinned to {} marks, not 1001", fine.len());
+    }
+
+    /// A vessel the placing round could not be answered on.
+    #[test]
+    fn a_vessel_with_no_unit_measures_nothing() {
+        assert!(jug(100.0, 10.0, "").well_drawn().is_err(), "thirty is not an amount of flour");
+        assert!(jug(0.0, 10.0, "ml").well_drawn().is_err(), "a jug holding nothing");
+        assert!(jug(100.0, 0.0, "ml").well_drawn().is_err(), "marks with no spacing");
+        assert!(jug(100.0, 10.0, "ml").well_drawn().is_ok());
+    }
+
+    /// Filled past the brim is a picture of nothing.
+    #[test]
+    fn a_vessel_cannot_be_filled_past_what_it_holds() {
+        let over = Visual::Vessel {
+            from: 0.0, to: 100.0, step: 10.0,
+            fill: Some(140.0), unit: "ml".into(), tone: Tone::Subject,
+        };
+        assert!(over.well_drawn().is_err());
+    }
+
+    /// The failure this whole arrangement exists to prevent: a question whose
+    /// answer is not on the instrument. 60 is not a mark on a jug graduated in
+    /// twenty-fives, so the round cannot be touched at all -- and nothing
+    /// about it looks wrong.
+    #[test]
+    #[should_panic(expected = "draws no mark there")]
+    fn a_pour_to_a_mark_the_jug_does_not_have_is_refused() {
+        let r = Round::place("Pour to 60 ml.", jug(100.0, 25.0, "ml"), 60.0, &"x".repeat(70));
         tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 28));
     }
 

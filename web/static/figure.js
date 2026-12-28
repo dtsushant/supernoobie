@@ -702,6 +702,144 @@ function drawShape(v) {
   return g;
 }
 
+// ---------------------------------------------------------------------------
+// the vessel -- a measuring jug, a kitchen scale, a thermometer
+//
+// The eighth kind, 2026-12-28, and the one the recipe needs. Every figure
+// before it draws an amount as a COUNT or as a DISTANCE. This draws it as a
+// LEVEL, which is how every quantity a child meets outside a maths book is
+// actually read: milk in a jug, flour on a scale, the weather on a
+// thermometer. One renderer for all three, because they are one gesture —
+// find the mark, read across.
+//
+// **The thinning is copied from `drawLine` deliberately and must stay
+// identical to it.** `Visual::ticks` in Rust mirrors this arithmetic to
+// promise that a placing round's target is a mark that actually gets drawn;
+// if these two ever disagree, the failure is a jug a child taps all over
+// while the one mark they need was thinned away. Nothing throws. It just
+// cannot be answered. That is why `ticks()` has one body and two match arms,
+// and why this loop is the same three lines as the line's.
+function drawVessel(v) {
+  const from = v.from;
+  const to = v.to;
+  const span = Math.max(1e-9, to - from);
+  const W = 300;
+  const H = 300;
+  // Room above the top mark for the unit, which must not land on the
+  // top number -- at a step of ten the highest mark is both the tallest and
+  // the one carrying "100", and the unit written level with it reads as
+  // "mol".
+  const top = 48;
+  const bottom = 268;
+  const left = 58;
+  const right = 196;
+  const mid = (left + right) / 2;
+  // A value's height in the vessel. The single place a number becomes a
+  // position here, for the same reason `drawLine` keeps `X` to itself.
+  const Y = (val) => bottom - ((val - from) / span) * (bottom - top);
+  const g = svgBox(W, H);
+  const tone = v.tone || 'subject';
+
+  // The contents, drawn first so the glass and its marks sit over them.
+  if (v.fill !== null && v.fill !== undefined) {
+    const y = Y(v.fill);
+    g.append(
+      s('rect', {
+        x: left + 2, y, width: right - left - 4, height: Math.max(0, bottom - y),
+        fill: washOf(tone, 58), stroke: 'none', rx: 3, class: 'pour',
+      })
+    );
+    // A surface line, because a liquid has a top and a block of colour does
+    // not. It is also the thing the eye reads the level off.
+    g.append(
+      s('line', {
+        x1: left + 2, y1: y, x2: right - 2, y2: y,
+        stroke: edgeOf(tone), 'stroke-width': 2.5, 'stroke-linecap': 'round',
+      })
+    );
+  }
+
+  // The glass: three sides, open at the top, because a measuring jug you
+  // cannot pour into is a tank.
+  g.append(
+    s('path', {
+      d: `M ${left} ${top} L ${left} ${bottom - 10} Q ${left} ${bottom} ${left + 10} ${bottom} ` +
+         `L ${right - 10} ${bottom} Q ${right} ${bottom} ${right} ${bottom - 10} L ${right} ${top}`,
+      fill: 'none', stroke: edgeOf('quiet'), 'stroke-width': 3.5,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    })
+  );
+
+  // Marks up the right-hand wall, thinned exactly as the number line thins.
+  const count = Math.round(span / (v.step || 1));
+  const every = Math.max(1, Math.ceil(count / 24));
+  for (let k = 0; k <= count; k += every) {
+    const at = from + k * (v.step || 1);
+    const y = Y(at);
+    // Every fifth mark runs further and carries its number, the same habit a
+    // ruler teaches: find the long mark, count on from it.
+    const tall = k % (every * 5) === 0;
+    g.append(
+      s('line', {
+        x1: right - (tall ? 34 : 18), y1: y, x2: right, y2: y,
+        stroke: tall ? edgeOf('quiet') : toneOf('quiet'),
+        'stroke-width': tall ? 2.5 : 2, 'stroke-linecap': 'round',
+      })
+    );
+    if (tall) {
+      g.append(
+        s('text', {
+          x: right + 9, y: y + 5, 'font-size': 15, fill: toneOf('quiet'),
+          'text-anchor': 'start',
+        }, String(Math.round(at * 100) / 100))
+      );
+    }
+    // The tap target, carrying the number it stands for. Identical in shape to
+    // the number line's, which is the whole point: `placeBench` and
+    // `verifyPlace` find their targets by `data-at` on a circle, so a vessel
+    // becomes touchable without one line of new bench code.
+    g.append(
+      s('circle', {
+        cx: mid, cy: y, r: 14,
+        fill: 'transparent', class: 'tick', 'data-at': at.toFixed(4),
+      })
+    );
+    // And the water that WOULD be here, ready and hidden.
+    //
+    // A placing round on a number line answers with a dot on the line, which
+    // is right: a position is a point. On a jug it is wrong, and a screenshot
+    // said so immediately — a green dot floating in the middle of an
+    // empty jug answers a question nobody asked. The answer to "pour it to
+    // sixty" is the jug being filled to sixty.
+    //
+    // Prepared HERE rather than computed by the bench when it is needed,
+    // because that is the rule this file already follows for tap targets: the
+    // mapping from a number to a position on the screen exists in exactly one
+    // place. A bench that worked out the level itself would agree today and
+    // drift the first time this padding changes, silently. Twenty-five hidden
+    // rects cost nothing; a second copy of the geometry costs correctness.
+    g.append(
+      s('rect', {
+        x: left + 2, y, width: right - left - 4, height: Math.max(0, bottom - y),
+        fill: washOf(tone, 58), stroke: 'none', rx: 3,
+        class: 'pourfill', 'data-at': at.toFixed(4),
+      })
+    );
+  }
+
+  // The unit, once, ABOVE the top mark rather than level with it. This is the
+  // first figure here where a bare number means nothing — thirty is not
+  // an amount of flour — so it has to be legible, and legible means not
+  // printed on top of the hundred.
+  g.append(
+    s('text', {
+      x: right + 9, y: top - 14, 'font-size': 15, 'font-weight': 600,
+      fill: toneOf('quiet'), 'text-anchor': 'start',
+    }, v.unit || '')
+  );
+  return g;
+}
+
 function drawFigure(v) {
   if (!v) return null;
   const by = {
@@ -712,6 +850,7 @@ function drawFigure(v) {
     plane: drawPlane,
     graph: drawGraph,
     shape: drawShape,
+    vessel: drawVessel,
   };
   const fn = by[v.kind];
   // An unknown kind means the server knows a figure this page does not. Draw

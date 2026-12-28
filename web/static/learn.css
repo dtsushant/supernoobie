@@ -972,6 +972,44 @@ figure.fig circle.lit + ellipse.gleam { animation-name: gleam; }
    and sometimes not, depending on how it was built, would be a figure nobody
    could reason about. */
 
+/* ---- the vessel ------------------------------------------------------- */
+
+/* Every level the jug could be poured to, drawn by the renderer and waiting.
+   Hidden until a hand chooses one, then it rises.
+   The alternative was letting the bench work out the height when it needed it,
+   which would have put the number-to-position mapping in two places -- and the
+   second copy drifts silently the first time the padding changes. */
+figure.fig rect.pourfill { opacity: 0; }
+figure.fig rect.pourfill.poured {
+  opacity: 1;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: pour 0.65s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  figure.fig rect.pourfill.poured { animation: none; }
+}
+
+/* The contents rise rather than appear. A jug that is suddenly full teaches
+   nothing; one that fills tells you that pouring is a process with an amount
+   in it, which is the whole idea the figure exists to carry. Transform-origin
+   at the bottom, because liquid rises from the bottom and a rect scaled from
+   its middle grows downwards through the glass. */
+figure.fig rect.pour {
+  /* `fill-box` or the origin is resolved against the whole SVG viewport and
+     the liquid grows out of the bottom of the picture instead of the jug. */
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: pour 0.65s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+@keyframes pour {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  figure.fig rect.pour { animation: none; }
+}
+
 figure.fig circle.tick { pointer-events: none; }
 
 .placing figure.fig circle.tick {

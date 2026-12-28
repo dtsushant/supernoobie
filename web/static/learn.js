@@ -903,6 +903,22 @@ function placeBench(r, onDone, say) {
   const want = Number(r.place);
   const fig = drawFigure(r.visual);
   const spots = [...fig.querySelectorAll('circle')].filter((c) => c.getAttribute('data-at') !== null);
+  // A graduated figure may also carry the ANSWER AS A PICTURE, prepared by the
+  // renderer and hidden. The vessel does: one invisible body of water per
+  // mark, so that answering "pour it to sixty" can fill the jug to sixty
+  // instead of putting a dot in the air above it. Found by attribute, like
+  // everything else here, so the checker's tag-only DOM can find it too; empty
+  // for a number line, where a dot on the line is exactly the right answer and
+  // nothing extra happens.
+  const levels = [...fig.querySelectorAll('rect')].filter(
+    (x) => x.getAttribute('data-at') !== null
+  );
+  const pourTo = (at) => {
+    const want = at.toFixed(4);
+    for (const lv of levels) {
+      if (lv.getAttribute('data-at') === want) lv.classList.add('poured');
+    }
+  };
   const box = h('div', { class: 'placing' }, fig);
   const readout = h('div', { class: 'row', style: 'justify-content:center' });
   box.append(readout);
@@ -925,6 +941,12 @@ function placeBench(r, onDone, say) {
     box.classList.add('done');
     spots.forEach((o) => o.removeAttribute('tabindex'));
     mark(c, won ? 'key' : 'other', true);
+    // Fill to where they actually poured, right or wrong. The jug shows what
+    // they did; the readout below says what was asked for. Showing the TRUE
+    // level instead would quietly rewrite the mistake, and the house rule here
+    // is the other way round -- the page shows the truth, and for a pour the
+    // truth is where the hand stopped.
+    pourTo(at);
     if (!won) {
       // Where it should have gone, marked in the key tone, left on the line.
       const right = spots.find((o) => Math.abs(Number(o.getAttribute('data-at')) - want) < 1e-3);

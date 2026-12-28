@@ -3939,6 +3939,49 @@ fn measuring(s: &mut Seed) -> Lesson {
             ));
         }
     }
+    // Pour it to the mark. The ruler's own skill, on the instrument a child
+    // meets first.
+    //
+    // The eighth figure kind, used for the first time. Everything above this
+    // reads a length off a line; this reads a LEVEL off a jug, and they are
+    // the same act \u{2014} find the mark, read across. Putting them in one
+    // lesson is the point: a ruler and a measuring jug look nothing alike and
+    // are the same tool, and nobody is ever told that.
+    //
+    // The target is never one of the numbered marks. At a step of 10 the
+    // renderer labels every fifth, so 0, 50 and 100 carry numbers and the rest
+    // are bare \u{2014} which means the only way to find 60 is to start at the
+    // 50 and count on one. That is exactly the habit the rest of this lesson
+    // is built to teach, and here it cannot be skipped: there is no end of the
+    // object to read instead.
+    let want = s.between(2, 9) * 10;
+    rounds.push(Round::place(
+        format!("Pour the water up to {want} ml."),
+        Visual::Vessel {
+            from: 0.0,
+            to: 100.0,
+            step: 10.0,
+            fill: None,
+            unit: "ml".into(),
+            tone: Tone::Subject,
+        },
+        want as f64,
+        format!(
+            "{want} ml. Only 0, 50 and 100 carry a number, so you cannot just read it off \u{2014} \
+             find the nearest numbered mark and count on from it: {}. That is the same thing a \
+             ruler asks of you, and a jug and a ruler turn out to be the same tool, one standing \
+             up and one lying down. Both answer the question 'how much?' by counting equal steps \
+             from a mark you already know. And ml is doing real work in that sentence: {want} on \
+             its own is not an amount of anything.",
+            if want > 50 {
+                format!("the 50, then {} more marks up", (want - 50) / 10)
+            } else if want == 50 {
+                "the 50 itself".to_string()
+            } else {
+                format!("the 0, then {} marks up", want / 10)
+            }
+        ),
+    ));
     Lesson {
         slug: "measuring".into(),
         title: "Measuring with a ruler".into(),

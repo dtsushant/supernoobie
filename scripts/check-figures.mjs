@@ -778,6 +778,33 @@ for (let i = 0; i < days; i++) {
   }
 }
 
+// The vessel's placing round, in `measuring`. By name for the reason the other
+// three are: it is the only round on the site that asks somebody to touch a
+// mark on a jug, and a short sweep that missed `measuring` would report a
+// clean run having never drawn the eighth figure kind at all.
+//
+// This one matters more than most, because the vessel's marks are THINNED by
+// the same arithmetic the number line uses, mirrored in Rust by `ticks()`. If
+// those two ever disagree the jug still draws, still looks right, and the one
+// mark the question needs is simply not on it.
+{
+  const res = await fetch(`${base}/learn/day.json?day=${from}&topic=measuring`);
+  if (res.ok) {
+    const data = await res.json();
+    const round = (data.kid.rounds || []).find(
+      (r) => r.place !== null && r.place !== undefined && r.visual && r.visual.kind === 'vessel'
+    );
+    if (round) problems += verifyPlace(round, 'measuring vessel (by name)');
+    else {
+      console.error('  BAD  measuring carries no vessel placing round');
+      problems++;
+    }
+  } else {
+    console.error('  BAD  measuring could not be fetched');
+    problems++;
+  }
+}
+
 // And the grown track's matching round, in `symmetry`. Named separately rather
 // than trusted to the sweep for the same reason, and because it is the one
 // matching round whose rows are SHAPES rather than dots — a kind with
@@ -824,7 +851,7 @@ console.log('figure kinds :', [...seenKinds.entries()].map(([k, v]) => `${k}×${
 console.log('svg elements :', [...shapes].sort().join(' '));
 
 // Every renderer must have been exercised, or the run proves less than it looks.
-for (const want of ['dots', 'bars', 'line', 'pie', 'plane', 'graph', 'shape']) {
+for (const want of ['dots', 'bars', 'line', 'pie', 'plane', 'graph', 'shape', 'vessel']) {
   if (!seenKinds.has(want)) {
     console.error(`  GAP  no lesson in this window produced a '${want}' figure`);
     problems++;
