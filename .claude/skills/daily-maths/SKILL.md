@@ -627,6 +627,105 @@ is the strongest case yet for the seventh figure kind the brief has been
 holding off, and it should be a polygon — a shape with edges, vertices and an
 optional fold line — not a clock face.
 
+### The recipe — owner idea, 2026-12-28
+
+> *"game idea for kids / build a cake recipe (other similar ideas), / pick 4
+> cherries from tree, get 30 gm or flour, mix 100 ml of water / a single game
+> is concentration of multiple concepts"*
+
+#### Why this is different from everything else here
+
+Every lesson on the site is an EXERCISE: here is an idea, here are six
+questions about it. A recipe is a TASK. The maths stands between somebody and
+something they want, which is the only way measurement is ever actually
+learned — nobody learns grams by being asked about grams, they learn
+it because the cake needs thirty of them.
+
+It is also the first thing here with a GOAL that is not mathematical. The
+reward is the cake. That matters for the same reason the hoard had to be made
+of place value rather than stickers: the motivation and the mathematics should
+be the same object wherever possible, and where they cannot be, the
+mathematics should at least be in the way of something wanted.
+
+#### What it is, architecturally — not a new engine
+
+**A recipe step is a round shape that already exists, with a target and a
+story on it.** This is the whole reason the idea is affordable:
+
+| step | what it is underneath |
+|---|---|
+| pick 4 cherries from the tree | the counting round (`Round::count`) |
+| 30 g of flour | `Round::place`, generalised off the number line onto a graduated vessel |
+| 100 ml of water | the same gesture, a different vessel |
+| half the sugar | the same gesture, read as a fraction |
+| twice the raisins | the same gesture, read as doubling |
+
+So a `Recipe` is **an ordered list of steps, each one a round, plus a line of
+story and a picture of what you are making**. The "concentration of multiple
+concepts" is not something to engineer: it falls out of letting consecutive
+steps be different round shapes.
+
+**Do the gestures first and the recipe costs very little. Do the recipe first
+and every gesture gets reinvented inside it.** This is the argument for keeping
+the agreed order (fill-in, then match) before building this.
+
+#### What it needs that does not exist yet
+
+1. **A graduated vessel — the eighth figure kind.** A container with
+   tick marks and a fill level. One renderer serves a measuring jug (ml), a
+   kitchen scale (g), a thermometer, a ruler. Same shape of work as the
+   polygon: a description, a renderer, a Rust guarantee, a checker verifier.
+2. **Units.** Nothing on the site carries a unit today; every number is bare.
+   `measuring` exists as a lesson but is told, not handled. A quantity with a
+   unit is a small type, and captions need it.
+3. **A target gesture off the number line.** `Round::place` currently requires
+   `Visual::Line` and proves the target sits on a tick the renderer really
+   draws (`Visual::ticks`). The same guarantee generalises directly: the
+   vessel must draw a graduation at the target. **Reuse `ticks()`, do not write
+   a second one.**
+
+#### The guarantee a recipe must hold
+
+Every step must be reachable with the tool offered, and the whole recipe must
+be completable:
+
+- the tree holds at least as many cherries as the step asks for
+- the scale's range includes the target and draws a graduation there
+- the jug's graduations include the target
+- no step asks for something a previous step consumed
+- and the recipe has at least two steps using DIFFERENT concepts, or it is a
+  lesson wearing an apron
+
+That last one is the one worth enforcing in Rust, because it is the one that
+would quietly stop being true as recipes get written in a hurry.
+
+#### Other similar ideas, since he asked for them
+
+Each is a goal with measurement in the way, and each concentrates a different
+cluster:
+
+- **Shopping with coins** — money, totals, change, "have I enough?".
+  Serves `money`, `altogether`, `difference`.
+- **Planting a garden bed** — rows and columns, so the bed IS an
+  array. Serves `arrays`, `area`, `multiply-by-ten`.
+- **Laying the table for six** — one-to-one correspondence, the
+  foundation under counting. Serves `matching`, `sharing`.
+- **Building a den** — lengths that must add up, and a plank that is
+  too short. Serves `measuring`, `perimeter`, `difference`.
+- **A journey on a map** — distance and time, and arriving when you
+  said you would. Serves `number-track`, `hops`, `counting-on`.
+
+Cooking is the right FIRST one: the quantities are small, the units are the
+two a child meets earliest (grams and millilitres), and a cake is a thing a
+four-year-old already wants.
+
+#### The risk, stated plainly
+
+A recipe is the most tempting thing in this repo to hand-build, and a
+hand-built one would be the nicest single screen on the site and the last one
+anybody ever wrote. **If writing the second recipe is not three or four lines
+in a table, the design is wrong** — same test the play had to pass.
+
 ### Settled by the owner, 2026-12-27 (late) — PLAY BEFORE QUESTIONS
 
 Given after the four items above were finished and live, in his words:
