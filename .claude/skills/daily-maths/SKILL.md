@@ -719,6 +719,62 @@ Cooking is the right FIRST one: the quantities are small, the units are the
 two a child meets earliest (grams and millilitres), and a cake is a thing a
 four-year-old already wants.
 
+#### The grown-up half, asked for the same day
+
+> *"similar puzzle for the grownups too"*
+
+Same structure — a goal with mathematics in the way, several
+concepts in one sitting — but **the gesture has to change, and that
+is the whole design question.**
+
+A child touches quantities because quantity is the thing being learned. An
+adult does not need to touch thirty grams. What an adult needs is to find out
+that their intuition is WRONG, in a specific and nameable way. So:
+
+> **The grown-up gesture is: commit to a guess, then see what it actually
+> was.** The gap between the two is the lesson, and it is a lesson nobody
+> forgets, because they put their own number on it first.
+
+That is `Round::place` with the stakes moved rather than a new mechanism: no
+right or wrong, a slider you must move before the reveal, and then the truth
+beside your guess. Predicting before being told is the difference between
+reading an answer and having one corrected.
+
+It also explains why the PLAY generalises upward better than it looks. For a
+four-year-old a handle is a manipulative; for an adult the same handle is a
+model to poke — move the rate and watch the total — and
+the only thing that needs adding is a consequence attached to the handle
+rather than a caption.
+
+**First grown-up task, recommended: the positive test result.** Natural
+frequencies, and the most famous "everybody gets this wrong" in mathematics.
+A test is 99% accurate, the disease affects one in a thousand, your result is
+positive — how worried should you be? Almost everyone says about
+99%. It is about 9%. Chosen because:
+
+- the goal is not mathematical (*should I be worried?*), which is the whole
+  point of the form
+- it needs **no new figure kind**: a natural-frequency tree is a grid of dots,
+  and `Dots` already draws one
+- `natural-frequencies`, `bell-curve` and `expected-value` are already on the
+  ladder, so it concentrates lessons that exist
+- the reveal is visceral. You said 99 and it was 9, and you will not need
+  telling twice
+
+**Others, in rough order of how often an adult actually faces them:**
+
+- **Is this "0% interest" offer free?** — percentage, ratio,
+  compounding. Nearly everybody has made this decision and very few have done
+  the arithmetic. Note it is also the owner's own domain, so take care it
+  teaches rather than demonstrates.
+- **Take the bet or not** — expected value against a payout designed
+  to feel generous.
+- **How long will this take at this rate?** — `big-o` and
+  `logarithm`, by way of a thing that is fine at a thousand rows and hopeless
+  at a million.
+- **Which average is lying to you?** — mean against median on a
+  salary distribution, where both numbers are true and only one is honest.
+
 #### The risk, stated plainly
 
 A recipe is the most tempting thing in this repo to hand-build, and a
