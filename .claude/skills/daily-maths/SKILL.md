@@ -775,6 +775,85 @@ positive — how worried should you be? Almost everyone says about
 - **Which average is lying to you?** — mean against median on a
   salary distribution, where both numbers are true and only one is honest.
 
+#### Where the grown-up track is going: things that WORK
+
+> *"adult can go on and make a rotating engine, push a boulder of a cliff with
+> proper force application etc"*
+
+A third gesture class, and the most powerful of the three:
+
+1. **Child:** touch the quantity. Counting, placing, filling.
+2. **Adult, estimating:** commit to a guess, see the truth beside it.
+3. **Adult, building:** set the parameters, and find out whether the thing
+   WORKS.
+
+Three is different in kind. The maths is not checked, it is *necessary*: get
+the force vector wrong and the boulder does not clear the ledge. There is no
+tick, no cross and no marking — the world simply does or does not do
+what you wanted. That is the strongest feedback available anywhere in
+teaching, and it is why this is the right destination for the grown-up track.
+
+It is also where the owner's own stated goal points (simulations, graphics, an
+engine), so the grown track and his own learning path are the same path.
+
+##### The insight that makes it affordable: THE HANDLE IS THE CRANKSHAFT
+
+The obvious reading is "we need an animation loop". **Resist it.** This site
+has no clock at all — every moving thing on it is static SVG plus a
+CSS keyframe — and adding one would be the largest change ever made
+here.
+
+It is also not needed, because for almost all of this the ANIMATION IS NOT THE
+LESSON:
+
+- **The engine.** An engine animated at sixty frames a second teaches less
+  than a crank you turn by hand. Make the handle the crank ANGLE: move it, and
+  the piston moves. The relationship between angle and position is sine and
+  cosine, felt directly. Turning it yourself is better pedagogy than watching
+  it spin, because you control the rate and can stop at the interesting part.
+- **The boulder.** Do not animate the flight. Set the angle and the force, and
+  draw the WHOLE ARC at once. Change the angle, the arc changes, and the
+  family of arcs is the thing worth seeing. An animation shows you one arc
+  slowly; a handle shows you all of them.
+
+So the first simulations cost very little: they are `play` handles whose
+caption has been replaced by a consequence. **Add the clock later for delight,
+never for understanding, and only once something genuinely needs time in it
+(a collision, a race, an orbit).**
+
+##### How it scales, which is a different story from the figures
+
+The figures scale because there is one renderer per KIND. Physics cannot work
+that way — but it does not need to, and for a good reason: there are
+not many laws.
+
+- **a point mass under forces** — the boulder, projectiles, springs,
+  orbits, friction
+- **a rigid body rotating** — the engine, gears, wheels, levers
+
+Two solvers cover an enormous amount of school and first-year mechanics. The
+small number is not a convenience, it is the physics. So the rule is: **a new
+simulation is new PARAMETERS, not new code. If it needs a third solver, say so
+out loud and justify it.**
+
+##### Where the guarantee lives, and the trap
+
+Today's rule is that a guarantee which mirrors JS has to be checked from both
+sides, because copies drift (`Visual::ticks` against `drawLine`). A physics
+step function implemented in both Rust and JS would be that trap at ten times
+the size.
+
+**So do not simulate in Rust. Solve it.** For the mechanics worth teaching the
+answer has a closed form — projectile range, time of flight, crank
+and piston position — so Rust can prove *a setting exists in the
+offered range that clears the ledge* analytically, without stepping anything,
+while the page draws the arc. The guarantee comes before the toy, as always,
+and here it is cheaper than the toy rather than more expensive.
+
+If a simulation ever genuinely needs stepping on both sides, that is the point
+to consider WASM, and the point to weigh it against the project's standing
+refusal to own a build step. Not before.
+
 #### The risk, stated plainly
 
 A recipe is the most tempting thing in this repo to hand-build, and a
