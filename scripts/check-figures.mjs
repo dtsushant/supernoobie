@@ -156,7 +156,8 @@ if (typeof drawFigure !== 'function') {
 // this file checks it too, using learn.js's OWN bench logic. Rust (`build.rs`)
 // proves the puzzle CAN be solved; this proves the page agrees about WHEN it
 // is. These are the same functions the browser runs.
-const { gateApply, buildInputRows, wiringSolves, buildBench, countBench, placeBench, fillBench } = sandbox;
+const { gateApply, buildInputRows, wiringSolves, buildBench, countBench, placeBench, fillBench, matchBench } =
+  sandbox;
 
 // --- walk every attribute of every element ---------------------------------
 
@@ -414,6 +415,112 @@ function verifyFill(round, where) {
   return found;
 }
 
+// A matching round, driven the way two fingers would drive it.
+//
+// What is silent here and nowhere else: a matching round only ENDS when every
+// row is joined. If one card cannot be reached, or a correct join is not
+// recognised, the page does not throw and does not warn -- it simply never
+// finishes, and the learner is left tapping at a table that will not close.
+// That is the placing round's thinned-away tick all over again, so it goes in
+// the same net.
+function verifyMatch(round, where) {
+  let found = 0;
+  const flag = (m) => {
+    console.error(`  BAD  ${where}: ${m}`);
+    found++;
+  };
+  const m = round.pairs;
+
+  // Every row's figure is a figure like any other, and gets the same sweep.
+  for (const [k, row] of m.rows.entries()) {
+    const fig = drawFigure(row.shows);
+    if (!fig) {
+      flag(`row ${k}: ${row.shows && row.shows.kind} drew nothing`);
+      continue;
+    }
+    drawn++;
+    inspect(fig, `${where} row#${k} ${row.shows.kind}`);
+    countLeaves(fig, shapes);
+  }
+
+  // A fresh bench, and the cards as the page lays them out: pictures first,
+  // then labels, which is the order `matchBench` appends them in.
+  const open = (sink) => {
+    const el = matchBench(round, sink);
+    inspect(el, where);
+    const all = el.querySelectorAll('button');
+    return { el, pics: all.slice(0, m.rows.length), labs: all.slice(m.rows.length) };
+  };
+
+  let reported = null;
+  let bench;
+  try {
+    bench = open((won) => {
+      reported = won;
+    });
+  } catch (e) {
+    flag(`the matching bench threw: ${e.message}`);
+    return found;
+  }
+  if (bench.pics.length !== m.rows.length || bench.labs.length !== m.rows.length) {
+    flag(
+      `${m.rows.length} rows but ${bench.pics.length} pictures and ${bench.labs.length} ` +
+        `labels to touch`
+    );
+    return found;
+  }
+  if (reported !== null) flag('the round reported itself answered before anything was touched');
+
+  // A wrong join must not end the round, and must not take the two cards out
+  // of play -- a child who mismatches two frames has to be able to try again.
+  const badLabel = m.shown.findIndex((owner) => owner !== 0);
+  if (badLabel >= 0) {
+    bench.pics[0].fire('click');
+    bench.labs[badLabel].fire('click');
+    if (reported !== null) flag('a wrong join ended the round');
+    // The right label for picture 0 is still reachable afterwards.
+    const rightLabel = m.shown.indexOf(0);
+    bench.pics[0].fire('click');
+    bench.labs[rightLabel].fire('click');
+    if (reported !== null) flag('the round ended before every row was joined');
+  }
+
+  // Joined correctly all the way through, on a clean bench: the round ends,
+  // and it ends WON, because nothing was mismatched.
+  let won = null;
+  const clean = open((w) => {
+    won = w;
+  });
+  for (let i = 0; i < m.rows.length; i++) {
+    clean.pics[i].fire('click');
+    clean.labs[m.shown.indexOf(i)].fire('click');
+  }
+  if (won === null) flag('joining every row correctly never finished the round');
+  else if (won !== true) flag('a round joined with no mistakes was not reported as won');
+
+  // And once more with a single mismatch on the way: it still finishes, and it
+  // finishes NOT won. Both halves matter -- a round that cannot record a
+  // mistake is a round that flatters, and one that cannot finish after a
+  // mistake is a trap.
+  if (m.rows.length >= 2 && badLabel >= 0) {
+    let after = null;
+    const slip = open((w) => {
+      after = w;
+    });
+    slip.pics[0].fire('click');
+    slip.labs[badLabel].fire('click');
+    for (let i = 0; i < m.rows.length; i++) {
+      slip.pics[i].fire('click');
+      slip.labs[m.shown.indexOf(i)].fire('click');
+    }
+    if (after === null) flag('a round with one mismatch in it never finished');
+    else if (after !== false) flag('a round with a mismatch in it was still reported as won');
+  }
+
+  matchesChecked++;
+  return found;
+}
+
 // --- run -------------------------------------------------------------------
 
 const shapes = new Set();
@@ -423,6 +530,7 @@ let buildsChecked = 0;
 let countsChecked = 0;
 let placesChecked = 0;
 let fillsChecked = 0;
+let matchesChecked = 0;
 let playSettings = 0;
 
 // Exercise a construction round the way the browser will. Returns how many
@@ -584,6 +692,12 @@ for (let i = 0; i < days; i++) {
           // Falls through on purpose: a counting round still has a figure, and
           // that figure gets the same NaN sweep as any other.
         }
+        if (round.pairs) {
+          problems += verifyMatch(round, `${where}#${n} match`);
+          // No fall-through: a matching round has no `visual` of its own, and
+          // its rows' figures are swept inside the verifier.
+          continue;
+        }
         if (round.fill) {
           problems += verifyFill(round, `${where}#${n} fill`);
           // Falls through: a fill round's figure gets the same sweep as any
@@ -642,6 +756,28 @@ for (let i = 0; i < days; i++) {
   }
 }
 
+// The matching round, added 2026-12-28, lives in `subitise`. Fetched by name
+// for the third time for the same reason — and this one is the clearest
+// case yet, because a matching round appears in exactly ONE lesson out of the
+// whole pool. A sixty-day sweep that happened to miss `subitise` would print
+// "matching rounds checked: 0" among its green numbers and nobody would read
+// that line.
+{
+  const res = await fetch(`${base}/learn/day.json?day=${from}&topic=subitise`);
+  if (res.ok) {
+    const data = await res.json();
+    const round = (data.kid.rounds || []).find((r) => r.pairs);
+    if (round) problems += verifyMatch(round, 'subitise match (by name)');
+    else {
+      console.error('  BAD  subitise carries no matching round');
+      problems++;
+    }
+  } else {
+    console.error('  BAD  subitise could not be fetched');
+    problems++;
+  }
+}
+
 {
   const res = await fetch(`${base}/learn/day.json?day=${from}&topic=build-xor`);
   if (res.ok) {
@@ -660,6 +796,7 @@ console.log(`construction rounds checked : ${buildsChecked}`);
 console.log(`counting rounds checked     : ${countsChecked}`);
 console.log(`placing rounds checked      : ${placesChecked}`);
 console.log(`fill rounds checked         : ${fillsChecked}`);
+console.log(`matching rounds checked     : ${matchesChecked}`);
 console.log(`play settings drawn         : ${playSettings}`);
 console.log('figure kinds :', [...seenKinds.entries()].map(([k, v]) => `${k}×${v}`).join('  '));
 console.log('svg elements :', [...shapes].sort().join(' '));

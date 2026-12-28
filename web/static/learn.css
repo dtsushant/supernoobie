@@ -1063,3 +1063,123 @@ figure.fig circle.tick { pointer-events: none; }
    wrong pick stays perfectly still, because rule 7 forbids punishment and a
    shake would be one. */
 .tile.right.chosen { animation: pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+
+/* ---- match the following ---------------------------------------------- */
+
+/* Two columns side by side, and the finished table building up beneath them.
+   Side by side and not stacked: the whole point of this round is holding two
+   things next to each other, and a layout that makes you scroll between the
+   picture and its label is asking for the one thing the round is about. */
+.matching { margin: 0.2rem 0 0; }
+.mcols {
+  display: grid;
+  /* `minmax(0, 1fr)` and NOT `1fr`. A grid item's automatic minimum size is its
+     CONTENT, so a plain `1fr` column holding a full-width SVG refuses to shrink
+     below the figure's intrinsic width -- and on a 430px phone that pushes the
+     whole label column off the right edge of the screen. The buttons are still
+     in the DOM, still focusable, still perfectly correct, and completely
+     invisible. No figure check can see this; a screenshot found it in one
+     look. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem 1.1rem;
+  align-items: start;
+}
+/* `min-width: 0` as well as the track's `minmax(0, 1fr)`, because they fix two
+   different refusals to shrink. The track minimum is about the COLUMN; this is
+   about the ITEM in it, whose automatic minimum size is still its content. With
+   only one of the two, a 430px phone lays the grid out 482px wide and puts the
+   whole label column at x=430 -- just past the right edge, perfectly rendered
+   and completely unreachable. */
+.mcol { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.mlabs { justify-content: flex-start; }
+
+.mcard {
+  appearance: none;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  background: var(--panel-2);
+  cursor: pointer;
+  /* Rule 9's touch floor, and past it on purpose: these are cards a
+     four-year-old drags a finger between, not links. */
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.12s ease;
+}
+.mcard:hover:not(:disabled) { border-color: var(--subject); }
+.mcard:disabled { cursor: default; }
+.mcard:focus-visible { outline: 3px solid var(--key); outline-offset: 3px; }
+
+/* A picture card is mostly picture. The figure loses its own card styling
+   here -- a bordered panel inside a bordered card reads as two boxes and the
+   eye stops on the wrong one. */
+.mpic { padding: 0.35rem 0.5rem; }
+.mpic figure.fig {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.mpic figure.fig svg { display: block; max-height: 92px; width: 100%; }
+
+.mlab { padding: 0.5rem 1.1rem; min-width: 74px; }
+.mword {
+  font-size: 1.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The one waiting for a partner. It lifts, because this is the only state in
+   the round that is about what happens NEXT, and a child needs to see which
+   card their finger has already claimed. */
+.mcard.picked {
+  border-color: var(--subject);
+  background: color-mix(in srgb, var(--subject) 14%, transparent);
+  transform: translateY(-2px);
+}
+
+/* Two that do not go together. Marked, and perfectly still: `learn.css` has
+   already settled this beside the answer tiles -- rule 7 forbids punishment and
+   a shake is one. The outline says "not these two" and nothing is taken away,
+   because both cards are still in play. */
+.mcard.apart {
+  border-color: var(--wrong);
+  background: color-mix(in srgb, var(--wrong) 12%, transparent);
+}
+
+/* A joined pair, now sitting in the table below. */
+.mcard.joined {
+  border-color: var(--key);
+  background: color-mix(in srgb, var(--key) 14%, transparent);
+  cursor: default;
+}
+.mcard.joined:hover { border-color: var(--key); }
+
+/* The table the round builds. Each row arrives with the same landing the
+   counting round's last dot and the filled gap use, so joining something feels
+   like putting it down rather than like a form being validated. */
+.mdone { display: flex; flex-direction: column; gap: 0.5rem; }
+.mdone:not(:empty) { margin-top: 1rem; padding-top: 0.9rem; border-top: 2px dashed var(--edge); }
+/* Nothing left to separate from. */
+.matching.closed .mdone { margin-top: 0; padding-top: 0; border-top: none; }
+.mrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1.1rem;
+  align-items: center;
+  animation: land 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+/* An emptied column should not keep holding its space open: the finished table
+   is what the round wants somebody looking at by the end. */
+.mcol:empty { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mcard.picked { transform: none; }
+  .mrow { animation: none; }
+}

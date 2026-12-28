@@ -466,6 +466,29 @@ pub struct Round {
     /// taking it on trust is the same guarantee the counting and placing rounds
     /// hold: the question cannot ask for something the picture does not contain.
     pub fill: Option<Fill>,
+    /// Present only on a matching round: the rows to pair up, and the order
+    /// the labels are offered in.
+    ///
+    /// Added 2026-12-28, the second of the two shapes the owner named watching
+    /// his four-year-old — *"he is very akin to match the following, fil
+    /// in the missing part kind of thing"*.
+    ///
+    /// Matching is not a quiz dressed differently. Every other round on this
+    /// page asks about ONE picture; this is the only shape that asks what
+    /// tells two pictures APART, and that is a different and harder act. A
+    /// child who can say "five" looking at a full top row can still fail to
+    /// say which of four frames is the five — because answering needs
+    /// the quantity read off each one and then held side by side. Reading a
+    /// number off a picture is counting; deciding that THIS picture and not
+    /// that one carries the number is the beginning of comparing, and
+    /// comparing is where arithmetic starts.
+    ///
+    /// It also fails honestly, which the four-button round cannot. Elimination
+    /// is not a cheat here, it IS the method: pairing the three you are sure
+    /// of leaves the fourth, and the page ends with every row correctly joined
+    /// whatever order they were found in. There is no version of this round
+    /// that finishes wrong.
+    pub pairs: Option<Match>,
 }
 
 /// A fill-in-the-missing-part round: tiles offered, and the one that belongs.
@@ -482,6 +505,38 @@ pub struct Fill {
     pub pieces: Vec<String>,
     /// Which tile belongs in the gap.
     pub fits: usize,
+}
+
+/// One row of a matching round: a picture, and the label that belongs to it.
+#[derive(Clone, Debug)]
+pub struct Pair {
+    /// The picture, drawn small. Any of the seven kinds.
+    pub shows: Visual,
+    /// What it is called. Shown in the other column, shuffled.
+    pub label: String,
+}
+
+/// A match-the-following round: rows to pair up, and the order the labels come
+/// in.
+///
+/// The pictures are shown in the order given and the LABELS are shuffled, so
+/// `shown[k]` is the index of the row whose label sits in slot `k`. Shuffling
+/// one column is enough to scramble the pairing and it keeps the pictures in
+/// the order the author chose, which for a ladder of frames (three, five,
+/// seven, nine) is worth keeping: the pictures read as a sequence and the
+/// labels are the puzzle.
+///
+/// `well_formed` holds it to the promise that makes it a round shape rather
+/// than four questions stacked up: THE PAIRING IS THE ONLY ONE THAT WORKS.
+/// Two rows that could swap labels without anybody being able to tell would
+/// mark a correct answer wrong, and that is the one failure a child cannot
+/// argue with and cannot learn from.
+#[derive(Clone, Debug)]
+pub struct Match {
+    /// The rows, in the order the pictures are shown.
+    pub pairs: Vec<Pair>,
+    /// `shown[k]` is the index into `pairs` of the label offered in slot `k`.
+    pub shown: Vec<usize>,
 }
 
 impl Round {
@@ -526,7 +581,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].to_string()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None, pairs: None }
     }
 
     /// A construction round: a puzzle to WIRE UP rather than an answer to pick.
@@ -549,6 +604,7 @@ impl Round {
             tally: None,
             place: None,
             fill: None,
+            pairs: None,
         }
     }
 
@@ -578,6 +634,7 @@ impl Round {
             tally: Some(want),
             place: None,
             fill: None,
+            pairs: None,
         }
     }
 
@@ -602,6 +659,7 @@ impl Round {
             tally: None,
             place: Some(at),
             fill: None,
+            pairs: None,
         }
     }
 
@@ -647,6 +705,41 @@ impl Round {
             tally: None,
             place: None,
             fill: Some(Fill { pieces: labels, fits }),
+            pairs: None,
+        }
+    }
+
+    /// A match-the-following round: rows of picture-and-label, to be joined up.
+    ///
+    /// The pictures stay in the order given and the labels are shuffled from
+    /// the date, so the pairing changes day to day while the pictures still
+    /// read as whatever sequence the author laid out. Nothing here is checked
+    /// against the figures, because a label is the author's word for a picture
+    /// and no two kinds agree on what their number means — a pie's is
+    /// its shaded part, a frame's is its lit dots. What IS checked, in
+    /// `well_formed`, is that no two rows can swap.
+    pub fn matching(
+        seed: &mut Seed,
+        prompt: impl Into<String>,
+        rows: &[(Visual, &str)],
+        why: impl Into<String>,
+    ) -> Round {
+        let pairs: Vec<Pair> = rows
+            .iter()
+            .map(|(v, l)| Pair { shows: v.clone(), label: (*l).to_string() })
+            .collect();
+        let shown = seed.order(pairs.len());
+        Round {
+            prompt: prompt.into(),
+            visual: None,
+            choices: Vec::new(),
+            answer: 0,
+            why: why.into(),
+            build: None,
+            tally: None,
+            place: None,
+            fill: None,
+            pairs: Some(Match { pairs, shown }),
         }
     }
 
@@ -671,7 +764,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].clone()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None, pairs: None }
     }
 }
 
@@ -1126,6 +1219,30 @@ impl Fill {
     }
 }
 
+impl Match {
+    fn json(&self, out: &mut String) {
+        out.push_str("{\"rows\":[");
+        for (i, r) in self.pairs.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"shows\":");
+            r.shows.json(out);
+            out.push(',');
+            field_str("label", &r.label, out);
+            out.push('}');
+        }
+        out.push_str("],\"shown\":[");
+        for (i, k) in self.shown.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(&k.to_string());
+        }
+        out.push_str("]}");
+    }
+}
+
 fn dot_json(d: &Dot, out: &mut String) {
     out.push_str("{\"at\":");
     pair(d.at, out);
@@ -1193,6 +1310,11 @@ impl Lesson {
             out.push_str(",\"fill\":");
             match &r.fill {
                 Some(f) => f.json(out),
+                None => out.push_str("null"),
+            }
+            out.push_str(",\"pairs\":");
+            match &r.pairs {
+                Some(m) => m.json(out),
                 None => out.push_str("null"),
             }
             out.push(',');
@@ -1281,6 +1403,38 @@ impl Daily {
 pub(crate) mod tests_support {
     use super::{Lesson, Visual};
 
+    /// A figure as the renderer will draw it, with the tones taken out.
+    ///
+    /// Used by the matching round to decide whether two rows show the same
+    /// picture. Built from the real serialiser rather than from a second
+    /// description of a figure, so it cannot fall out of step with what the page
+    /// actually receives; a figure kind added later is covered the day it is
+    /// added, without anybody remembering to come back here.
+    ///
+    /// Tones go because a tone says what a thing MEANS, not what it looks like
+    /// to somebody being asked to match it. Two identical pies, one marked as the
+    /// subject and one as the other, are one picture shown twice.
+    fn bare(v: &Visual) -> String {
+        let mut full = String::new();
+        v.json(&mut full);
+        let mut out = String::with_capacity(full.len());
+        let mut rest = full.as_str();
+        while let Some(k) = rest.find("\"tone\":\"") {
+            out.push_str(&rest[..k]);
+            rest = &rest[k + 8..];
+            // Tone keys are plain lowercase words, so the next quote ends it. If a
+            // tone key ever gains a quote in it this stops being true, which is
+            // why `Tone::key` returns a fixed `&'static str` from a match and not
+            // anything a lesson can set.
+            match rest.find('"') {
+                Some(e) => rest = &rest[e + 1..],
+                None => break,
+            }
+        }
+        out.push_str(rest);
+        out
+    }
+
     pub fn well_formed(l: &Lesson, day: i64) {
         assert!(!l.title.is_empty(), "no title on {}", l.slug);
         assert!(!l.hook.is_empty(), "no hook on {}", l.slug);
@@ -1315,10 +1469,17 @@ pub(crate) mod tests_support {
             // first draft of this put the check inside the counting branch,
             // where it was unreachable -- the should_panic test caught that by
             // not panicking.
-            let gestures = [r.build.is_some(), r.tally.is_some(), r.place.is_some(), r.fill.is_some()];
+            let gestures = [
+                r.build.is_some(),
+                r.tally.is_some(),
+                r.place.is_some(),
+                r.fill.is_some(),
+                r.pairs.is_some(),
+            ];
             assert!(
                 gestures.iter().filter(|x| **x).count() <= 1,
-                "{} round {i}: a round is a choice, a build, a count, a placing or a fill, not two of them",
+                "{} round {i}: a round is a choice, a build, a count, a placing, a fill or a \
+                 matching, not two of them",
                 l.slug
             );
             if let Some(at) = r.place {
@@ -1345,6 +1506,91 @@ pub(crate) mod tests_support {
                 assert!(
                     r.choices.is_empty(),
                     "{} round {i}: a placing round must not also carry choices",
+                    l.slug
+                );
+                continue;
+            }
+            if let Some(m) = &r.pairs {
+                // Three rows is the floor. With two, pairing either one leaves
+                // the other forced, so the whole round is a single coin toss
+                // wearing four cards; with three there is a genuine middle
+                // step. Five is the ceiling because six rows of picture and
+                // label do not fit a phone held upright, and a matching grid
+                // you have to scroll is one you cannot hold in your head —
+                // which is the only reason the round is worth anything.
+                assert!(
+                    (3..=5).contains(&m.pairs.len()),
+                    "{} round {i}: a matching round has {} rows, which wants to be 3 to 5",
+                    l.slug,
+                    m.pairs.len()
+                );
+                // The shuffle must be a permutation. A `shown` that repeats an
+                // index offers one row's label twice and another's not at all,
+                // so one row becomes unpairable: the page would simply never
+                // finish, and it would not throw while failing.
+                let mut seen = m.shown.clone();
+                seen.sort();
+                seen.dedup();
+                assert!(
+                    seen.len() == m.pairs.len() && m.shown.len() == m.pairs.len(),
+                    "{} round {i}: the label order {:?} is not a permutation of {} rows",
+                    l.slug,
+                    m.shown,
+                    m.pairs.len()
+                );
+                for (k, row) in m.pairs.iter().enumerate() {
+                    if let Err(e) = row.shows.well_drawn() {
+                        panic!("{} round {i} row {k} on day {day}: {e}", l.slug);
+                    }
+                    assert!(
+                        !row.label.trim().is_empty(),
+                        "{} round {i} row {k}: a row with no label cannot be matched to \
+                         anything",
+                        l.slug
+                    );
+                }
+                // The promise, in two halves, and the reason this shape needs
+                // guarding at all.
+                //
+                // Two rows carrying the SAME LABEL means two labels fit one
+                // picture: whichever the child joins, one of them is marked
+                // wrong for being right. Same bug as a choice round with its
+                // answer twice among the distractors.
+                let mut labels: Vec<&str> = m.pairs.iter().map(|r| r.label.as_str()).collect();
+                labels.sort();
+                let before = labels.len();
+                labels.dedup();
+                assert_eq!(
+                    labels.len(),
+                    before,
+                    "{} round {i} on day {day} shows the same label on two rows, so two \
+                     pairings are both right and one of them will be marked wrong",
+                    l.slug
+                );
+                // And two rows showing the SAME PICTURE means the two labels
+                // are interchangeable, which is the same failure from the
+                // other end. Compared on the real serialiser's output with the
+                // tones taken out, because tone is what a thing MEANS and not
+                // what it shows: two pies both three-quarters shaded are the
+                // same picture to somebody matching them, however differently
+                // they are coloured. Using the serialiser rather than a second
+                // hand-written comparison is deliberate — a copy of a
+                // description is a copy that drifts, which is the lesson
+                // `ticks()` against `drawLine` already taught here.
+                let mut shapes: Vec<String> = m.pairs.iter().map(|r| bare(&r.shows)).collect();
+                shapes.sort();
+                let before = shapes.len();
+                shapes.dedup();
+                assert_eq!(
+                    shapes.len(),
+                    before,
+                    "{} round {i} on day {day} draws the same picture on two rows, so their \
+                     labels could swap and nobody could tell",
+                    l.slug
+                );
+                assert!(
+                    r.choices.is_empty(),
+                    "{} round {i}: a matching round must not also carry choices",
                     l.slug
                 );
                 continue;
@@ -1531,7 +1777,13 @@ pub(crate) mod tests_support {
             // rather than collapse them all to one empty key that would read as
             // duplicates. (A fill round's figures are kept distinct by the
             // level-1 reading test, which checks that no two share a picture.)
-            .filter(|r| r.build.is_none() && r.tally.is_none() && r.place.is_none() && r.fill.is_none())
+            .filter(|r| {
+                r.build.is_none()
+                    && r.tally.is_none()
+                    && r.place.is_none()
+                    && r.fill.is_none()
+                    && r.pairs.is_none()
+            })
             .map(|r| {
                 let digits: String = r.prompt.chars().filter(|c| c.is_ascii_digit()).collect();
                 let answer = r.choices.get(r.answer).cloned().unwrap_or_default();
@@ -2060,6 +2312,106 @@ mod tests {
             f.fits = 1;
         }
         tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 28));
+    }
+
+    // -- matching ------------------------------------------------------------
+
+    /// Four ten-frames of different sizes, joined to four numerals.
+    fn frames(ns: &[u32]) -> Vec<(Visual, String)> {
+        ns.iter()
+            .map(|&n| {
+                (
+                    Visual::Dots { rows: 2, cols: 5, lit: n, pair: false, struck: 0 },
+                    n.to_string(),
+                )
+            })
+            .collect()
+    }
+
+    fn matching_of(rows: &[(Visual, String)], seed: u64) -> Round {
+        let borrowed: Vec<(Visual, &str)> =
+            rows.iter().map(|(v, l)| (v.clone(), l.as_str())).collect();
+        Round::matching(&mut Seed::new(seed), "Join them up.", &borrowed, &"x".repeat(70))
+    }
+
+    /// The happy path, and the thing the page relies on: every row's label is
+    /// offered exactly once, so pairing them all is always possible.
+    #[test]
+    fn a_matching_round_offers_every_label_exactly_once() {
+        let rows = frames(&[5, 6, 8, 9]);
+        let r = matching_of(&rows, 11);
+        let m = r.pairs.as_ref().unwrap();
+        assert_eq!(m.pairs.len(), 4);
+        let mut order = m.shown.clone();
+        order.sort();
+        assert_eq!(order, vec![0, 1, 2, 3], "every row's label is offered once");
+        assert!(r.choices.is_empty(), "a matching round has nothing to choose");
+        // The pictures stay in the order the lesson laid them out; only the
+        // labels move.
+        let drawn: Vec<&str> = m.pairs.iter().map(|p| p.label.as_str()).collect();
+        assert_eq!(drawn, vec!["5", "6", "8", "9"]);
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 28));
+    }
+
+    /// Two rows carrying the same label means two pairings are both right and
+    /// one of them gets marked wrong. Refused.
+    #[test]
+    #[should_panic(expected = "the same label on two rows")]
+    fn a_matching_round_cannot_label_two_rows_the_same() {
+        let rows = frames(&[5, 6, 8, 9]);
+        let mut r = matching_of(&rows, 12);
+        r.pairs.as_mut().unwrap().pairs[1].label = "5".into();
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 28));
+    }
+
+    /// The other half of the same failure: two rows showing the same picture,
+    /// whose labels could swap without anybody being able to tell.
+    ///
+    /// Drawn in DIFFERENT TONES on purpose. The two figures serialise
+    /// differently, so a plain comparison of the descriptions would call them
+    /// distinct and let the round ship — and a child looking at two
+    /// bars of three would be told one of them is the four. Tone is what a
+    /// figure means, not what it shows.
+    #[test]
+    #[should_panic(expected = "the same picture on two rows")]
+    fn a_matching_round_cannot_draw_one_picture_twice_in_two_colours() {
+        let bar = |tone| Visual::Bars {
+            bars: vec![Bar { label: "3".into(), value: 3.0, tone }],
+        };
+        let rows = vec![
+            (bar(Tone::Subject), "three".to_string()),
+            (bar(Tone::Other), "four".to_string()),
+            (frames(&[7])[0].0.clone(), "seven".to_string()),
+        ];
+        tests_support::well_formed(
+            &one_round_lesson(matching_of(&rows, 13)),
+            day_index(2026, 12, 28),
+        );
+    }
+
+    /// A label order that repeats an index offers one row's label twice and
+    /// another's never, so a row becomes unpairable and the page never
+    /// finishes. It would not throw while failing, which is why this is checked
+    /// rather than trusted.
+    #[test]
+    #[should_panic(expected = "not a permutation")]
+    fn a_matching_round_label_order_must_be_a_permutation() {
+        let rows = frames(&[5, 6, 8, 9]);
+        let mut r = matching_of(&rows, 14);
+        r.pairs.as_mut().unwrap().shown = vec![0, 0, 1, 2];
+        tests_support::well_formed(&one_round_lesson(r), day_index(2026, 12, 28));
+    }
+
+    /// Two rows is a coin toss wearing four cards: pairing either one forces
+    /// the other, so there is no middle step to think through.
+    #[test]
+    #[should_panic(expected = "wants to be 3 to 5")]
+    fn a_matching_round_of_two_rows_is_refused() {
+        let rows = frames(&[5, 9]);
+        tests_support::well_formed(
+            &one_round_lesson(matching_of(&rows, 15)),
+            day_index(2026, 12, 28),
+        );
     }
 
 }

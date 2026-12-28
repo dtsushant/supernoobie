@@ -1112,6 +1112,155 @@ function fillBench(r, onDone, say) {
 }
 
 // ---------------------------------------------------------------------------
+// match the following
+//
+// The second shape the owner named on 2026-12-27, watching his four-year-old:
+// *"he is very akin to match the following, fil in the missing part kind of
+// thing"*.
+//
+// Every other round on this page asks about ONE picture. This is the only one
+// that asks what tells two pictures APART, and that is a different act: to be
+// sure which frame holds the seven you have to read the one beside it too.
+// Reading a number off a picture is counting. Holding two amounts side by side
+// is comparing, and comparing is where arithmetic starts.
+//
+// ## Three decisions worth the words
+//
+// **Joined pairs leave the columns and stack up underneath.** They could just
+// as easily grey out in place, which is less code. But then the round ends
+// with two empty columns and nothing to look at, and the finished table IS the
+// lesson — four frames each sitting beside its own numeral, in the
+// order they were found. The same reason a fill round leaves the row reading
+// 3, 4, 5, 6, 7 instead of just saying "right".
+//
+// **A wrong join is not fatal and not final.** Both cards are marked as not
+// going together and STAY IN PLAY, and the round is not over until every row
+// is correctly joined. So the page can never finish in a wrong state, and a
+// child who gets one wrong still ends up looking at the true table.
+// `onDone(wrong === 0)` is what the score hears; the screen only ever shows
+// the truth.
+//
+// The mark does not move. `learn.css` says why, next to the answer tiles:
+// rule 7 forbids punishment, and a shake is one. A wrong pair is told apart
+// by a quiet still outline, never by being jostled.
+//
+// **Elimination is the method, not a cheat.** With four rows, pairing the
+// three you are sure of leaves the fourth forced. That is not a hole in the
+// round — working out the last one by ruling out the others is exactly
+// what "which of these is different" teaches, and it is why three rows is the
+// floor in Rust: with two there is no ruling out to do.
+//
+// No timers anywhere. The mark clears on the next touch rather than after
+// 500ms, so a mistake stays visible for exactly as long as the child is still
+// looking at it, and the state is something `check-figures.mjs` can observe
+// rather than something that has already expired by the time it looks.
+function matchBench(r, onDone, say) {
+  const m = r.pairs;
+  const done = h('div', { class: 'mdone' });
+  const pics = h('div', { class: 'mcol mpics' });
+  const labs = h('div', { class: 'mcol mlabs' });
+  const box = h('div', { class: 'matching' }, h('div', { class: 'mcols' }, pics, labs), done);
+
+  let pick = null; // {side, i} -- the one card currently waiting for a partner
+  let wrong = 0;
+  let left = m.rows.length;
+  let live = true;
+
+  // Held in arrays rather than read back off the DOM, for the reason
+  // `fillBench` records: the checker's DOM matches selectors by TAG only, so a
+  // bench that reaches for `.mcard` is a bench no checker can drive.
+  // Real `<button>` elements, not divs wearing `role="button"`. Three reasons
+  // and all of them earned: Enter and Space already work, focus order is
+  // already right, and `check-figures.mjs` can find them — its DOM matches
+  // selectors by TAG, so a bench built from anonymous divs is a bench no
+  // checker can drive, and an unreachable card is exactly as silent as a NaN.
+  const picCards = m.rows.map((row, i) =>
+    h(
+      'button',
+      { class: 'mcard mpic', type: 'button', onclick: () => choose('pic', i) },
+      drawFigure(row.shows)
+    )
+  );
+  const labCards = m.shown.map((owner, k) =>
+    h(
+      'button',
+      { class: 'mcard mlab', type: 'button', onclick: () => choose('lab', k) },
+      h('span', { class: 'mword' }, m.rows[owner].label)
+    )
+  );
+  const cardsOf = (side) => (side === 'pic' ? picCards : labCards);
+
+  function clearPick() {
+    if (pick) cardsOf(pick.side)[pick.i].classList.remove('picked');
+    pick = null;
+  }
+
+  function choose(side, i) {
+    if (!live) return;
+    const card = cardsOf(side)[i];
+    if (card.classList.contains('joined')) return;
+    // Any touch clears the last mistake, so the mark needs no clock.
+    for (const c of picCards) c.classList.remove('apart');
+    for (const c of labCards) c.classList.remove('apart');
+    if (pick && pick.side === side) {
+      // Tapping the same column again moves the selection rather than doing
+      // nothing: a child who picked the wrong frame should be able to change
+      // their mind by touching the right one, not by hunting for a cancel.
+      const was = pick.i;
+      clearPick();
+      if (was === i) return;
+      pick = { side, i };
+      card.classList.add('picked');
+      return;
+    }
+    if (!pick) {
+      pick = { side, i };
+      card.classList.add('picked');
+      return;
+    }
+    const pi = side === 'pic' ? i : pick.i;
+    const lk = side === 'lab' ? i : pick.i;
+    clearPick();
+    join(pi, lk);
+  }
+
+  function join(pi, lk) {
+    const pc = picCards[pi];
+    const lc = labCards[lk];
+    if (m.shown[lk] !== pi) {
+      wrong++;
+      pc.classList.add('apart');
+      lc.classList.add('apart');
+      return;
+    }
+    pc.classList.add('joined');
+    lc.classList.add('joined');
+    pc.disabled = true;
+    lc.disabled = true;
+    // The pair moves out of the columns and into the table building up below.
+    // `append` moves a node in a browser; in the checker's stub it copies, which
+    // costs that script a duplicate figure to sweep and nothing else.
+    done.append(h('div', { class: 'mrow' }, pc, lc));
+    if (say) say(m.rows[pi].label);
+    left--;
+    if (left === 0) {
+      live = false;
+      // Both columns are empty now and hidden, so the rule that separated them
+      // from the finished table has nothing left above it and reads as a stray
+      // line across the top of the page. Said here rather than with `:has`,
+      // which would make a cosmetic detail depend on a selector this file does
+      // not otherwise need.
+      box.classList.add('closed');
+      onDone(wrong === 0);
+    }
+  }
+
+  pics.append(...picCards);
+  labs.append(...labCards);
+  return box;
+}
+
+// ---------------------------------------------------------------------------
 // the hoard
 //
 // Asked for on 2026-12-27, in these words: *"something collected across
@@ -1452,12 +1601,21 @@ function lessonView() {
     );
   }
 
-  // **A fill round makes the figure's gap the answer slot.** `r.fill` carries
-  // the tiles and which one belongs; the learner touches a tile and it drops
-  // into the `?` on the line. Like the placing round it has a right answer and
-  // settles on the first touch, so it moves the kid level (a run of three) and
-  // needs no "move on".
-  if (r.fill) {
+  // **The two shapes that put the answer into the picture itself.**
+  //
+  // A fill round makes the figure's gap the answer slot: `r.fill` carries the
+  // tiles and which one belongs, and the learner touches a tile and watches it
+  // drop into the `?` on the line. A matching round makes the whole table the
+  // answer: `r.pairs` carries the rows, and joining them correctly builds it.
+  //
+  // They share this block because the sheet around them is identical — the
+  // same pips, title, hook, idea-box, prompt and why. Only the bench and the
+  // wording of the verdict differ, which is two ternaries rather than a sixth
+  // copy of forty lines.
+  //
+  // Both settle themselves and have a right answer, so both move the kid level
+  // (a run of three) and neither needs a "move on" button.
+  if (r.fill || r.pairs) {
     const land = (won) => {
       if (run.marks[run.at] !== undefined) return;
       run.marks[run.at] = won;
@@ -1466,7 +1624,17 @@ function lessonView() {
         h(
           'div',
           { class: 'why' },
-          h('span', { class: 'lead' }, won ? 'that fits — and here is why' : 'here is what goes there'),
+          h(
+            'span',
+            { class: 'lead' },
+            won
+              ? r.pairs
+                ? 'all joined — and here is why'
+                : 'that fits — and here is why'
+              : r.pairs
+                ? 'joined in the end — here is the quick way'
+                : 'here is what goes there'
+          ),
           h('p', {}, r.why),
           h(
             'div',
@@ -1479,9 +1647,10 @@ function lessonView() {
       why.querySelector('.btn').focus();
       window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     };
-    const bench = fillBench(r, land, (n) => {
+    const speak = (n) => {
       if (readingAloud(run.track)) speech.say(String(n));
-    });
+    };
+    const bench = r.pairs ? matchBench(r, land, speak) : fillBench(r, land, speak);
     return h(
       'div',
       { class: 'sheet' },

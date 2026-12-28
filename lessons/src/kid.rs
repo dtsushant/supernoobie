@@ -2143,6 +2143,57 @@ fn subitise(s: &mut Seed) -> Lesson {
     // whole and there is nothing to count on, but six to ten is where "the five
     // and some more" lives, and that is the thing being taught.
     let ns = s.spread(3, 10, 5);
+    // Four frames to be joined to four numerals, dropped in the middle of the
+    // lesson as a change of gear.
+    //
+    // This is the first matching round on the site, and subitising is the
+    // reason the shape was worth building. Every round before it shows ONE
+    // frame and asks what it holds; this shows four at once and asks which is
+    // which, and those are not the same skill. Reading "seven" off a frame is
+    // counting on from the five. Deciding that the seven is THIS frame and not
+    // the one beside it means reading both and holding them side by side —
+    // and holding two amounts side by side is where comparing starts, which is
+    // where arithmetic starts.
+    //
+    // All four sit at five or above, so not one of them can be read without
+    // using the full top row: below five a group is simply seen whole and the
+    // round would be testing eyesight rather than the skill.
+    let four = s.spread(5, 10, 4);
+    let frames: Vec<(Visual, String)> = four
+        .iter()
+        .map(|&n| {
+            (
+                Visual::Dots { rows: 2, cols: 5, lit: n as u32, pair: false, struck: 0 },
+                n.to_string(),
+            )
+        })
+        .collect();
+    let rows: Vec<(Visual, &str)> =
+        frames.iter().map(|(v, l)| (v.clone(), l.as_str())).collect();
+    let said = four
+        .iter()
+        .map(|&n| {
+            if n == 5 {
+                format!("{n} is the top row and nothing under it")
+            } else {
+                format!("{n} is five and {} more", n - 5)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let matching = Round::matching(
+        s,
+        "Join each frame to its number.",
+        &rows,
+        format!(
+            "Don't count any of them from one. Find the full top row first \u{2014} every frame \
+             here has one \u{2014} and then you are only ever counting the few underneath: \
+             {said}. Matching asks more of you than four separate questions would, because \
+             to be sure which frame is which you have to read the one next to it too, and \
+             holding two amounts side by side is the step all this counting has been \
+             building towards."
+        ),
+    );
     for &n in ns.iter() {
         let over = n > 5;
         rounds.push(Round::numeric(
@@ -2172,6 +2223,11 @@ fn subitise(s: &mut Seed) -> Lesson {
             },
         ));
     }
+    // Dropped in at four, not at the front. Matching is the hardest round here
+    // and front-loading it would meet a child with the escalation before the
+    // skill; by the fourth round three frames have been read one at a time, so
+    // reading four at once is a step up from something rather than a cold start.
+    rounds.insert(3, matching);
     Lesson {
         slug: "subitise".into(),
         title: "See it, don't count it".into(),
@@ -7695,7 +7751,15 @@ mod tests {
                             l.slug
                         );
                     }
-                    assert!(r.visual.is_some(), "{} round {i}: nothing to count", l.slug);
+                    // Something to look at, or there is nothing a non-reader
+                    // can answer from. A matching round keeps its figures in
+                    // its rows rather than in `visual`, and it brings several,
+                    // so it clears this bar from the other direction.
+                    assert!(
+                        r.visual.is_some() || r.pairs.is_some(),
+                        "{} round {i}: nothing to count",
+                        l.slug
+                    );
                 }
 
                 // **At level 1 the figure IS the question, so one figure cannot
@@ -7746,6 +7810,36 @@ mod tests {
                         );
                     }
                     seen.push((drawn, answer));
+                }
+                // A matching round's rows go into the same ledger, each
+                // figure answered by its own label.
+                //
+                // Not thoroughness for its own sake: `subitise` now draws
+                // ten-frames in BOTH shapes in the same lesson — five
+                // counted one at a time and four to be joined to numerals —
+                // from two separate shuffles that will overlap. A frame of
+                // seven answered 7 by one round and labelled 8 by the other is
+                // exactly the 2026-12-17 trap, rebuilt inside a single lesson
+                // where it would be even harder to spot. This is the line that
+                // makes that impossible.
+                for (i, r) in l.rounds.iter().enumerate() {
+                    let Some(m) = &r.pairs else { continue };
+                    for row in &m.pairs {
+                        let mut drawn = String::new();
+                        row.shows.json(&mut drawn);
+                        if let Some((_, other)) =
+                            seen.iter().find(|(dr, a)| *dr == drawn && *a != row.label)
+                        {
+                            panic!(
+                                "{} day {d} attempt {attempt} round {i}: a row of this matching \
+                                 round is labelled {}, but the same figure is answered {other} \
+                                 elsewhere in the lesson. At level 1 the picture has to say \
+                                 which question it is.\n  figure: {drawn}",
+                                l.slug, row.label
+                            );
+                        }
+                        seen.push((drawn, row.label.clone()));
+                    }
                 }
             }
         }
