@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 45;
+pub const POOL: usize = 46;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -145,7 +145,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         41 => taylor_series(&mut s),
         42 => sine_and_cosine(&mut s),
         43 => fourier(&mut s),
-        _ => permutations(&mut s),
+        44 => permutations(&mut s),
+        _ => symmetry(&mut s),
     }
 }
 
@@ -7613,6 +7614,195 @@ fn permutations(s: &mut Seed) -> Lesson {
                    ways; arranging k of them stops the product at k terms. Order matters here, it explodes \
                    faster than any power, and dividing those orders back out is exactly how you reach a \
                    combination."
+            .into(),
+    }
+}
+
+/// Symmetry -- the lesson the seventh figure kind was built for.
+///
+/// `Visual::Shape` arrived on 2026-12-28 with a `folds` field that drew and
+/// that nothing used; the brief named symmetry as the lesson it was waiting
+/// for, twice. This is it. A line of symmetry is a fold that lands the shape
+/// exactly on itself, and counting them is the doorway a schoolchild has to
+/// the single most reusable idea in mathematics and physics: what stays the
+/// same when something moves.
+///
+/// Why grown rather than kid: the answer -- how many folds match -- is not
+/// visible in the figure the way a kid lesson requires (you have to IMAGINE
+/// the fold), so it belongs on the track that asks you to see the idea rather
+/// than count it off the page. The rounds lean on the real misconceptions: a
+/// rectangle's diagonals are not symmetry lines, and a line through a vertex
+/// and the opposite edge is ONE line, not two.
+///
+/// The question figures carry no fold lines -- drawing them would hand over
+/// the answer -- except the first, which shows a square's four folds so the
+/// word "symmetry line" has a picture before it is asked about.
+fn symmetry(s: &mut Seed) -> Lesson {
+    // A regular n-gon, corners in order, radius 4, nudged so none sits at a
+    // silly angle. Pure f64 trig from std -- no dependency, like everything
+    // here. `well_drawn` guarantees it is convex and has an inside; a regular
+    // polygon always is.
+    let regular = |n: i64| -> Vec<(f64, f64)> {
+        let r = 4.0;
+        // Start at the top for an even n (flat-ish bottom), point-up for odd.
+        let start = std::f64::consts::FRAC_PI_2;
+        (0..n)
+            .map(|k| {
+                let a = start + 2.0 * std::f64::consts::PI * (k as f64) / (n as f64);
+                (r * a.cos(), r * a.sin())
+            })
+            .collect()
+    };
+    let shape = |pts: Vec<(f64, f64)>, folds: Vec<Seg>| -> Visual {
+        Visual::Shape { pts, sides: Vec::new(), folds, grid: false, tone: Tone::Subject }
+    };
+    let fold = |from: (f64, f64), to: (f64, f64)| Seg { from, to, label: String::new(), tone: Tone::Key };
+
+    let mut rounds = Vec::new();
+
+    // 1. The intro, and the only figure that shows its folds. A square with its
+    //    four symmetry lines drawn, so "a line of symmetry" has a picture before
+    //    it is ever asked for. Here the answer IS on the page -- count the
+    //    dashed lines -- which is the point: this round defines the word.
+    let sq = vec![(0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (0.0, 6.0)];
+    let sq_folds = vec![
+        fold((3.0, 0.0), (3.0, 6.0)),
+        fold((0.0, 3.0), (6.0, 3.0)),
+        fold((0.0, 0.0), (6.0, 6.0)),
+        fold((6.0, 0.0), (0.0, 6.0)),
+    ];
+    rounds.push(Round::numeric(
+        s,
+        "Each dashed line folds this square so the two halves land exactly on each other. How many are there?",
+        Some(shape(sq, sq_folds)),
+        4,
+        &[2, 6],
+        "Four. A square folds onto itself across its vertical midline, its horizontal midline, and \
+         each of its two diagonals -- four different folds, each one a line of symmetry. That is all \
+         a line of symmetry is: a crease where the shape lands back on itself, a mirror the shape \
+         does not notice. Every other round hides these lines, because the skill is seeing them \
+         without being shown.",
+    ));
+
+    // The rest: no folds drawn. Each is one shape with a distinct count, so no
+    // two rounds are the same question. Dealt once, in a shuffled order, so the
+    // sequence moves with the day without any round repeating.
+    let rect = vec![(0.0, 0.0), (6.0, 0.0), (6.0, 3.0), (0.0, 3.0)];
+    let iso = vec![(0.0, 0.0), (4.0, 0.0), (2.0, 3.2)];
+    let rest: Vec<(Visual, i64, Vec<i64>, String)> = vec![
+        (
+            shape(rect, Vec::new()),
+            2,
+            vec![4, 1],
+            "Two. A (non-square) rectangle folds onto itself across the vertical midline and the \
+             horizontal midline -- and that is all. The diagonals are the trap: fold a long \
+             rectangle along a diagonal and a long side lands across a short side, so the halves do \
+             NOT match. Only a square, with all sides equal, has diagonals that are symmetry lines. \
+             So a rectangle has two, not four."
+                .into(),
+        ),
+        (
+            shape(regular(3), Vec::new()),
+            3,
+            vec![6, 1],
+            "Three. An equilateral triangle has one symmetry line through each corner, running to the \
+             midpoint of the opposite side -- three corners, three lines. The tempting answer is six, \
+             from counting a line through a corner and a line to the opposite edge as two different \
+             things: they are the same line. Count lines, not ends."
+                .into(),
+        ),
+        (
+            shape(iso, Vec::new()),
+            1,
+            vec![3, 0],
+            "One. This triangle has two equal sides and a different third, so it folds onto itself in \
+             exactly one way: down the middle, from the apex to the midpoint of the base. It is not \
+             three (that is the equilateral triangle, where all three sides match) and not zero -- a \
+             shape with a pair of equal sides always has the one fold between them. The number of \
+             symmetry lines is a fingerprint of how regular a shape is."
+                .into(),
+        ),
+        (
+            shape(regular(5), Vec::new()),
+            5,
+            vec![10, 4],
+            "Five. A regular pentagon has one symmetry line through each corner to the middle of the \
+             opposite side: five corners, five lines. A regular n-sided shape has exactly n lines of \
+             symmetry -- the count equals the number of sides. Ten is the double-counting error again \
+             (each line has two ends); four is simply a miscount."
+                .into(),
+        ),
+        (
+            shape(regular(6), Vec::new()),
+            6,
+            vec![3, 12],
+            "Six. A regular hexagon has six: three run corner-to-opposite-corner and three run \
+             edge-midpoint-to-edge-midpoint, which is why it is easy to see only three of them. A \
+             regular n-gon has n lines of symmetry, so a hexagon has six, a heptagon seven, and a \
+             circle -- the limit -- has infinitely many, which is exactly what makes it the most \
+             symmetric shape of all."
+                .into(),
+        ),
+    ];
+    for i in s.order(rest.len()) {
+        let (visual, right, wrong, why) = &rest[i];
+        rounds.push(Round::numeric(
+            s,
+            "How many lines of symmetry does this shape have -- folds where the two halves land exactly on each other?",
+            Some(visual.clone()),
+            *right,
+            wrong,
+            why.clone(),
+        ));
+    }
+
+    Lesson {
+        slug: "symmetry".into(),
+        title: "Folding a shape onto itself".into(),
+        hook: "A line of symmetry is a fold where the two halves land exactly on each other. Counting \
+               them is the first step into the deepest idea in mathematics: what stays the same when \
+               things move."
+            .into(),
+        idea: vec![
+            "A line of symmetry is a fold that lands a shape exactly on itself -- a crease where one \
+             half is the mirror of the other. More generally, a symmetry is ANY motion that leaves a \
+             thing looking unchanged: a flip across a line, or a turn about a point. A square has four \
+             symmetry lines and also looks the same after a quarter turn; an equilateral triangle has \
+             three lines and a third turn. The quiet surprise is that these motions combine -- do one \
+             flip then another and the result is a turn -- and that every one of them can be undone. A \
+             set of moves you can combine and reverse is a GROUP, and the symmetries of any shape form \
+             one."
+                .into(),
+            "People decorated with symmetry for thousands of years -- friezes, tilings, the seventeen \
+             wallpaper patterns -- long before anyone studied it as mathematics. That came in the \
+             1800s, when Evariste Galois, working out which equations can be solved by a formula, \
+             found that the answer lived not in the equation but in the symmetries of its solutions; \
+             and Felix Klein, in his 1872 Erlangen programme, proposed that a geometry simply IS its \
+             group of symmetries -- the properties worth studying are the ones its motions leave \
+             unchanged. Symmetry stopped being a decoration and became the organising idea."
+                .into(),
+            "It is worth learning because symmetry is the precise form of 'what stays the same when \
+             something changes', and that turns out to be the most powerful question in science. Its \
+             sharpest statement is Noether's theorem (1918): every continuous symmetry of the laws of \
+             physics is a conservation law. Because the laws do not change from place to place, \
+             momentum is conserved; because they do not change over time, energy is conserved. \
+             Conservation of energy is not a separate fact bolted on -- it is the symmetry of time, \
+             read as arithmetic. Learn to see symmetry and you are learning to see what is protected."
+                .into(),
+            "You meet it everywhere structure is preserved: crystallography classifies every crystal \
+             by its symmetry group (there are exactly 230 in three dimensions), chemistry reads a \
+             molecule's spectrum off its symmetries, particle physics builds its whole Standard Model \
+             on 'gauge' symmetries, and error-correcting codes and Rubik's-cube solutions are group \
+             theory in disguise. Its nearest neighbour here is the plain reflections and rotations you \
+             already know from a mirror and a turntable, and the regular polygons from school -- this \
+             lesson just counts them carefully and names what counting them is the start of."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A line of symmetry is a fold that lands a shape on itself; a regular n-sided shape has \
+                   n of them, a rectangle has two (never the diagonals), an isosceles triangle one. Counting \
+                   these flips and turns -- moves you can combine and undo -- is the first step into group \
+                   theory, and through Noether into why energy is conserved."
             .into(),
     }
 }

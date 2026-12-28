@@ -228,6 +228,11 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("build-xor", &["xor"]),
     ("counting-in-base-two", &["place-value", "bits"]),
     ("half-adder", &["build-xor", "counting-in-base-two"]),
+    // Symmetry assumes you can see a shape with edges (perimeter draws the
+    // outline the fold runs across) and the idea of a half (halving), which is
+    // what a fold makes. Added 2026-12-28, the lesson the Shape renderer's fold
+    // lines were built for.
+    ("symmetry", &["perimeter", "halving"]),
 ];
 
 /// Nodes in the ladder that have no lesson behind them yet — **the missing
