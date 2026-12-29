@@ -223,6 +223,7 @@
           },
           'this is me',
         ),
+        h('a', { href: '/play' }, 'take them to the gap'),
         h('a', { href: '/' }, 'back'),
       ),
       h('p', { class: 'said' }, ''),

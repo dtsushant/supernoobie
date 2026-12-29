@@ -11,6 +11,9 @@ description = "The studio in a browser: the drawing stays in Rust, the interface
 easel = { path = "../easel" }
 plotkit = { path = "../plotkit" }
 shapes = { path = "../shapes" }
+# The mechanics of the game. Closed-form, so the server can hand the page an
+# answer rather than the page simulating anything.
+physics = { path = "../physics" }
 # The day's mathematics. Zero dependencies of its own: it decides what is
 # taught and what the numbers are, and knows nothing about HTTP.
 lessons = { path = "../lessons" }

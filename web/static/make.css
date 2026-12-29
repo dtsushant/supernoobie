@@ -200,3 +200,32 @@ svg.cutout .vent {
 .waiting {
   color: var(--faint);
 }
+
+/* ---- the gap ------------------------------------------------------------ */
+
+svg.world {
+  max-width: none;
+  width: 100%;
+}
+
+svg.world .ledge {
+  fill: var(--panel-2);
+  stroke: var(--edge);
+  stroke-width: 0.02;
+}
+
+svg.world .arc {
+  fill: none;
+  stroke: var(--other);
+  stroke-width: 0.06;
+  stroke-linecap: round;
+  stroke-dasharray: 0.18 0.16;
+  opacity: 0.8;
+}
+
+.knob .reading {
+  text-align: center;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.05rem;
+}

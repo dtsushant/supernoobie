@@ -1060,6 +1060,7 @@ dependencies = [
  "axum",
  "easel",
  "lessons",
+ "physics",
  "plotkit",
  "serde",
  "serde_json",

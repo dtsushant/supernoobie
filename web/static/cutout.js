@@ -129,5 +129,16 @@
     return svg;
   }
 
+  // The same character as a <g> you can put somewhere, for the game, where
+  // they are one object in a world rather than the whole picture. Drawn in
+  // character units with the feet at the group's own origin, so the caller
+  // only has to translate and scale.
+  function cutoutGroup(who) {
+    const g = el('g', { class: 'who' });
+    for (const p of who.parts) g.appendChild(piece(p, (y) => -y));
+    return g;
+  }
+
   window.drawCutout = drawCutout;
+  window.cutoutGroup = cutoutGroup;
 })();

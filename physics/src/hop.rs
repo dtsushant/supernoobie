@@ -44,6 +44,7 @@
 
 use crate::fall::Fall;
 use plotkit::{Cx, Shape};
+use std::f64::consts::TAU;
 
 /// A push delivered at an instant: a change in velocity, not a speed.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -222,6 +223,38 @@ impl Hop {
         best
     }
 
+    /// The best angle at this speed, and how far it carries — found by
+    /// looking, because with air in the way there is no formula for it.
+    ///
+    /// This is the function a level designer needs and a player must never
+    /// see. A gap set beyond what `furthest` returns cannot be crossed, and a
+    /// level that cannot be beaten teaches a child the wrong lesson about
+    /// themselves — the same reason `every_puzzle_has_an_answer` was built
+    /// before the gate toy it guards.
+    pub fn furthest(fall: Fall, from: Cx, speed: f64, floor: f64) -> (f64, f64) {
+        let mut best = (0.0, f64::NEG_INFINITY);
+        // One degree is finer than any angle a finger can set.
+        for d in 1..90 {
+            let a = d as f64 * TAU / 360.0;
+            let hop = Hop::aimed(fall, from, speed, a);
+            if let Some(r) = hop.range(floor) {
+                if r > best.1 {
+                    best = (a, r);
+                }
+            }
+        }
+        best
+    }
+
+    /// Whether a gap from `near` to `far` can be crossed at this speed.
+    ///
+    /// Deliberately asks for a margin: a gap you clear only at exactly the
+    /// perfect angle is a gap nobody clears.
+    pub fn clearable(fall: Fall, from: Cx, speed: f64, far: f64, floor: f64) -> bool {
+        let (_, reach) = Hop::furthest(fall, from, speed, floor);
+        from.re + reach > far + 0.15 * reach
+    }
+
     /// The arc it flies, as a curve.
     pub fn path(&self, floor: f64) -> Shape {
         let until = self.lands(floor).unwrap_or(10.0).max(1e-6);
@@ -235,7 +268,7 @@ impl Hop {
 mod tests {
     use super::*;
     use crate::fall::gravity::EARTH;
-    use std::f64::consts::TAU;
+
 
     fn deg(d: f64) -> f64 {
         d * TAU / 360.0
@@ -458,6 +491,55 @@ mod tests {
             let b = drop.at(Cx::new(0.0, 10.0), 0.0, t);
             assert!((a - b).abs() < 1e-12, "at {t}: {a} against {b}");
         }
+    }
+
+    /// ★ The guarantee every level must be built through. A gap set past
+    /// what `furthest` reaches cannot be crossed at any angle, so no level
+    /// may ever be allowed to set one.
+    #[test]
+    fn a_gap_past_the_furthest_throw_cannot_be_crossed_at_any_angle() {
+        let f = Fall::vacuum(EARTH);
+        let from = Cx::new(0.0, 0.0);
+        for speed in [6.0, 9.0, 12.0, 15.0] {
+            let (_, reach) = Hop::furthest(f, from, speed, 0.0);
+            // Nothing beats the best, by definition -- but check it, because
+            // this is the sentence the whole level design rests on.
+            for d in 1..90 {
+                let r = Hop::aimed(f, from, speed, d as f64 * TAU / 360.0)
+                    .range(0.0)
+                    .unwrap();
+                assert!(
+                    r <= reach + 1e-9,
+                    "at speed {speed}, {d} degrees reached {r} but furthest \
+                     claimed only {reach}"
+                );
+            }
+            assert!(!Hop::clearable(f, from, speed, reach, 0.0));
+            assert!(Hop::clearable(f, from, speed, reach * 0.5, 0.0));
+        }
+    }
+
+    /// In a vacuum the best angle `furthest` finds is the one everybody knows.
+    #[test]
+    fn the_furthest_angle_in_a_vacuum_is_forty_five() {
+        let (a, _) = Hop::furthest(Fall::vacuum(EARTH), Cx::new(0.0, 0.0), 10.0, 0.0);
+        let deg = a * 360.0 / TAU;
+        assert!((deg - 45.0).abs() <= 1.0, "it found {deg} degrees");
+    }
+
+    /// Thrown from up high, the best angle is below 45 -- you are already
+    /// being given the height, so you spend less buying it.
+    #[test]
+    fn from_a_ledge_the_best_angle_is_lower() {
+        let f = Fall::vacuum(EARTH);
+        let (level, _) = Hop::furthest(f, Cx::new(0.0, 0.0), 10.0, 0.0);
+        let (ledge, _) = Hop::furthest(f, Cx::new(0.0, 4.0), 10.0, 0.0);
+        assert!(
+            ledge < level,
+            "from a ledge it chose {} and from the ground {}",
+            ledge * 360.0 / TAU,
+            level * 360.0 / TAU
+        );
     }
 
     /// The apex of a level 45-degree hop sits halfway along it.

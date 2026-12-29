@@ -254,6 +254,9 @@ async fn main() {
         .route("/make.css", get(make_css))
         .route("/cutout.js", get(cutout_js))
         .route("/make/who.json", get(who_json))
+        .route("/play", get(play_page))
+        .route("/play.js", get(play_js))
+        .route("/play/hop.json", get(hop_json))
         .route("/learn/day.json", get(learn::day_json))
         // Both absent unless `STUDIO_TRACE` is set -- see [`trace`].
         .route("/tell", post(tell))
@@ -338,6 +341,7 @@ fn assets_version() -> u64 {
             include_str!("../static/cutout.js"),
             include_str!("../static/make.js"),
             include_str!("../static/make.css"),
+            include_str!("../static/play.js"),
         ] {
             for b in part.as_bytes() {
                 h ^= *b as u64;
@@ -364,7 +368,8 @@ fn served(html: &'static str) -> impl IntoResponse {
             .replace("/figure.js", &format!("/figure.js?v={v}"))
             .replace("/cutout.js", &format!("/cutout.js?v={v}"))
             .replace("/make.js", &format!("/make.js?v={v}"))
-            .replace("/make.css", &format!("/make.css?v={v}")),
+            .replace("/make.css", &format!("/make.css?v={v}"))
+            .replace("/play.js", &format!("/play.js?v={v}")),
     )
 }
 
@@ -447,6 +452,20 @@ async fn cutout_js() -> impl IntoResponse {
     )
 }
 
+async fn play_page() -> impl IntoResponse {
+    served(include_str!("../static/play.html"))
+}
+
+async fn play_js() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/play.js"),
+    )
+}
+
 async fn make_css() -> impl IntoResponse {
     (
         [
@@ -454,6 +473,88 @@ async fn make_css() -> impl IntoResponse {
             (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
         ],
         include_str!("../static/make.css"),
+    )
+}
+
+#[derive(Deserialize)]
+struct HopAsk {
+    c: Option<String>,
+    angle: Option<f64>,
+    speed: Option<f64>,
+    gap: Option<f64>,
+    puff: Option<f64>,
+}
+
+/// One throw, solved. The page draws the answer; it never works one out.
+///
+/// The arc comes back as points already sampled, because the alternative is
+/// the page holding its own copy of the equations -- which is the exact
+/// mirror that has cost this project a screenshot every time it has been
+/// allowed to happen.
+async fn hop_json(Query(q): Query<HopAsk>) -> impl IntoResponse {
+    use physics::fall::{gravity::EARTH, Fall};
+    use physics::hop::Hop;
+    use plotkit::Cx;
+    use shapes::cutout::Character;
+
+    let who = match q.c.as_deref() {
+        Some(c) if !c.is_empty() => Character::from_code(c),
+        _ => Character::starter(),
+    };
+    // A finger cannot set more than a degree, and the extremes are no fun:
+    // nothing at 2 degrees and nothing at 89 either.
+    let angle = q.angle.unwrap_or(45.0).clamp(5.0, 85.0);
+    let speed = q.speed.unwrap_or(9.0).clamp(4.0, 14.0);
+    let fall = Fall::vacuum(EARTH);
+    let from = Cx::new(0.0, 0.0);
+    let mut hop = Hop::aimed(fall, from, speed, angle.to_radians());
+    // One puff, mid-air, straight along the way they are already going --
+    // which is the moment velocity stops being a number.
+    if let Some(t) = q.puff {
+        if t > 0.0 {
+            let v = hop.velocity(t);
+            let push = if v.abs() > 1e-9 {
+                v * Cx::new(3.0 / v.abs(), 0.0)
+            } else {
+                Cx::new(3.0, 0.0)
+            };
+            hop = hop.puff(t, push);
+        }
+    }
+    let lands = hop.lands(0.0).unwrap_or(0.0);
+    let range = hop.at(lands).re;
+    let (apex_t, apex) = hop.apex(0.0);
+    // The gap is clamped to something this speed can actually beat, so the
+    // sandbox can never set one nobody can cross.
+    let (_, best) = Hop::furthest(fall, from, speed, 0.0);
+    let gap = q.gap.unwrap_or(4.0).clamp(1.0, best * 0.85);
+
+    let n = 96;
+    let mut pts = String::new();
+    for k in 0..=n {
+        let t = lands * k as f64 / n as f64;
+        let p = hop.at(t);
+        if k > 0 {
+            pts.push(',');
+        }
+        pts.push_str(&format!("[{:.3},{:.3}]", p.re, p.im));
+    }
+    let body = format!(
+        "{{\"who\":{},\"angle\":{angle:.1},\"speed\":{speed:.1},\
+         \"gap\":{gap:.3},\"range\":{range:.3},\"lands\":{lands:.3},\
+         \"clears\":{},\"apex\":[{:.3},{:.3}],\"apexAt\":{apex_t:.3},\
+         \"furthest\":{best:.3},\"path\":[{pts}]}}",
+        who.json(),
+        range > gap,
+        apex.re,
+        apex.im
+    );
+    (
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        body,
     )
 }
 
