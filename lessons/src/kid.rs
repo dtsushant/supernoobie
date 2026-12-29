@@ -4515,10 +4515,17 @@ fn middle(s: &mut Seed) -> Lesson {
     for &mid in mids.iter() {
         let half = 2 + mid % 4; // 2..=5, so the ends never collide with the middle
         let (lo, hi) = (mid - half, mid + half);
-        rounds.push(Round::numeric(
-            s,
-            format!("What is halfway between {lo} and {hi}?"),
-            Some(Visual::Line {
+        // A PLACING round since 2026-12-29, not a four-button question. The
+        // middle is a spot on the line, so the honest way to answer is to put a
+        // finger ON it -- which is also what the owner asked for, watching a
+        // child tire of tapping one of four. There are no distractors to
+        // eliminate: you cannot be right by ruling out, only by finding the
+        // place. `Round::place` guarantees `mid` sits on a tick the line really
+        // draws (it is a whole number between the ends, and the line steps by
+        // one), so the answer can always be touched.
+        rounds.push(Round::place(
+            format!("Put your finger on the middle of {lo} and {hi}."),
+            Visual::Line {
                 from: (lo - 1) as f64,
                 to: (hi + 1) as f64,
                 step: 1.0,
@@ -4528,12 +4535,8 @@ fn middle(s: &mut Seed) -> Lesson {
                     Mark { at: lo as f64, label: lo.to_string(), tone: Tone::Subject },
                     Mark { at: hi as f64, label: hi.to_string(), tone: Tone::Other },
                 ],
-            }),
-            mid,
-            // One either side of the middle, and the SUM of the ends -- the
-            // "added them instead of averaging" slip. The sum is always 2\u{d7}
-            // the middle, so it never collides with the answer.
-            &[mid - 1, mid + 1, lo + hi],
+            },
+            mid as f64,
             format!(
                 "{mid}. Step in from both ends at the same time \u{2014} {lo} and {hi}, then \
                  {} and {}, and so on \u{2014} and they meet in the middle at {mid}. It sits the \
@@ -6627,27 +6630,32 @@ fn negatives(s: &mut Seed) -> Lesson {
     let mags = s.spread(1, 9, 6);
     for (i, &m) in mags.iter().enumerate() {
         // A window just wide enough to show the number and its mirror, with a
-        // tick of air each side so neither sits on the edge. Both marks are well
-        // inside [from, to].
-        let line = |given: i64, ask: i64, given_label: String| Visual::Line {
+        // tick of air each side so neither sits on the edge. The given number
+        // is marked and zero is a quiet landmark in the middle; the opposite is
+        // left UNmarked, because finding it is the whole exercise now.
+        //
+        // A PLACING round since 2026-12-29. The opposite of a number is a place
+        // on the line -- the mirror of the given number across zero -- so the
+        // truthful way to answer is to put a finger ON it, counting the same
+        // distance out the other side. Four buttons let a child be right by
+        // elimination without ever locating the mirror; placing cannot be.
+        // `Round::place` guarantees the target sits on a drawn tick: it is a
+        // whole number inside the window and the line steps by one.
+        let line = |given: i64, given_label: String| Visual::Line {
             from: (-(m + 2)) as f64,
             to: (m + 2) as f64,
             step: 1.0,
             marks: vec![
+                Mark { at: 0.0, label: "0".into(), tone: Tone::Quiet },
                 Mark { at: given as f64, label: given_label, tone: Tone::Other },
-                Mark { at: ask as f64, label: "?".into(), tone: Tone::Key },
             ],
         };
         if i % 2 == 0 {
             // The opposite of a POSITIVE is a negative.
-            rounds.push(Round::numeric(
-                s,
-                format!("What is the opposite of {m}?"),
-                Some(line(m, -m, m.to_string())),
-                -m,
-                // `m` is "forgot the sign"; 0 is "the opposite is nothing". Both
-                // are the real wrong idea, both clear of the answer.
-                &[m, 0],
+            rounds.push(Round::place(
+                format!("Put your finger on the opposite of {m}."),
+                line(m, m.to_string()),
+                (-m) as f64,
                 format!(
                     "\u{2212}{m}. The opposite of a number sits the same distance from zero, but \
                      on the other side \u{2014} so {m} steps RIGHT of zero becomes {m} steps LEFT, \
@@ -6658,12 +6666,10 @@ fn negatives(s: &mut Seed) -> Lesson {
             ));
         } else {
             // ...and the opposite of a NEGATIVE is back to the positive.
-            rounds.push(Round::numeric(
-                s,
-                format!("What is the opposite of \u{2212}{m}?"),
-                Some(line(-m, m, format!("\u{2212}{m}"))),
-                m,
-                &[-m, 0],
+            rounds.push(Round::place(
+                format!("Put your finger on the opposite of \u{2212}{m}."),
+                line(-m, format!("\u{2212}{m}")),
+                m as f64,
                 format!(
                     "{m}. The opposite of \u{2212}{m} is {m}, because turning round twice leaves you \
                      facing the way you started: zero is the mirror, and {m} and \u{2212}{m} are each \
