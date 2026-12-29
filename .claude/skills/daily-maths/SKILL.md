@@ -462,6 +462,54 @@ is closed-form, Rust can hand the browser an answer. WASM becomes the move when
 the physics stops being closed-form — cloth, fluid, rigid bodies — which is
 later, and is the five-year arc rather than this week.
 
+#### The aiming round, 29 Dec — the first gesture with no verdict
+
+`Round.aim`, and it is different in kind from the six before it. Counting,
+placing, filling, matching and choosing all end in a judgement. **This one ends
+in a landing.** A short jump is not wrong, it is *short*, by a number of metres
+the page reports; and the round can only END by succeeding. The score remembers
+the attempt, the pit says the rest.
+
+**It opens `adding-vectors` — `insert(0, ..)`, not `push`, and the idea box
+stays folded when the round is an aiming one.** Reaching it by `push` put six
+paragraphs and five questions in front of a reader before they could touch
+anything, which is exactly the shape of the 29 Dec complaint. The check
+`adding-vectors no longer OPENS with the round you do` guards the order,
+because nothing else anywhere would notice a later edit moving it.
+
+**The two promises, which pull against each other — assert both:**
+
+| | why it must hold |
+|---|---|
+| some angle in range **does** get across | a gap nobody can clear teaches a child the one thing this site must never teach them |
+| some angle in range does **not** | a gap you clear however you aim is a cutscene, and it quietly teaches that the angle does not matter — the opposite of the lesson |
+
+Also: one knob, never two. A round with two knobs teaches neither, because a
+failure never says which knob was wrong.
+
+**The mirror, and the rule for every future one.** `lessons` has zero
+dependencies and that is the point of it, so `Aim` carries its own
+`v^2 sin(2t)/g` rather than borrowing `physics`. That is a mirror, and every
+mirror here has eventually drifted. So `web` — the one crate that holds both —
+carries **`the_lesson_agrees_with_the_engine`**, checking the formula against
+`physics::hop::Hop` at every angle a finger can set. Moving gravity from 9.81
+to 9.80 in `lessons` alone fails it.
+
+> **When purity and one-source-of-truth collide, keep the purity and add a
+> test in the crate that can see both sides.** Do not quietly add a dependency
+> to `lessons`.
+
+`gap.js` was extracted **before** the second caller existed, not after — the
+lesson bench and `/play` draw the same picture.
+
+#### The sabotage trap, met for the third time
+
+`check-figures.mjs` fetches from the **running server**. A sabotage that edits
+Rust and does not rebuild and restart proves nothing, and prints a clean run
+that looks like proof. This cost a false "verified" on the placing round
+(27 Dec), on the vessel (28 Dec), and again here. **Rebuild, restart, then
+sabotage.**
+
 #### Where the story plugs in, for whenever he brings one
 
 He is writing it and asked to be told when we are ready to integrate. The
