@@ -62,6 +62,9 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("matching", &[]),
     ("bits", &[]),
     // ---- what counting immediately lets you do ----------------------------
+    // Telling shapes apart by counting their corners -- counting applied to
+    // the pointy bits of a polygon, so it assumes only that you can count.
+    ("shapes", &["how-many"]),
     ("biggest", &["more-or-fewer"]),
     ("nearer", &["how-many", "more-or-fewer"]),
     ("one-more-one-less", &["how-many"]),

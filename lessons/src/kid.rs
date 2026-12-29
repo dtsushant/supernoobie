@@ -42,6 +42,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, how_many),
     (1, zero),
     (1, subitise),
+    (1, shapes),
     (1, more_or_fewer),
     (1, biggest),
     (1, one_more_one_less),
@@ -2245,6 +2246,173 @@ fn subitise(s: &mut Seed) -> Lesson {
         ],
         takeaway: "Learn the full five on sight. Then every number up to ten is just the \
                    five and a little bit more."
+            .into(),
+        rounds,
+    }
+}
+
+/// Shapes told apart by counting their corners -- the first lesson on the kid
+/// shelf whose figure is a SHAPE rather than a count, a length or a position.
+///
+/// Built 2026-12-29 for two reasons at once. The thinnest pool is level 1, the
+/// non-reader's, and the owner had said the shapes were "all plain and
+/// repeating" -- which was literally true, because the seventh figure kind
+/// (`Visual::Shape`, added 2026-12-28) was being used by `perimeter` alone and
+/// by nothing a four-year-old would ever reach. A polygon is the most
+/// recognisable thing a small child draws, and until now the shelf could not
+/// show one.
+///
+/// It is a counting lesson wearing a new coat, on purpose. A corner is a thing
+/// you touch once as you walk the edge, exactly like a dot, so the gesture the
+/// child already owns transfers straight onto a shape -- and the number of
+/// corners is what the names triangle, square, pentagon, hexagon actually MEAN.
+/// Telling the shapes apart by counting, before ever learning a name, is the
+/// honest order: the name is a shortcut for the count, not the other way round.
+///
+/// Level 1, so every rule the non-reader needs holds: the answer is countable
+/// in the figure, the choices are numerals, the prompts are three words, and no
+/// two rounds share a figure while wanting different answers -- a triangle
+/// answers three wherever it is drawn. The last round is a shape that LEANS,
+/// which looks nothing like a tidy square and still has four corners, so a
+/// child learns that corners do not care whether a shape is neat.
+fn shapes(s: &mut Seed) -> Lesson {
+    // Regular-ish polygons, each with a different number of corners, so no two
+    // figures are the same and every answer is honestly readable by counting.
+    // Coordinates are floats and need not be whole numbers -- the ANSWER, the
+    // corner count, is a whole number whatever the corners sit on, which is the
+    // rule that matters. All convex, so no edges cross and `well_drawn` is
+    // content.
+    let shape = |pts: Vec<(f64, f64)>| Visual::Shape {
+        pts,
+        sides: Vec::new(),
+        folds: Vec::new(),
+        grid: false,
+        tone: Tone::Subject,
+    };
+    let triangle = || shape(vec![(2.0, 0.0), (4.0, 3.5), (0.0, 3.5)]);
+    let square = || shape(vec![(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)]);
+    let pentagon = || {
+        shape(vec![
+            (2.0, 0.0),
+            (3.9, 1.38),
+            (3.18, 3.62),
+            (0.82, 3.62),
+            (0.1, 1.38),
+        ])
+    };
+    let hexagon = || {
+        shape(vec![
+            (2.0, 0.0),
+            (3.73, 1.0),
+            (3.73, 3.0),
+            (2.0, 4.0),
+            (0.27, 3.0),
+            (0.27, 1.0),
+        ])
+    };
+
+    let mut rounds = vec![
+        Round::numeric(
+            s,
+            "How many corners?",
+            Some(triangle()),
+            3,
+            &[2, 4],
+            "Three corners. Walk round the edge and touch each pointy bit once: one, two, \
+             three. A closed shape cannot have fewer than three straight sides, so three \
+             corners is the very first shape there is -- a triangle.",
+        ),
+        Round::numeric(
+            s,
+            "How many corners?",
+            Some(square()),
+            4,
+            &[3, 5],
+            "Four corners. Touch each one as you go round: one, two, three, four. Four sides \
+             and four square corners make a square, and it is everywhere -- a door, a window, \
+             this page you are looking at are all this shape.",
+        ),
+        Round::numeric(
+            s,
+            "How many corners?",
+            Some(pentagon()),
+            5,
+            &[4, 6],
+            "Five corners. Keep a finger moving round, one touch per corner, and you land on \
+             five. Five corners has a name as well -- a pentagon -- but counting is all you \
+             need to tell it apart from the square, which stopped at four.",
+        ),
+        Round::numeric(
+            s,
+            "How many corners?",
+            Some(hexagon()),
+            6,
+            &[5, 7],
+            "Six corners. Go round once, a finger on each corner, and count six. This is a \
+             hexagon, the shape of a cell in a honeycomb -- bees build it because sixes fit \
+             together with no gaps left over, which squares and triangles also do and \
+             pentagons do not.",
+        ),
+    ];
+
+    // The matching round, dropped in after the four single shapes so it is a
+    // step up from something rather than a cold start -- the same placement
+    // `subitise` uses, and for the same reason. It is the only round here that
+    // cannot be answered one shape at a time: "the one with the most corners"
+    // is only "most" beside the others, so the child has to hold all four side
+    // by side, which is where counting turns into comparing. Each shape carries
+    // a different corner count, so no two labels could swap and no pairing but
+    // the true one works -- what `well_formed` insists on for a matching round.
+    let rows: Vec<(Visual, &str)> = vec![
+        (triangle(), "3"),
+        (square(), "4"),
+        (pentagon(), "5"),
+        (hexagon(), "6"),
+    ];
+    rounds.push(Round::matching(
+        s,
+        "Join each shape to its corners.",
+        &rows,
+        "Count the corners of each shape and join it to that number: three is the triangle, \
+         four the square, five the pentagon, six the hexagon. You cannot do this one shape at \
+         a time the way the rounds before it let you -- to be sure which is which you read \
+         them against each other, and holding amounts side by side is where comparing begins.",
+    ));
+
+    // A four-corner shape that LEANS. It looks nothing like the tidy square of
+    // round two, which is exactly the point: corners do not care whether a shape
+    // is neat. Distinct distractors from the square's round so the two "four"
+    // questions are not the same question -- see the duplicate check in
+    // `well_formed`.
+    rounds.push(Round::numeric(
+        s,
+        "How many corners?",
+        Some(shape(vec![(0.0, 0.0), (5.0, 0.0), (4.0, 3.5), (1.0, 3.5)])),
+        4,
+        &[3, 6],
+        "Four corners. It leans over, so it does not look like the tidy square from before -- \
+         but walk round touching each corner and you still count four. A shape does not stop \
+         having four corners because it is slanted: the count is the count, neat or not.",
+    ));
+
+    Lesson {
+        slug: "shapes".into(),
+        title: "Count the corners".into(),
+        hook: "Every shape has corners. Count them to tell shapes apart.".into(),
+        idea: vec![
+            "A shape is made of straight sides that meet at corners. A triangle has three \
+             corners, a square has four. You can tell shapes apart just by counting the \
+             corners, long before you know a single one of their names."
+                .into(),
+            "Counting corners is the same counting you already do with dots -- one touch per \
+             thing as you go round -- except the things are now the pointy bits of a shape. \
+             That is why it belongs here, beside the dots. And the names are only a shortcut \
+             for the count: a pentagon is 'five corners' and a hexagon is 'six corners', so a \
+             child who can count has already got the idea the name is standing in for."
+                .into(),
+        ],
+        takeaway: "Touch each corner once and count. Three corners is a triangle, four a \
+                   square -- the corners tell you which shape it is."
             .into(),
         rounds,
     }
