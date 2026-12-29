@@ -870,10 +870,10 @@ fn patterns(s: &mut Seed) -> Lesson {
             let back: Vec<i64> = (0..4).map(|k| hi - k * step).collect();
             let shown = back.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", ");
             let right = hi - 4 * step;
-            rounds.push(Round::numeric(
+            rounds.push(Round::fill(
                 s,
                 format!("Going backwards now: {shown}, ... what comes next?"),
-                Some(Visual::Line {
+                Visual::Line {
                     from: (right - step) as f64,
                     to: (hi + step) as f64,
                     step: step as f64,
@@ -886,9 +886,8 @@ fn patterns(s: &mut Seed) -> Lesson {
                             tone: Tone::Key,
                         }))
                         .collect(),
-                }),
-                right,
-                &[right - step, right + step, right + 1],
+                },
+                &[right, right - step, right + step],
                 format!(
                     "{right}. Each step goes DOWN by {step} this time. A pattern has a \
                      step size and a direction, and taking {step} away over and over is \
@@ -907,17 +906,16 @@ fn patterns(s: &mut Seed) -> Lesson {
                     tone: Tone::Key,
                 }))
                 .collect();
-            rounds.push(Round::numeric(
+            rounds.push(Round::fill(
                 s,
                 format!("{shown}, ... what comes next?"),
-                Some(Visual::Line {
+                Visual::Line {
                     from: (start - step) as f64,
                     to: (right + step) as f64,
                     step: step as f64,
                     marks,
-                }),
-                right,
-                &[right + step, right + step + 1, right + 1],
+                },
+                &[right, right + step, right + 1],
                 format!(
                     "{right}. The jumps are all the same size — {step} each time — so \
                      the next one is {} + {step}. Notice you never had to add up from \
