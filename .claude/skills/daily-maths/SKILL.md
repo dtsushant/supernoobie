@@ -335,6 +335,138 @@ grown-up pool is 21, eighty lessons in all. So pick by *gap*, not by count: read
 the shelf and add what a child or a reader would miss, not whatever is next in
 the file.
 
+### THE GAME — settled by the owner 2026-12-29, and this outranks the lot
+
+Read this before anything else in this file. It does not adjust the plan above,
+it replaces what the plan was *for*.
+
+**What he said, in his words:** the site is *"an overbloated collection of
+really neat concepts in mathematic which close to no human will want to read"*,
+and *"a lot of it is me not being fully clear about this experiment too"*. The
+clarity he then gave:
+
+- The experiment is **two hours a day for five years to build proper game
+  engine knowledge**, and there should be a line on the site saying so.
+- The foundation is **complex numbers**, then **Fourier series** and **Laplace
+  transforms**, to *"build many shapes"* and *"give life to physics"*.
+- With those mechanics in place, the app recursively improves to
+  *"interactively and with subtlety teach people math"*.
+- **There needs to be a story.** A beginning, a middle and an ending. **An A
+  side and a B side.** The website *is* the game.
+- Story rules: **Matt Stone and Trey Parker's but/therefore rule**, and
+  **Dan Harmon's story circle**.
+- **South Park's paper cut-outs**, because the circles we already have can
+  build characters. **The first page is build your character.**
+- Gameplay: the player **jumps and farts to propel themselves**, by the angle
+  they set. The story decides how those are laid out.
+- Cadence: as now, but **he may add extra wake-ups in a day**; this continues
+  for the foreseeable future.
+
+#### The finding that changes everything, 29 Dec
+
+**The foundation he asked for already exists in this repository, and the
+website had never touched one line of it.** The package description has said
+so all along: *"Pulley system on the complex plane — geometry, dynamics, a
+software rasteriser and a live HTMX console."*
+
+| already built | where |
+|---|---|
+| any closed curve as a sum of rotating arrows | `shapes/src/fourier.rs` |
+| the damped oscillator, as omega and zeta | `physics/src/oscillator.rs` |
+| projectile motion with and without air | `physics/src/fall.rs` |
+| a group that is itself a member, draggable | `shapes/src/troupe.rs` |
+| a circle you drag to move and resize | `shapes/src/grab.rs` |
+| every similarity of the plane as `z -> az + b` | `shapes/src/motion.rs` |
+| the complex number everything shares | `plotkit::Cx` |
+
+That is about 36,000 lines of engine. `lessons` + `web` is about 25,000 lines
+of worksheet. **They shared nothing.** A fortnight went into polishing the half
+with no engine in it, which is exactly why it reads as a collection.
+
+**So the work is not to build a foundation. It is to put the website on top of
+the one that is already here.**
+
+#### A side and B side, which falls out of the mathematics
+
+One object does both halves: `e^(i theta)` is a rotation.
+
+- Stack rotations at whole-number speeds, tip to tail, and you get **any closed
+  shape at all** — Fourier. **A side: everything you can draw.**
+- Give the exponent a real part and you get growth, decay and wobble — every
+  spring, every bounce, every settling thing — Laplace. **B side: everything
+  that moves.**
+- **The turn, which is the ending: they are the same formula. The A side is the
+  B side with the clock stopped.**
+
+Do not paste a story onto the mathematics. This structure *is* the mathematics,
+which is the only reason it will hold for five years.
+
+#### But/therefore is a testable rule, not a flourish
+
+`ladder.rs` already holds the prerequisite edges for 131 lessons — but a
+prerequisite says **"needs"**, which is *and then*. A story needs each edge to
+say **but** or **therefore**. Converting them is real work and a Rust test can
+refuse an "and then", exactly as the ladder already refuses a cycle.
+
+#### What was built on 29 Dec, and the one rule it established
+
+Two mechanics, both pure, both tested, neither needing the story:
+
+1. **`physics/src/hop.rs`** — a jump with puffs. `v -> v + p`: a fart is an
+   **impulse**, so it adds to the *velocity*, not the speed. That is vector
+   addition delivered as a joke a four-year-old already finds funny. Between
+   puffs nothing happens but `Fall`, so a hop is closed-form legs stitched
+   together and is **never simulated**. Sideways is the same equation with
+   gravity switched off (`Fall { g: 0.0, .. }`), so there is no second set of
+   equations to keep in step. 45 degrees goes furthest, complementary angles
+   tie, and drag lowers the best angle — all tests, none of them ever told to
+   a player.
+2. **`shapes/src/cutout.rs`** — a character is **ten small numbers**, not a
+   drawing. A freeform tool can make something that is not a character and
+   then the child must be told they did it wrong; so the broken states are
+   removed from the toy rather than reported. `every_character_the_knobs_can_make_is_whole`
+   sweeps all 540,225 reachable shapes. Colour is an **index**, never a value.
+   Ten knobs, ten base-36 characters, so a character fits in a link and the
+   site keeps its promise that nothing is stored.
+3. **`/make`**, linked from the front door.
+
+**THE RULE THIS SET, and it is the important one:**
+
+> **Rust owns the geometry; the page only places what Rust describes.**
+
+`cutout.js` does no arithmetic at all — the three cuts map one-to-one onto
+`circle`, `ellipse` and `rect`, and even the room arrives in the JSON so the
+page keeps no copy of a Rust constant. Every earlier figure kind needed a
+mirror rule (`Visual::ticks` exists *only* to agree with `drawLine`'s
+thinning) and this one needs none. Moving a knob costs one tiny same-host
+request. **Pay that request rather than duplicate a formula.**
+
+**WASM is not needed yet and must not be reached for yet.** While the physics
+is closed-form, Rust can hand the browser an answer. WASM becomes the move when
+the physics stops being closed-form — cloth, fluid, rigid bodies — which is
+later, and is the five-year arc rather than this week.
+
+#### Where the story plugs in, for whenever he brings one
+
+He is writing it and asked to be told when we are ready to integrate. The
+seams that exist now, so the answer stays honest:
+
+| the story will want | what it already has |
+|---|---|
+| a character who is *you* | `Character`, in a link |
+| a gap to cross, an angle to pick | `Hop`, closed-form, with a landing |
+| "that one was unfair" never happening | the clearable guarantee, to be written as `every_gap_the_story_sets_can_be_cleared`, in the shape of `every_puzzle_has_an_answer` |
+| beats that cause each other | `ladder.rs`'s 131 edges, needing but/therefore |
+| an A side and a B side | `shapes::fourier` and `physics::oscillator` |
+
+**The guarantee to write the moment levels exist, before any level does:** a
+gap the story sets must be clearable with the puffs it grants. A level that
+cannot be beaten teaches a child the wrong lesson about themselves, which is
+the same reason `every_puzzle_has_an_answer` was built before the gate toy.
+
+**Do not invent the story.** He is writing it, and a story invented here would
+have to be unpicked.
+
 ### Phase 1 — make it usable by a four-year-old (first, and most important)
 
 Nothing else matters if the child cannot use it. Today he cannot.
