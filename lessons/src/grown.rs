@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 46;
+pub const POOL: usize = 47;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -146,7 +146,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         42 => sine_and_cosine(&mut s),
         43 => fourier(&mut s),
         44 => permutations(&mut s),
-        _ => symmetry(&mut s),
+        45 => symmetry(&mut s),
+        _ => integral(&mut s),
     }
 }
 
@@ -490,6 +491,190 @@ fn the_derivative(s: &mut Seed) -> Lesson {
                    one, its opposite is the integral, and the spot where it hits zero is how \
                    you find every maximum and minimum there is."
             .into(),
+    }
+}
+
+/// The integral, as the area under a rate -- the exact reverse of the
+/// derivative, and the twin it should be met beside.
+///
+/// Added 2026-12-29 to fill the most glaring gap in the grown-up pool: the
+/// derivative had been here since the start and its opposite was nowhere, even
+/// though `the_derivative` ends by naming the integral three times. A calculus
+/// shelf with differentiation and no integration is half a staircase.
+///
+/// The whole-number discipline (rule 3) is what shapes the figures: a steady
+/// rate makes a RECTANGLE whose area is rate times time, and a rate rising as
+/// 2t makes a TRIANGLE whose area is a² -- both whole at whole inputs, so the
+/// answer tests whether the reader sees the area, not whether they can divide.
+/// The rate is drawn against time and the total is the area beneath it, which
+/// is the one picture that makes "adding up a rate" and "the area of a shape"
+/// visibly the same thing.
+fn integral(s: &mut Seed) -> Lesson {
+    // (kind, p, a): kind 0 is a steady tap pouring p litres a minute for a
+    // minutes -- a rectangle of area p*a. kind 1 is a flow rising as 2t litres
+    // a minute -- a triangle of area a*a. Every area below is distinct
+    // (12,20,14,18,24,16,25,36), so no two dealt rounds can read as the same
+    // question, the way `the_derivative` deals its (curve, point) pairs.
+    let cases: &[(u8, i64, i64)] = &[
+        (0, 3, 4),
+        (0, 5, 4),
+        (0, 2, 7),
+        (0, 6, 3),
+        (0, 4, 6),
+        (1, 0, 4),
+        (1, 0, 5),
+        (1, 0, 6),
+    ];
+    let deal = s.order(cases.len());
+
+    // One renderer for both shapes: a rate against time, the interval drawn
+    // from 0 to a so the curve's right-hand end IS the moment the total is
+    // taken, with a dashed drop to the axis closing the region off.
+    let graph = |kind: u8, p: i64, a: i64| {
+        let af = a as f64;
+        let rate = move |t: f64| if kind == 0 { p as f64 } else { 2.0 * t };
+        let pts: Vec<(f64, f64)> =
+            (0..=60).map(|k| { let x = af * k as f64 / 60.0; (x, rate(x)) }).collect();
+        let top = rate(af);
+        Visual::Graph {
+            pts,
+            segs: vec![Seg { from: (af, 0.0), to: (af, top), label: "now".into(), tone: Tone::Key }],
+            dots: vec![Dot { at: (af, top), label: format!("{a} min"), tone: Tone::Subject }],
+            xlabel: "minutes".into(),
+            ylabel: "litres a minute".into(),
+        }
+    };
+
+    let mut rounds = Vec::new();
+    for i in 0..5 {
+        if i == 3 {
+            // The round that says WHY the area is worth reading, over the most
+            // famous instance of it -- and the one that names the neighbour.
+            let v = 4.0;
+            let t = 5.0;
+            let speed = Visual::Graph {
+                pts: (0..=40).map(|k| (t * k as f64 / 40.0, v)).collect(),
+                segs: vec![Seg { from: (t, 0.0), to: (t, v), label: "now".into(), tone: Tone::Key }],
+                dots: vec![],
+                xlabel: "time".into(),
+                ylabel: "speed".into(),
+            };
+            rounds.push(Round::worded(
+                s,
+                "A graph shows a car's SPEED against time. What does the area underneath it measure?",
+                Some(speed),
+                "the distance travelled",
+                &["its top speed", "its acceleration", "the time taken"],
+                "The distance. Speed is the rate distance piles up, so the distance IS the \
+                 speed added up over time -- which on the graph is the area under the line. \
+                 This is the exact reverse of the derivative, which turned distance back into \
+                 speed by taking a slope; integrating and differentiating undo each other, and \
+                 that round trip is the fundamental theorem of calculus.",
+            ));
+            continue;
+        }
+        let (kind, p, a) = cases[deal[i]];
+        if kind == 0 {
+            let area = p * a;
+            rounds.push(Round::numeric(
+                s,
+                format!("A tap pours {p} litres a minute into a tub for {a} minutes. How much water?"),
+                Some(graph(kind, p, a)),
+                area,
+                // Added the two numbers instead of multiplying; read the rate
+                // and forgot the time; doubled the rectangle into nothing.
+                &[p + a, p, 2 * area],
+                format!(
+                    "{area} litres. The rate is the height of the line and the time is its \
+                     width, so the water is the AREA of the rectangle underneath: {p} \u{00d7} {a} = \
+                     {area}. That is an integral in its plainest shape -- a steady rate added up \
+                     is simply rate times time -- and it is the rectangle every harder integral \
+                     is secretly made of."
+                ),
+            ));
+        } else {
+            let area = a * a;
+            let toprate = 2 * a;
+            rounds.push(Round::numeric(
+                s,
+                format!(
+                    "Water flows in faster and faster: after t minutes the rate is 2t litres a \
+                     minute. How much water after {a} minutes?"
+                ),
+                Some(graph(kind, p, a)),
+                area,
+                // Treated the rising rate as if it were steady at its peak (the
+                // whole rectangle); mistook the final rate for the total; the
+                // bare time.
+                &[toprate * a, toprate, a],
+                format!(
+                    "{area} litres. The rate climbs in a straight line from 0 to {toprate}, so \
+                     the water is the TRIANGLE under it: half of base {a} times height {toprate}, \
+                     which is {area}. A changing rate cannot be multiplied like a steady one -- \
+                     you take the area, and for a straight line that area is a triangle. That is \
+                     the whole reason the integral has to exist: almost no real rate holds still."
+                ),
+            ));
+        }
+    }
+
+    Lesson {
+        slug: "integral".into(),
+        title: "An integral is an area you add up".into(),
+        hook: "Before it is a rule about powers run backwards, it is the area trapped under a \
+               curve -- the total you get by adding a rate up over time."
+            .into(),
+        idea: vec![
+            // What it is, in plain language.
+            "An integral is an area: the region trapped between a curve and the axis. And it is \
+             the same thing as a TOTAL -- the amount you get by adding up a rate over some \
+             stretch of time. Those are one idea, because a rate drawn against time makes a \
+             shape, and the amount that piled up is exactly the area of that shape."
+                .into(),
+            // The rectangle-and-triangle core, and why it is not one multiplication.
+            "If the rate never changes, the total is just rate times time: a rectangle, height \
+             times width. The whole difficulty -- and the whole point -- is that most rates DO \
+             change while you are adding them up, so the shape underneath is not a rectangle and \
+             no single multiplication will reach it. The integral is the tool for totalling a \
+             quantity that is varying as it accumulates."
+                .into(),
+            // Where it came from.
+            "Where it came from: the area problem is older than algebra. Archimedes, around 250 \
+             BC, found the area under a parabola by filling it with ever-smaller triangles and \
+             summing an infinite row of them -- integration in all but name, eighteen centuries \
+             early. What Newton and Leibniz added in the 1600s was the astonishing shortcut: \
+             that this ancient area problem is the exact REVERSE of the derivative, so an area \
+             can be found by running differentiation backwards instead of summing slivers by \
+             hand."
+                .into(),
+            // Why it is worth learning.
+            "Why it is worth learning: it is how you get a total out of a rate, and rates are \
+             everywhere. Distance is speed integrated over time; the water in a tub is the \
+             inflow integrated; the charge in a battery is the current integrated; the earnings \
+             of a changing wage are the wage integrated. Whenever you know how fast something \
+             accumulates and want how much has accumulated, the answer is an integral."
+                .into(),
+            // Where it is actually used -- including the one that surprises people.
+            "It is also the hidden engine of probability. The chance a measurement lands in some \
+             range is the AREA under the bell curve across that range -- which is why the total \
+             area under the whole curve is exactly 1: the measurement lands somewhere, for \
+             certain. Areas and volumes, centres of mass, the work done by a force over a \
+             distance, the present value of a stream of payments: every one of them is an \
+             integral."
+                .into(),
+            // The neighbour, named and tied in.
+            "Its twin is the derivative, and the two should be met together. The derivative \
+             takes a total and reports its rate; the integral takes a rate and rebuilds the \
+             total. Do one and then the other and you land back where you began -- that round \
+             trip is the fundamental theorem of calculus, and it is the reason a subject that \
+             looks like two separate tricks is really one idea seen from both ends."
+                .into(),
+        ],
+        takeaway: "An integral is the area under a curve -- and the total you get by adding a \
+                   rate up over time. It is the exact reverse of the derivative: a slope turns \
+                   a total into a rate, an area turns the rate back into the total."
+            .into(),
+        rounds,
     }
 }
 

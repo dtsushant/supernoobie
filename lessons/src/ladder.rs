@@ -153,6 +153,9 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("matrix-composition", &["dot-product", "determinant"]),
     ("eigenvectors", &["matrix-composition", "determinant"]),
     ("derivative", &["slope", "rate"]),
+    // The integral is the derivative run backwards, and is taught as its
+    // reverse (the fundamental theorem), so it assumes the derivative.
+    ("integral", &["derivative"]),
     ("chain-rule", &["derivative"]),
     ("gradient-descent", &["derivative"]),
     ("why-e", &["doublings", "derivative"]),
