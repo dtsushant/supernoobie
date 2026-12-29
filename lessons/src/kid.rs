@@ -4453,17 +4453,22 @@ fn counting_on(s: &mut Seed) -> Lesson {
             // hops to it is the whole exercise.
             Mark { at: start as f64, label: start.to_string(), tone: Tone::Key },
         ];
-        rounds.push(Round::numeric(
-            s,
+        // A PLACING round since 2026-12-29, and the most natural fit of them
+        // all: the landing was already left unmarked because finding it is the
+        // whole exercise, and the prompt already asks "where?". So the child
+        // now does the hopping with a finger and stops ON the answer, instead of
+        // reading off the total and picking it from four buttons. The two old
+        // distractors (one hop short, one hop long) were the real counting-on
+        // slips -- and placing catches exactly those, because a finger that
+        // counts the starting stone or takes one hop too many lands on the wrong
+        // tick and slides back. The landing is a whole number inside the window
+        // on a line that steps by one, so `Round::place`'s guarantee holds.
+        rounds.push(Round::place(
             format!("Start on {start}, hop {hop} \u{2014} where?"),
             // One tick past the landing, so there is always a stone beyond it to
             // not stop on.
-            Some(Visual::Line { from: 0.0, to: (sum + 1) as f64, step: 1.0, marks }),
-            sum,
-            // One short (counted the starting stone as the first hop) and one
-            // long (one hop too many) -- the two real counting-on slips. Both
-            // stay clear of the answer.
-            &[sum - 1, sum + 1],
+            Visual::Line { from: 0.0, to: (sum + 1) as f64, step: 1.0, marks },
+            sum as f64,
             format!(
                 "{sum}. Your finger is already on {start}, so do NOT start again from one \u{2014} \
                  just hop {hop} forward and count the JUMPS: {start} and {hop} more lands on \
