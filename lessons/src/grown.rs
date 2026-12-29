@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 47;
+pub const POOL: usize = 48;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -147,7 +147,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         43 => fourier(&mut s),
         44 => permutations(&mut s),
         45 => symmetry(&mut s),
-        _ => integral(&mut s),
+        46 => integral(&mut s),
+        _ => mean_and_median(&mut s),
     }
 }
 
@@ -673,6 +674,183 @@ fn integral(s: &mut Seed) -> Lesson {
         takeaway: "An integral is the area under a curve -- and the total you get by adding a \
                    rate up over time. It is the exact reverse of the derivative: a slope turns \
                    a total into a rate, an area turns the rate back into the total."
+            .into(),
+        rounds,
+    }
+}
+
+/// Mean against median -- the two "averages", and which one is being used to
+/// mislead you. The owner asked for exactly this on 2026-12-28: "which average
+/// is lying to you? -- mean against median on a salary distribution, where both
+/// numbers are true and only one is honest."
+///
+/// Built 2026-12-29 on the Bars renderer and whole-number data, so the round
+/// tests whether the reader sees what each average DOES -- the mean dragged up
+/// by one big salary, the median sitting unmoved in the middle -- rather than
+/// whether they can divide. The punchline round is the one that matters: double
+/// the top earner's pay and the median does not budge, because it never looked
+/// at the size of the extreme, only at its position. The kid `average` lesson
+/// teaches the mean as "add and halve"; this is its grown-up other half.
+fn mean_and_median(s: &mut Seed) -> Lesson {
+    // Five salaries in thousands, sorted, the fifth a high earner. Each set has
+    // a WHOLE mean (sum divisible by five) and a median -- the middle, index 2
+    // -- that differs from it, so the gap between the two is the lesson. One set
+    // is dealt per day; distinct medians across the pool are not needed, since a
+    // lesson only ever shows one.
+    let sets: &[[i64; 5]] = &[
+        [16, 18, 20, 22, 84], // median 20, mean 32
+        [15, 18, 21, 24, 72], // median 21, mean 30
+        [20, 22, 24, 26, 88], // median 24, mean 36
+        [14, 19, 23, 24, 80], // median 23, mean 32
+        [17, 19, 20, 21, 78], // median 20, mean 31
+    ];
+    let pick = sets[s.order(sets.len())[0]];
+    let median = pick[2];
+    let mean = pick.iter().sum::<i64>() / 5;
+
+    let bars = || Visual::Bars {
+        bars: pick
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| Bar {
+                label: v.to_string(),
+                value: v as f64,
+                // The one high earner carried apart, so the eye sees the skew
+                // before it does any arithmetic.
+                tone: if i == 4 { Tone::Key } else { Tone::Subject },
+            })
+            .collect(),
+    };
+
+    let mut rounds = Vec::new();
+
+    rounds.push(Round::numeric(
+        s,
+        "Five people earn these amounts (in thousands). Line them up in order: what is the one in the MIDDLE?",
+        Some(bars()),
+        median,
+        // Picked the top earner, picked the bottom, or gave the mean.
+        &[pick[4], pick[0], mean],
+        format!(
+            "{median} thousand. That is the MEDIAN -- sort everyone and take the middle \
+             person, so two earn more and two earn less. It does not care how big the biggest \
+             salary is, only that it is above the middle: the {} up top could be anything and \
+             the middle would still be {median}.",
+            pick[4]
+        ),
+    ));
+
+    rounds.push(Round::numeric(
+        s,
+        "Now add all five up and divide by five. What is the MEAN?",
+        Some(bars()),
+        mean,
+        // The median, the top earner, and the second-top -- the plausible
+        // near-misses.
+        &[median, pick[4], pick[3]],
+        format!(
+            "{mean} thousand. That is the MEAN -- pool every salary and share it out equally. \
+             Notice it is well above the middle person's {median}: the single big earner of {} \
+             is pulling the average up, so the 'average salary' of {mean} is one that four of \
+             the five people do not actually make.",
+            pick[4]
+        ),
+    ));
+
+    rounds.push(Round::worded(
+        s,
+        "Four of the five earn well below the mean. Which average describes a TYPICAL person here?",
+        Some(bars()),
+        "the median",
+        &["the mean", "neither", "both equally"],
+        format!(
+            "The median. A typical person is a middle person, and the median IS the middle \
+             person -- {median} thousand, which four of the five are close to. The mean of \
+             {mean} describes a person who does not exist here: it sits in the empty gap \
+             between the many who earn little and the one who earns a lot.",
+        ),
+    ));
+
+    rounds.push(Round::worded(
+        s,
+        "The top earner's pay now doubles. What happens to the MEDIAN?",
+        Some(bars()),
+        "it does not change",
+        &["it doubles", "it rises a little", "it halves"],
+        format!(
+            "It does not change -- it is still {median}. The median only asks WHERE the middle \
+             is, never how large the extremes are, so the top salary can run off to infinity \
+             and the middle person is unmoved. The mean would leap. That is the whole reason \
+             the two exist: the median is what you reach for when a few huge values would \
+             otherwise drown out everyone else.",
+        ),
+    ));
+
+    rounds.push(Round::worded(
+        s,
+        "If instead everyone earned roughly the same, how would the mean and median compare?",
+        Some(bars()),
+        "almost equal",
+        &["still far apart", "the mean much lower", "impossible to say"],
+        "Almost equal. The mean and median only split apart when the data is LOPSIDED -- a long \
+         tail of a few large (or a few tiny) values pulling the mean toward them. On a \
+         symmetric spread they sit on top of each other, which is exactly what happens under a \
+         bell curve, where mean and median are the same point. So the distance between the two \
+         is itself a measurement: it tells you how skewed the picture is.",
+    ));
+
+    Lesson {
+        slug: "mean-and-median".into(),
+        title: "Which average is lying to you?".into(),
+        hook: "Two numbers both called the average, both true -- and on a lopsided set they \
+               tell opposite stories."
+            .into(),
+        idea: vec![
+            // What it is.
+            "There are two everyday 'averages' and they are not the same. The MEAN is what you \
+             get by pooling everything and sharing it out equally -- add the numbers, divide by \
+             how many. The MEDIAN is what you get by lining everyone up in order and taking the \
+             one in the middle. On friendly data they nearly agree; on lopsided data they can \
+             be miles apart, and then the choice of which to quote is really a choice of what \
+             story to tell."
+                .into(),
+            // Why they differ -- the mechanism.
+            "The difference is in what each one notices. The mean adds up every value, so one \
+             enormous salary pulls it upward in proportion to its size. The median only counts \
+             POSITIONS -- who is above the middle and who is below -- so it cannot be dragged \
+             by an extreme at all: the biggest value could double or treble and the middle \
+             person would not move. That blindness to size is not a flaw; it is the whole point \
+             of the median."
+                .into(),
+            // Where it came from.
+            "Where they came from: the mean is ancient, the natural idea of a fair share. The \
+             median and the wider family of percentiles were made respectable much later, in \
+             the nineteenth century, by Francis Galton and the early statisticians, precisely \
+             because the mean was misbehaving on skewed social data like incomes and heights -- \
+             they needed an average that the rich tail could not distort."
+                .into(),
+            // Why it is worth learning.
+            "Why it is worth learning: 'the average' is one of the most common ways a true \
+             number is used to give a false impression. A company can boast a mean salary of \
+             fifty thousand while most of its staff earn thirty, because a handful at the top \
+             carry the mean. Knowing to ask 'mean or median?' -- and knowing that the gap \
+             between them measures the skew -- is basic defence against being misled by a \
+             statistic that is not even wrong."
+                .into(),
+            // Where it is used, and the neighbour.
+            "Where it turns up: incomes and house prices (always quote the median -- a few \
+             mansions wreck the mean), the response time of a website (engineers watch the \
+             median and the 99th percentile, never the mean, which one slow request can ruin), \
+             exam marks, waiting times. And the neighbour to hold onto is the bell curve: it is \
+             perfectly symmetric, so under it the mean and median land on the same spot. The \
+             moment they separate, you are no longer looking at a bell -- you are looking at \
+             something with a tail, and the tail is the story."
+                .into(),
+        ],
+        takeaway: "The mean shares everything out equally and is dragged by extremes; the \
+                   median is just the middle person and ignores how big the extremes are. When \
+                   they disagree, the data is skewed -- and whoever picked which one to show \
+                   you chose the story."
             .into(),
         rounds,
     }

@@ -184,6 +184,9 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("ratio", &["sharing", "equal-fractions"]),
     ("percentage", &["fraction-of", "multiply-by-ten"]),
     ("average", &["sharing", "middle"]),
+    // Mean against median: it assumes the mean (the kid `average` lesson's
+    // "add and halve") and sets the median beside it.
+    ("mean-and-median", &["average"]),
     ("chance", &["fractions", "compare-fractions"]),
     ("coordinates", &["number-track", "measuring"]),
     ("a-letter-for-a-number", &["balance", "fact-families"]),
