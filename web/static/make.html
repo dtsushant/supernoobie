@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Without this a phone lays the page out at about 980 pixels and scales
+         the result down, so anything pinned to an edge lands off the screen. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>make somebody — supernoobie</title>
+    <meta
+      name="description"
+      content="Cut a character out of coloured paper. Ten numbers make a person."
+    />
+    <link rel="stylesheet" href="/learn.css" />
+    <link rel="stylesheet" href="/make.css" />
+  </head>
+  <body class="makepage">
+    <!--
+      THE CHARACTER WORKSHOP.
+
+      Everything here is built by make.js once `/make/who.json` has answered,
+      because the knobs, the papers and the room all come FROM Rust. The page
+      keeps no copy of any of them, so there is nothing here to drift out of
+      step with `shapes::cutout`.
+    -->
+    <main id="make" class="wrap">
+      <p class="waiting">cutting the paper…</p>
+    </main>
+    <script src="/cutout.js"></script>
+    <script src="/make.js"></script>
+  </body>
+</html>

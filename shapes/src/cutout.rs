@@ -58,8 +58,19 @@ pub const PAPERS: [u32; 8] = [
     0x3D7EA6, // denim
     0x7B4B94, // plum
     0x3A3A3A, // soot
-    0xF4F1EA, // paper white
+    0xD1577F, // rose
 ];
+
+/// The ground the character is laid on, so the papers can be checked against
+/// it. The page's `--panel`, and the reason this constant exists at all:
+/// a shirt the colour of the paper behind it is an invisible shirt, and
+/// `no_paper_vanishes_against_the_background` is what noticed.
+pub const STAGE: u32 = 0xFFFDF8;
+
+/// The white of an eye. Not one of the [`PAPERS`], because nobody chooses it
+/// and because a paper that has to stay near-white cannot also be checked
+/// against a near-white stage.
+pub const EYE_WHITE: u32 = 0xFBF7F0;
 
 /// Skin papers, kept separate so a face cannot be made of denim by accident
 /// and so the list can grow without disturbing shirt colours.
@@ -363,7 +374,7 @@ impl Character {
                     up: self.eye_r() * 1.25,
                 },
                 at: c,
-                paper: PAPERS[7],
+                paper: EYE_WHITE,
             });
             v.push(Part {
                 role: Role::Pupil,
@@ -426,7 +437,9 @@ impl Character {
     pub fn json(self) -> String {
         let mut s = String::from("{\"code\":\"");
         s.push_str(&self.code());
-        s.push_str("\",\"height\":");
+        s.push_str("\",\"room\":[");
+        s.push_str(&format!("{WALL:.4},{FLOOR:.4},{CEILING:.4}"));
+        s.push_str("],\"height\":");
         s.push_str(&format!("{:.4}", self.height()));
         s.push_str(",\"vent\":[");
         s.push_str(&format!("{:.4},{:.4}", self.vent().re, self.vent().im));
@@ -727,6 +740,55 @@ mod tests {
             );
             assert!(!j.contains("NaN") && !j.contains("inf"), "{j}");
             assert!(j.contains(&c.code()), "the json forgot its own code");
+            // The page draws inside this box and must not keep its own copy
+            // of it -- that is exactly the mirror that bit `Visual::ticks`.
+            assert!(
+                j.contains(&format!("\"room\":[{WALL:.4},{FLOOR:.4},{CEILING:.4}]")),
+                "the json did not carry the room: {j}"
+            );
+        }
+    }
+
+    /// How far apart two colours look. Crude, but it only has to separate
+    /// "obviously different" from "the same thing twice".
+    fn apart(a: u32, b: u32) -> f64 {
+        let ch = |c: u32, k: u32| ((c >> k) & 255) as f64;
+        // Green counts most and blue least, which is roughly how an eye
+        // weighs them.
+        let (dr, dg, db) = (
+            ch(a, 16) - ch(b, 16),
+            ch(a, 8) - ch(b, 8),
+            ch(a, 0) - ch(b, 0),
+        );
+        (2.0 * dr * dr + 4.0 * dg * dg + db * db).sqrt()
+    }
+
+    /// ★ A shirt the colour of the paper behind it is not a shirt.
+    ///
+    /// The doc comment on [`PAPERS`] has always claimed they sit apart from
+    /// the background; until a screenshot showed white trousers on a white
+    /// stage, nothing checked it and the claim was simply false.
+    #[test]
+    fn no_paper_vanishes_against_the_background() {
+        for (i, p) in PAPERS.iter().enumerate() {
+            let d = apart(*p, STAGE);
+            assert!(
+                d > 90.0,
+                "paper {i} (#{p:06x}) is only {d:.0} from the stage it is laid on"
+            );
+        }
+        for (i, p) in SKINS.iter().enumerate() {
+            let d = apart(*p, STAGE);
+            assert!(d > 60.0, "skin {i} (#{p:06x}) is only {d:.0} from the stage");
+        }
+    }
+
+    /// An eye must show against every skin it can be set in.
+    #[test]
+    fn an_eye_shows_against_every_skin() {
+        for (i, s) in SKINS.iter().enumerate() {
+            let d = apart(EYE_WHITE, *s);
+            assert!(d > 60.0, "an eye is only {d:.0} from skin {i} (#{s:06x})");
         }
     }
 

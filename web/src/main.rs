@@ -246,6 +246,14 @@ async fn main() {
         // renderers. One copy, so a picture cannot mean one thing on the first
         // page and another inside.
         .route("/figure.js", get(figure_js))
+        // THE CHARACTER WORKSHOP. `/make/who.json` is the only place the
+        // geometry of a character is worked out, so the page can hold no copy
+        // of it to drift.
+        .route("/make", get(make_page))
+        .route("/make.js", get(make_js))
+        .route("/make.css", get(make_css))
+        .route("/cutout.js", get(cutout_js))
+        .route("/make/who.json", get(who_json))
         .route("/learn/day.json", get(learn::day_json))
         // Both absent unless `STUDIO_TRACE` is set -- see [`trace`].
         .route("/tell", post(tell))
@@ -327,6 +335,9 @@ fn assets_version() -> u64 {
             include_str!("../static/learn.css"),
             include_str!("../static/figure.js"),
             include_str!("../static/home.css"),
+            include_str!("../static/cutout.js"),
+            include_str!("../static/make.js"),
+            include_str!("../static/make.css"),
         ] {
             for b in part.as_bytes() {
                 h ^= *b as u64;
@@ -350,7 +361,10 @@ fn served(html: &'static str) -> impl IntoResponse {
             .replace("/learn.js", &format!("/learn.js?v={v}"))
             .replace("/learn.css", &format!("/learn.css?v={v}"))
             .replace("/home.css", &format!("/home.css?v={v}"))
-            .replace("/figure.js", &format!("/figure.js?v={v}")),
+            .replace("/figure.js", &format!("/figure.js?v={v}"))
+            .replace("/cutout.js", &format!("/cutout.js?v={v}"))
+            .replace("/make.js", &format!("/make.js?v={v}"))
+            .replace("/make.css", &format!("/make.css?v={v}")),
     )
 }
 
@@ -406,6 +420,83 @@ async fn figure_js() -> impl IntoResponse {
             (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
         ],
         include_str!("../static/figure.js"),
+    )
+}
+
+async fn make_page() -> impl IntoResponse {
+    served(include_str!("../static/make.html"))
+}
+
+async fn make_js() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/make.js"),
+    )
+}
+
+async fn cutout_js() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/cutout.js"),
+    )
+}
+
+async fn make_css() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/make.css"),
+    )
+}
+
+#[derive(Deserialize)]
+struct WhoAsk {
+    c: Option<String>,
+}
+
+/// A character, and everything the page needs in order to offer the knobs
+/// without keeping its own copy of their ranges.
+///
+/// A missing or mangled `c` opens the starter rather than erroring, for the
+/// same reason `day_json` falls back to today: somebody arriving with a bad
+/// bookmark should meet a character, not a stack trace.
+async fn who_json(Query(q): Query<WhoAsk>) -> impl IntoResponse {
+    use shapes::cutout::{Character, PAPERS, SKINS, TOPS};
+    let who = match q.c.as_deref() {
+        Some(c) if !c.is_empty() => Character::from_code(c),
+        _ => Character::starter(),
+    };
+    let join = |v: &[u32]| {
+        v.iter()
+            .map(|p| format!("\"#{p:06x}\""))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let tops = TOPS
+        .iter()
+        .map(|t| t.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let body = format!(
+        "{{\"who\":{},\"tops\":[{tops}],\"papers\":[{}],\"skins\":[{}]}}",
+        who.json(),
+        join(&PAPERS),
+        join(&SKINS)
+    );
+    (
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        body,
     )
 }
 

@@ -123,6 +123,8 @@ body {
 .today .lesson:hover { transform: translateY(-2px); border-color: var(--subject); }
 .today .lesson.grown { border-top-color: var(--other); }
 .today .lesson.grown:hover { border-color: var(--other); }
+.today .lesson.make { border-top-color: var(--key); }
+.today .lesson.make:hover { border-color: var(--key); }
 .today .who {
   display: block;
   font-size: 0.7rem;

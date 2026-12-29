@@ -1,0 +1,202 @@
+/* ==========================================================================
+   make.css -- the character workshop.
+
+   Sits on top of learn.css, which owns the palette and the paper ground. The
+   only new ideas here are the stage the character stands on and the knob row,
+   and both follow the house rules already settled: every tap target clears
+   44px, nothing shakes, and a change is shown rather than announced.
+   ========================================================================== */
+
+body.makepage {
+  background: var(--bg);
+}
+
+.makepage .wrap {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 3rem;
+}
+
+.makepage h1 {
+  font-size: 1.5rem;
+  margin: 0.2rem 0 0.1rem;
+  color: var(--ink);
+}
+
+.makepage .sub {
+  margin: 0 0 1rem;
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+
+/* ---- the stage ---------------------------------------------------------- */
+
+.stage {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: 0.6rem;
+  display: grid;
+  place-items: center;
+  /* The svg already carries the right aspect, cropped to the character by
+     cutout.js. A tall stage on top of that only letterboxes them in a sea of
+     cream, which is what the first screenshot showed. */
+  min-height: 15rem;
+}
+
+svg.cutout {
+  display: block;
+  width: 100%;
+  max-width: 17rem;
+  height: auto;
+}
+
+svg.cutout .ground {
+  stroke: var(--edge);
+  stroke-width: 0.02;
+}
+
+svg.cutout .vent {
+  fill: var(--other);
+  opacity: 0.55;
+}
+
+/* ---- the knobs ---------------------------------------------------------- */
+
+.knobs {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.knob {
+  display: grid;
+  grid-template-columns: minmax(0, 4.4rem) 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  padding: 0.35rem 0.5rem;
+}
+
+.knob > .word {
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+.knob button {
+  appearance: none;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.knob button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* The value is shown as DOTS, not a number -- a four-year-old can count them,
+   and counting is the thing the rest of the site is for. */
+.dots {
+  display: flex;
+  gap: 3px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.dots i {
+  /* Nine of these plus their gaps have to fit the middle column of a knob row
+     on a 360px phone, which leaves about 120px. */
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  border: 1px solid var(--edge);
+}
+
+.dots i.on {
+  background: var(--subject);
+  border-color: var(--subject);
+}
+
+/* ---- paper ------------------------------------------------------------- */
+
+/* The swatches need the WIDE column, not the 44px one a minus button sits in.
+   Without this they stack into a single tower down the left -- which is what
+   the first screenshot showed, and no test would ever have caught. */
+.paperknob {
+  grid-template-columns: minmax(0, 4.4rem) minmax(0, 1fr);
+}
+
+.papers {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.papers button {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 2px solid var(--edge);
+  cursor: pointer;
+  padding: 0;
+}
+
+.papers button[aria-pressed='true'] {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(42, 38, 32, 0.12);
+}
+
+/* ---- the row of actions ------------------------------------------------- */
+
+.doings {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  flex-wrap: wrap;
+}
+
+.doings button,
+.doings a {
+  appearance: none;
+  min-height: 44px;
+  padding: 0 1rem;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.doings .keep {
+  background: var(--key);
+  border-color: var(--key);
+  color: #fff;
+}
+
+.said {
+  margin-top: 0.7rem;
+  color: var(--key);
+  min-height: 1.4em;
+  font-size: 0.95rem;
+}
+
+.waiting {
+  color: var(--faint);
+}
