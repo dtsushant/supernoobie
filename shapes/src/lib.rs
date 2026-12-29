@@ -60,6 +60,7 @@
 
 pub mod bough;
 pub mod count;
+pub mod cutout;
 pub mod cyclone;
 pub mod digit;
 pub mod face;
