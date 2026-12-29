@@ -6584,10 +6584,20 @@ fn between_any_two(s: &mut Seed) -> Lesson {
     let mids: [(i64, i64); 6] = [(4, 6), (10, 14), (6, 10), (20, 30), (8, 12), (14, 20)];
     let (a, b) = mids[s.between(0, mids.len() as i64 - 1) as usize];
     let mid = (a + b) / 2;
-    rounds.push(Round::numeric(
-        s,
+    // A PLACING round since 2026-12-29, spreading the place gesture onto this
+    // lesson as the round-shape plan asks. The fit is exact: only the two ends
+    // are marked, the midpoint is left blank, and the whole question is "where
+    // does it sit?" -- so the reader now DRAGS a finger to the balance point
+    // and feels it land equidistant, rather than reading the answer off four
+    // buttons. The old distractors (added instead of averaged, the gap itself,
+    // one short) survive in the `why`, and placing catches exactly them: a
+    // finger at a + b is off the end, at b - a is nowhere near the middle, and
+    // one short slides back. The midpoint of an even gap is a whole number on a
+    // line that steps by one and spans at most fifteen ticks, so it is always
+    // one the renderer draws and `Round::place`'s guarantee holds.
+    rounds.push(Round::place(
         format!("What number sits exactly halfway between {a} and {b}?"),
-        Some(Visual::Line {
+        Visual::Line {
             from: (a - 2) as f64,
             to: (b + 2) as f64,
             step: 1.0,
@@ -6595,10 +6605,8 @@ fn between_any_two(s: &mut Seed) -> Lesson {
                 Mark { at: a as f64, label: format!("{a}"), tone: Tone::Subject },
                 Mark { at: b as f64, label: format!("{b}"), tone: Tone::Other },
             ],
-        }),
-        mid,
-        // Added instead of averaged, the gap itself, one short.
-        &[a + b, b - a, mid - 1],
+        },
+        mid as f64,
         format!(
             "{mid}. Halfway between two numbers is their average: add them and halve, ({a} + {b}) \u{00f7} \
              2 = {mid}. It is the balance point -- exactly as far above {a} as it is below {b}, both {} \
