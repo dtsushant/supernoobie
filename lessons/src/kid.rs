@@ -8089,7 +8089,7 @@ mod tests {
                     // its rows rather than in `visual`, and it brings several,
                     // so it clears this bar from the other direction.
                     assert!(
-                        r.visual.is_some() || r.pairs.is_some(),
+                        r.visual.is_some() || r.pairs.is_some() || r.aim.is_some(),
                         "{} round {i}: nothing to count",
                         l.slug
                     );

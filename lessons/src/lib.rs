@@ -564,6 +564,94 @@ pub struct Round {
     /// whatever order they were found in. There is no version of this round
     /// that finishes wrong.
     pub pairs: Option<Match>,
+    /// Present only on an aiming round: the gap to cross and how hard they are
+    /// pushed off.
+    ///
+    /// Added 2026-12-29, when the site stopped being a worksheet. Every other
+    /// gesture here still ends in a verdict -- you counted right, you placed
+    /// it right, you matched them right. This one ends in a *landing*. The
+    /// page says nothing about whether the angle was good; the gap says it.
+    pub aim: Option<Aim>,
+}
+
+/// How hard gravity pulls, in metres a second a second.
+pub const GRAVITY: f64 = 9.81;
+/// The shallowest and steepest a finger is allowed to aim, in degrees. The
+/// extremes are left out because nothing happens at 2 degrees and nothing
+/// happens at 89 either, and a knob whose ends are both useless is a knob that
+/// wastes most of its travel.
+pub const AIM_LOW: f64 = 5.0;
+pub const AIM_HIGH: f64 = 85.0;
+
+/// An aiming round: a gap, a fixed push, and exactly one knob -- the angle.
+///
+/// This is the first round that is not answered at all. It is *done*. There
+/// is no right choice to recognise and no number to produce; there is a gap,
+/// and either you are across it or you are in it. The teaching happens on the
+/// way: you try steep, you fall short, you try shallow, you fall short, and
+/// somewhere in the middle you find that the answer is a band rather than a
+/// point and that the middle of the band is 45 degrees.
+///
+/// **The push is fixed on purpose.** A round with two knobs teaches neither,
+/// because a failure never says which of them was wrong.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Aim {
+    /// How far the gap reaches, in metres.
+    pub gap: f64,
+    /// How hard they are pushed off, in metres a second.
+    pub speed: f64,
+}
+
+impl Aim {
+    /// How far a throw at this angle carries, from level ground with no air:
+    /// `v^2 sin(2 theta) / g`.
+    ///
+    /// This is the **only** piece of physics in this crate, and it is written
+    /// out here rather than borrowed because `lessons` has no dependencies and
+    /// that is the point of it. The copy is made safe the way every other
+    /// mirror here is made safe -- by checking it from the other end.
+    /// `web` carries `the_lesson_agrees_with_the_engine`, which puts this
+    /// against `physics::hop::Hop` across the whole range of angles.
+    pub fn reach(&self, degrees: f64) -> f64 {
+        let r = degrees * std::f64::consts::PI / 180.0;
+        self.speed * self.speed * (2.0 * r).sin() / GRAVITY
+    }
+
+    /// The furthest this push can carry, which is at 45 degrees.
+    pub fn furthest(&self) -> f64 {
+        self.reach(45.0)
+    }
+
+    /// Whether this angle gets across.
+    pub fn clears(&self, degrees: f64) -> bool {
+        self.reach(degrees) > self.gap
+    }
+
+    /// The band of angles that get across, in degrees.
+    ///
+    /// `sin(2 theta) > gap g / v^2` is an interval, and it is symmetric about
+    /// 45 -- which is the whole lesson, arrived at by playing rather than by
+    /// being told. `None` when nothing clears it, which `well_formed` refuses
+    /// to ship.
+    pub fn window(&self) -> Option<(f64, f64)> {
+        let want = self.gap * GRAVITY / (self.speed * self.speed);
+        if !(want < 1.0) {
+            return None;
+        }
+        let half = want.asin() * 180.0 / std::f64::consts::PI / 2.0;
+        Some((half, 90.0 - half))
+    }
+
+    fn json(&self, out: &mut String) {
+        out.push_str("{\"gap\":");
+        num(self.gap, out);
+        out.push_str(",\"speed\":");
+        num(self.speed, out);
+        out.push_str(&format!(
+            ",\"low\":{AIM_LOW},\"high\":{AIM_HIGH},\"g\":{GRAVITY}"
+        ));
+        out.push('}');
+    }
 }
 
 /// A fill-in-the-missing-part round: tiles offered, and the one that belongs.
@@ -656,7 +744,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].to_string()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None, pairs: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None, pairs: None, aim: None }
     }
 
     /// A construction round: a puzzle to WIRE UP rather than an answer to pick.
@@ -680,6 +768,7 @@ impl Round {
             place: None,
             fill: None,
             pairs: None,
+            aim: None,
         }
     }
 
@@ -710,6 +799,7 @@ impl Round {
             place: None,
             fill: None,
             pairs: None,
+            aim: None,
         }
     }
 
@@ -735,6 +825,7 @@ impl Round {
             place: Some(at),
             fill: None,
             pairs: None,
+            aim: None,
         }
     }
 
@@ -781,6 +872,7 @@ impl Round {
             place: None,
             fill: Some(Fill { pieces: labels, fits }),
             pairs: None,
+            aim: None,
         }
     }
 
@@ -815,6 +907,7 @@ impl Round {
             place: None,
             fill: None,
             pairs: Some(Match { pairs, shown }),
+            aim: None,
         }
     }
 
@@ -839,7 +932,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].clone()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None, pairs: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None, pairs: None, aim: None }
     }
 }
 
@@ -1312,6 +1405,25 @@ impl Fill {
     }
 }
 
+impl Round {
+    /// A round you cross rather than answer.
+    pub fn aiming(prompt: impl Into<String>, aim: Aim, why: impl Into<String>) -> Round {
+        Round {
+            prompt: prompt.into(),
+            visual: None,
+            choices: Vec::new(),
+            answer: 0,
+            why: why.into(),
+            build: None,
+            tally: None,
+            place: None,
+            fill: None,
+            pairs: None,
+            aim: Some(aim),
+        }
+    }
+}
+
 impl Match {
     fn json(&self, out: &mut String) {
         out.push_str("{\"rows\":[");
@@ -1408,6 +1520,11 @@ impl Lesson {
             out.push_str(",\"pairs\":");
             match &r.pairs {
                 Some(m) => m.json(out),
+                None => out.push_str("null"),
+            }
+            out.push_str(",\"aim\":");
+            match &r.aim {
+                Some(a) => a.json(out),
                 None => out.push_str("null"),
             }
             out.push(',');
@@ -1595,13 +1712,72 @@ pub(crate) mod tests_support {
                 r.place.is_some(),
                 r.fill.is_some(),
                 r.pairs.is_some(),
+                r.aim.is_some(),
             ];
             assert!(
                 gestures.iter().filter(|x| **x).count() <= 1,
-                "{} round {i}: a round is a choice, a build, a count, a placing, a fill or a \
-                 matching, not two of them",
+                "{} round {i}: a round is a choice, a build, a count, a placing, a fill, a \
+                 matching or an aiming, not two of them",
                 l.slug
             );
+            if let Some(a) = &r.aim {
+                // An aiming round makes two promises, and they pull in
+                // opposite directions. Breaking either makes it worthless in
+                // a different way, so both are checked here rather than left
+                // to whoever writes the next lesson.
+                assert!(
+                    a.gap.is_finite() && a.speed.is_finite(),
+                    "{} round {i}: an aiming round with a number that is not a number",
+                    l.slug
+                );
+                assert!(
+                    a.gap > 0.0 && a.speed > 0.0,
+                    "{} round {i}: a gap of {} at a push of {} is not a jump",
+                    l.slug,
+                    a.gap,
+                    a.speed
+                );
+                // ONE. There must be an angle that gets across, with room to
+                // spare. A gap nobody can clear is the projectile version of
+                // a puzzle with no solution, and it teaches a child the one
+                // thing this site must never teach them -- that they are the
+                // reason it did not work.
+                assert!(
+                    a.gap <= a.furthest() * 0.85,
+                    "{} round {i}: the gap is {:.2} m but the best possible throw at {:.1} m/s                      reaches only {:.2} m, so no angle gets across",
+                    l.slug,
+                    a.gap,
+                    a.speed,
+                    a.furthest()
+                );
+                // TWO. There must be an angle that does NOT get across. A gap
+                // you clear however you aim is not a question, it is a
+                // cutscene -- and worse, it quietly teaches that the angle
+                // does not matter, which is the exact opposite of the lesson.
+                assert!(
+                    !a.clears(crate::AIM_LOW),
+                    "{} round {i}: even the shallowest angle allowed ({:.0} degrees) \
+                     clears this gap, so it can be won without aiming at all",
+                    l.slug,
+                    crate::AIM_LOW
+                );
+                // And the band of winning angles has to be findable by a
+                // finger, but not so wide that stumbling into it proves
+                // nothing.
+                let (lo, hi) = a.window().expect("checked above that something clears it");
+                let width = hi - lo;
+                assert!(
+                    (6.0..=78.0).contains(&width),
+                    "{} round {i}: the angles that work run from {lo:.0} to {hi:.0} degrees, a                      band {width:.0} wide -- too narrow to find or too wide to mean anything",
+                    l.slug
+                );
+                assert!(
+                    r.choices.is_empty(),
+                    "{} round {i}: an aiming round is crossed, not chosen, so it has no choices",
+                    l.slug
+                );
+                continue;
+            }
             if let Some(at) = r.place {
                 // The placing equivalent of an unsolvable puzzle, and it is a
                 // quieter failure than either of the others. A target the line
@@ -2630,5 +2806,94 @@ mod run_clock {
             j.contains("\"run\":{\"day\":13,\"of\":1826}"),
             "the json did not carry the run counter"
         );
+    }
+}
+
+// ===========================================================================
+#[cfg(test)]
+mod aiming {
+    use super::*;
+
+    fn gap_of(gap: f64, speed: f64) -> Aim {
+        Aim { gap, speed }
+    }
+
+    /// ★ The result the round exists to let somebody find: the band of
+    /// winning angles is symmetric about 45, so the middle of what works is
+    /// the best there is.
+    #[test]
+    fn the_angles_that_work_sit_symmetrically_about_forty_five() {
+        for (gap, speed) in [(4.0, 9.0), (10.0, 13.0), (2.0, 6.0)] {
+            let a = gap_of(gap, speed);
+            let (lo, hi) = a.window().expect("this gap is clearable");
+            assert!(
+                ((lo + hi) / 2.0 - 45.0).abs() < 1e-9,
+                "the band {lo:.2}..{hi:.2} is not centred on 45"
+            );
+            // And the edges really are the edges.
+            assert!(a.clears(lo + 0.5) && a.clears(hi - 0.5));
+            assert!(!a.clears(lo - 0.5) && !a.clears(hi + 0.5));
+        }
+    }
+
+    /// Complementary angles carry the same distance, which is what makes the
+    /// band symmetric and is worth testing in its own right.
+    #[test]
+    fn two_angles_adding_to_ninety_land_together() {
+        let a = gap_of(4.0, 9.0);
+        for d in [10.0, 25.0, 33.0, 44.0] {
+            assert!((a.reach(d) - a.reach(90.0 - d)).abs() < 1e-9, "{d} degrees");
+        }
+    }
+
+    /// Nothing beats 45.
+    #[test]
+    fn forty_five_is_the_furthest_there_is() {
+        let a = gap_of(4.0, 9.0);
+        for d in 1..90 {
+            assert!(a.reach(d as f64) <= a.furthest() + 1e-12, "{d} beat 45");
+        }
+    }
+
+    /// A gap wider than the best throw has no window at all, and that is the
+    /// case `well_formed` refuses to ship.
+    #[test]
+    fn a_gap_nobody_can_clear_has_no_window() {
+        let a = gap_of(100.0, 9.0);
+        assert!(a.window().is_none());
+        assert!(!a.clears(45.0));
+    }
+
+    /// Real lessons must satisfy both promises. This is the same sweep
+    /// `well_formed` does, stated once on its own so a failure says "aiming"
+    /// rather than being buried in the whole-shelf check.
+    #[test]
+    fn every_aiming_round_on_the_shelf_can_be_won_and_can_be_lost() {
+        let mut seen = 0;
+        for day in 20_800..20_830 {
+            for level in 1..=3u8 {
+                let d = daily_at_attempt(day, level, 0);
+                for l in [&d.kid, &d.grown] {
+                    for r in &l.rounds {
+                        if let Some(a) = &r.aim {
+                            seen += 1;
+                            assert!(
+                                a.gap <= a.furthest() * 0.85,
+                                "{}: nothing clears a {:.2} m gap at {:.1} m/s",
+                                l.slug,
+                                a.gap,
+                                a.speed
+                            );
+                            assert!(
+                                !a.clears(AIM_LOW),
+                                "{}: {AIM_LOW} degrees already clears it",
+                                l.slug
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(seen > 0, "no aiming round was served in a month of lessons");
     }
 }

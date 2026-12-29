@@ -181,3 +181,93 @@ mod tests {
         assert_eq!(k.grown_menu.len(), lessons::grown::POOL);
     }
 }
+
+// ===========================================================================
+/// The one place the two halves of this repository are checked against each
+/// other.
+///
+/// `lessons` has no dependencies, deliberately, so it carries its own two
+/// lines of projectile arithmetic rather than borrowing `physics`. That is a
+/// mirror, and every mirror in this project has eventually drifted -- which is
+/// why none of them is left unchecked. These tests are the other end of that
+/// one.
+#[cfg(test)]
+mod the_lesson_agrees_with_the_engine {
+    use lessons::{Aim, AIM_HIGH, AIM_LOW};
+    use physics::fall::{gravity::EARTH, Fall};
+    use physics::hop::Hop;
+    use plotkit::Cx;
+
+    /// ★ Every angle a finger can set, against the engine that actually flies
+    /// the character. A disagreement here means a lesson could promise a jump
+    /// the game will not make.
+    #[test]
+    fn the_lessons_formula_matches_the_engine_at_every_angle() {
+        let f = Fall::vacuum(EARTH);
+        let from = Cx::new(0.0, 0.0);
+        for speed in [6.0, 8.0, 9.0, 11.0, 13.0] {
+            let aim = Aim { gap: 1.0, speed };
+            let mut d = AIM_LOW;
+            while d <= AIM_HIGH {
+                let lesson = aim.reach(d);
+                let engine = Hop::aimed(f, from, speed, d.to_radians())
+                    .range(0.0)
+                    .expect("it has to land");
+                assert!(
+                    (lesson - engine).abs() < 2e-3,
+                    "at {speed} m/s and {d} degrees the lesson says {lesson:.4} \
+                     and the engine flies {engine:.4}"
+                );
+                d += 1.0;
+            }
+        }
+    }
+
+    /// And they agree about which angle is best, which is the actual claim
+    /// every aiming round makes to a reader.
+    #[test]
+    fn both_halves_agree_that_forty_five_is_furthest() {
+        let f = Fall::vacuum(EARTH);
+        let from = Cx::new(0.0, 0.0);
+        for speed in [7.0, 10.0, 12.0] {
+            let (best, reach) = Hop::furthest(f, from, speed, 0.0);
+            let aim = Aim { gap: 1.0, speed };
+            assert!(
+                (best.to_degrees() - 45.0).abs() <= 1.0,
+                "the engine's best angle is {}",
+                best.to_degrees()
+            );
+            assert!(
+                (aim.furthest() - reach).abs() < 2e-3,
+                "the lesson's furthest is {} and the engine's is {reach}",
+                aim.furthest()
+            );
+        }
+    }
+
+    /// A gap the lesson promises is clearable must be clearable in the game,
+    /// which is the promise `well_formed` is actually making.
+    #[test]
+    fn a_gap_the_lesson_allows_is_one_the_game_can_cross() {
+        let f = Fall::vacuum(EARTH);
+        let from = Cx::new(0.0, 0.0);
+        for speed in [6.0, 9.0, 13.0] {
+            let aim = Aim {
+                speed,
+                // The widest `well_formed` will ever pass.
+                gap: Aim { gap: 0.0, speed }.furthest() * 0.85,
+            };
+            let (lo, hi) = aim.window().expect("the lesson says this is crossable");
+            let mid = (lo + hi) / 2.0;
+            let flown = Hop::aimed(f, from, speed, mid.to_radians())
+                .range(0.0)
+                .unwrap();
+            assert!(
+                flown > aim.gap,
+                "the lesson offers a {:.3} m gap at {speed} m/s but the best \
+                 angle only flies {flown:.3}",
+                aim.gap
+            );
+        }
+    }
+}

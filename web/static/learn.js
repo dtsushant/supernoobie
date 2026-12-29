@@ -1176,6 +1176,123 @@ function fillBench(r, onDone, say) {
 // 500ms, so a mistake stays visible for exactly as long as the child is still
 // looking at it, and the state is something `check-figures.mjs` can observe
 // rather than something that has already expired by the time it looks.
+// ---------------------------------------------------------------------------
+// THE AIMING BENCH, added 2026-12-29.
+//
+// The first round here that is not answered. There is no right choice to
+// recognise and no number to produce: there is a gap, and either you are
+// across it or you are in it. So, like the matching bench, THE ROUND CAN ONLY
+// END BY SUCCEEDING -- a short jump is not marked wrong, it just does not get
+// you across, and you try again. The score remembers the attempt; the pit
+// says the rest.
+//
+// It draws nothing itself. `gap.js` owns the picture and `/play/hop.json`
+// owns the physics, which is the same arrangement the workshop uses.
+// ---------------------------------------------------------------------------
+function aimBench(r, onDone, say) {
+  const a = r.aim;
+  let angle = 45;
+  let tries = 0;
+  let flying = null;
+  let shot = null;
+
+  const stage = h('div', { class: 'stage aimstage' });
+  const reading = h('span', { class: 'reading' }, '45°');
+  const note = h('p', { class: 'said' }, '');
+
+  // Their own character if this browser has made one -- the workshop and the
+  // lesson are the same game.
+  let who = '';
+  try {
+    who = localStorage.getItem('supernoobie.who') || '';
+  } catch (e) {
+    /* a locked-down browser just gets the starter */
+  }
+
+  const ask = async (extra) => {
+    const q = new URLSearchParams({ angle: angle, speed: a.speed, gap: a.gap });
+    if (who) q.set('c', who);
+    if (extra !== undefined) q.set('puff', extra);
+    const res = await fetch('/play/hop.json?' + q.toString());
+    if (!res.ok) throw new Error('hop.json said ' + res.status);
+    return res.json();
+  };
+
+  const paint = (at) => {
+    if (shot) stage.replaceChildren(window.drawGap(shot, at));
+  };
+
+  const setAngle = async (v) => {
+    if (flying) return;
+    angle = Math.max(a.low, Math.min(a.high, v));
+    reading.textContent = angle.toFixed(0) + '\u00b0';
+    try {
+      shot = await ask();
+      paint(0);
+    } catch (e) {
+      note.textContent = 'could not reach the ground';
+    }
+  };
+
+  const step = () => {
+    if (!flying) return;
+    const at = (performance.now() - flying) / 1000;
+    if (at >= shot.lands) {
+      flying = null;
+      paint(shot.lands);
+      if (shot.clears) {
+        box.classList.add('closed');
+        note.textContent = 'across.';
+        onDone(tries === 1);
+      } else {
+        // Not "wrong". Short.
+        note.textContent =
+          'short by ' + (shot.gap - shot.range).toFixed(1) + ' m. Try another angle.';
+      }
+      return;
+    }
+    paint(at);
+    requestAnimationFrame(step);
+  };
+
+  const jump = () => {
+    if (flying || !shot) return;
+    tries += 1;
+    note.textContent = '';
+    flying = performance.now();
+    step();
+  };
+
+  const knob = h(
+    'div',
+    { class: 'knob' },
+    h('span', { class: 'word' }, 'angle'),
+    h(
+      'button',
+      { type: 'button', 'aria-label': 'shallower', onclick: () => setAngle(angle - 5) },
+      '\u2212'
+    ),
+    reading,
+    h('button', { type: 'button', 'aria-label': 'steeper', onclick: () => setAngle(angle + 5) }, '+')
+  );
+
+  const box = h(
+    'div',
+    { class: 'aiming' },
+    stage,
+    knob,
+    h(
+      'div',
+      { class: 'row', style: 'margin-top:.6rem' },
+      h('button', { class: 'btn primary', type: 'button', onclick: jump }, 'jump')
+    ),
+    note
+  );
+
+  setAngle(45);
+  return box;
+}
+
 function matchBench(r, onDone, say) {
   const m = r.pairs;
   const done = h('div', { class: 'mdone' });
@@ -1508,8 +1625,16 @@ function lessonView() {
       h('p', { class: 'hk' }, l.hook),
       h(
         'details',
+        // Open by default on the first round -- EXCEPT when that round is
+        // something to do. A lesson that opens with a gap to cross must not
+        // bury it under six paragraphs; the prose is better read once you
+        // have felt what it is about. "Play before questions", 2026-12-27.
         { class: 'idea-box', open: run.at === 0 ? '' : null },
-        h('summary', {}, run.at === 0 ? 'read this first' : 'the idea, again'),
+        h(
+          'summary',
+          {},
+          r.aim ? 'what is going on here' : run.at === 0 ? 'read this first' : 'the idea, again'
+        ),
         h('div', { class: 'idea' }, l.idea.map((p) => h('p', {}, p)))
       ),
       h(
@@ -1637,7 +1762,7 @@ function lessonView() {
   //
   // Both settle themselves and have a right answer, so both move the kid level
   // (a run of three) and neither needs a "move on" button.
-  if (r.fill || r.pairs) {
+  if (r.fill || r.pairs || r.aim) {
     const land = (won) => {
       if (run.marks[run.at] !== undefined) return;
       run.marks[run.at] = won;
@@ -1650,12 +1775,16 @@ function lessonView() {
             'span',
             { class: 'lead' },
             won
-              ? r.pairs
-                ? 'all joined — and here is why'
-                : 'that fits — and here is why'
-              : r.pairs
-                ? 'joined in the end — here is the quick way'
-                : 'here is what goes there'
+              ? r.aim
+                ? 'across, first go — and here is why'
+                : r.pairs
+                  ? 'all joined — and here is why'
+                  : 'that fits — and here is why'
+              : r.aim
+                ? 'across in the end — here is what was going on'
+                : r.pairs
+                  ? 'joined in the end — here is the quick way'
+                  : 'here is what goes there'
           ),
           h('p', {}, r.why),
           h(
@@ -1672,7 +1801,11 @@ function lessonView() {
     const speak = (n) => {
       if (readingAloud(run.track)) speech.say(String(n));
     };
-    const bench = r.pairs ? matchBench(r, land, speak) : fillBench(r, land, speak);
+    const bench = r.aim
+      ? aimBench(r, land, speak)
+      : r.pairs
+        ? matchBench(r, land, speak)
+        : fillBench(r, land, speak);
     return h(
       'div',
       { class: 'sheet' },
@@ -1681,8 +1814,16 @@ function lessonView() {
       h('p', { class: 'hk' }, l.hook),
       h(
         'details',
-        { class: 'idea-box', open: run.at === 0 ? '' : null },
-        h('summary', {}, run.at === 0 ? 'read this first' : 'the idea, again'),
+        // Open by default on the first round -- EXCEPT when that round is
+        // something to DO. A lesson that opens with a gap to cross must not
+        // bury it under six paragraphs; the prose reads better once you have
+        // felt what it is about. "Play before questions", 2026-12-27.
+        { class: 'idea-box', open: run.at === 0 && !r.aim ? '' : null },
+        h(
+          'summary',
+          {},
+          r.aim ? 'what is going on here' : run.at === 0 ? 'read this first' : 'the idea, again'
+        ),
         h('div', { class: 'idea' }, l.idea.map((p) => h('p', {}, p)))
       ),
       h(

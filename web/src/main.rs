@@ -253,6 +253,7 @@ async fn main() {
         .route("/make.js", get(make_js))
         .route("/make.css", get(make_css))
         .route("/cutout.js", get(cutout_js))
+        .route("/gap.js", get(gap_js))
         .route("/make/who.json", get(who_json))
         .route("/play", get(play_page))
         .route("/play.js", get(play_js))
@@ -342,6 +343,7 @@ fn assets_version() -> u64 {
             include_str!("../static/make.js"),
             include_str!("../static/make.css"),
             include_str!("../static/play.js"),
+            include_str!("../static/gap.js"),
         ] {
             for b in part.as_bytes() {
                 h ^= *b as u64;
@@ -369,7 +371,8 @@ fn served(html: &'static str) -> impl IntoResponse {
             .replace("/cutout.js", &format!("/cutout.js?v={v}"))
             .replace("/make.js", &format!("/make.js?v={v}"))
             .replace("/make.css", &format!("/make.css?v={v}"))
-            .replace("/play.js", &format!("/play.js?v={v}")),
+            .replace("/play.js", &format!("/play.js?v={v}"))
+            .replace("/gap.js", &format!("/gap.js?v={v}")),
     )
 }
 
@@ -439,6 +442,16 @@ async fn make_js() -> impl IntoResponse {
             (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
         ],
         include_str!("../static/make.js"),
+    )
+}
+
+async fn gap_js() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/gap.js"),
     )
 }
 

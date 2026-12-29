@@ -14,9 +14,6 @@
 (function () {
   'use strict';
 
-  const NS = 'http://www.w3.org/2000/svg';
-  const STAND = 1.8; // how tall a character is drawn, in metres
-
   let shot = null; // the last answer from Rust
   let angle = 45;
   let speed = 9;
@@ -42,12 +39,6 @@
     return n;
   }
 
-  function s(name, attrs) {
-    const n = document.createElementNS(NS, name);
-    for (const k in attrs) n.setAttribute(k, attrs[k]);
-    return n;
-  }
-
   async function solve(extra) {
     const p = new URLSearchParams({ angle: angle, speed: speed, gap: gap });
     if (who) p.set('c', who);
@@ -58,78 +49,14 @@
   }
 
   // ---- drawing ------------------------------------------------------------
-
-  // World y is up; SVG y is down. One mapping, used everywhere below.
-  const Y = (y) => -y;
-
-  function stage(at) {
-    // Framed by how far this push COULD go, never by how far this throw did.
-    // Sizing it to the current range would widen the view whenever the angle
-    // got better -- a tell, handing over the very thing the player is here to
-    // find -- and would also move the frame between attempts, which is when
-    // comparing two angles is hardest.
-    const right = Math.max(shot.furthest, shot.gap) + 2;
-    const top = Math.max(shot.apex[1], STAND) + 1.2;
-    const svg = s('svg', {
-      viewBox: `-2.5 ${Y(top)} ${right + 2.5} ${top + 1.2}`,
-      class: 'cutout world',
-      role: 'img',
-      'aria-label': 'the gap, and the arc across it',
-    });
-
-    // Two ledges with a pit between them. The pit IS the gap.
-    svg.appendChild(
-      s('rect', { x: -2.5, y: Y(0), width: 2.5, height: 1.2, class: 'ledge' }),
-    );
-    svg.appendChild(
-      s('rect', {
-        x: shot.gap,
-        y: Y(0),
-        width: right - shot.gap + 0.5,
-        height: 1.2,
-        class: 'ledge',
-      }),
-    );
-
-    // The arc so far, drawn only once they are in the air -- showing it before
-    // the jump would hand over the answer the game exists to let them find.
-    if (at > 0) {
-      const upto = shot.path.filter((_, i) => i / (shot.path.length - 1) <= at / shot.lands);
-      if (upto.length > 1) {
-        svg.appendChild(
-          s('polyline', {
-            points: upto.map((p) => `${p[0]},${Y(p[1])}`).join(' '),
-            class: 'arc',
-          }),
-        );
-      }
-    }
-
-    const p = place(at);
-    const g = window.cutoutGroup(shot.who);
-    const k = STAND / shot.who.height;
-    g.setAttribute('transform', `translate(${p[0]},${Y(p[1])}) scale(${k})`);
-    svg.appendChild(g);
-    return svg;
-  }
-
-  // Where they are at time `at`, read off the arc Rust sent.
-  function place(at) {
-    if (!shot.path.length) return [0, 0];
-    const n = shot.path.length - 1;
-    const u = shot.lands > 0 ? Math.max(0, Math.min(1, at / shot.lands)) : 0;
-    const x = u * n;
-    const i = Math.min(n, Math.floor(x));
-    const j = Math.min(n, i + 1);
-    const f = x - i;
-    const a = shot.path[i];
-    const b = shot.path[j];
-    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-  }
+  //
+  // The ledges, the pit, the arc and the flyer all live in gap.js, because
+  // the aiming round inside a lesson draws exactly the same picture and two
+  // copies of it would drift apart within a week.
 
   function paint(at) {
     const box = document.querySelector('.stage');
-    if (box) box.replaceChildren(stage(at === undefined ? 0 : at));
+    if (box) box.replaceChildren(window.drawGap(shot, at === undefined ? 0 : at));
   }
 
   // ---- the throw ----------------------------------------------------------

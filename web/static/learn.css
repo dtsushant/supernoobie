@@ -1221,3 +1221,91 @@ figure.fig circle.tick { pointer-events: none; }
   .mcard.picked { transform: none; }
   .mrow { animation: none; }
 }
+
+/* ==========================================================================
+   THE AIMING BENCH, 2026-12-29.
+
+   The lesson page does not load make.css, so the few things the bench needs
+   are restated here rather than reached for across pages. They are deliberately
+   small: the picture is the round, and the controls should not compete with it.
+   ========================================================================== */
+
+.aiming {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.aiming .stage {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  padding: 0.5rem;
+  display: grid;
+  place-items: center;
+}
+
+.aiming svg.world {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.aiming svg.world .ledge {
+  fill: var(--panel-2);
+  stroke: var(--edge);
+  stroke-width: 0.02;
+}
+
+.aiming svg.world .arc {
+  fill: none;
+  stroke: var(--other);
+  stroke-width: 0.06;
+  stroke-linecap: round;
+  stroke-dasharray: 0.18 0.16;
+  opacity: 0.8;
+}
+
+.aiming .knob {
+  display: grid;
+  grid-template-columns: minmax(0, 4.4rem) 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  padding: 0.35rem 0.5rem;
+}
+
+.aiming .knob > .word { color: var(--soft); font-size: 0.9rem; }
+
+.aiming .knob button {
+  appearance: none;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.aiming .reading {
+  text-align: center;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.15rem;
+}
+
+/* A short jump is NOT a wrong answer, so this is not the wrong colour. It is
+   a measurement, in the same quiet ink as everything else the page reports. */
+.aiming .said {
+  margin: 0;
+  min-height: 1.4em;
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+
+.aiming.closed .said { color: var(--key); font-weight: 600; }

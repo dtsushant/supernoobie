@@ -529,6 +529,60 @@ let rounds = 0;
 let buildsChecked = 0;
 let countsChecked = 0;
 let placesChecked = 0;
+// ---------------------------------------------------------------------------
+// An aiming round, checked from the JSON the page actually receives.
+//
+// This recomputes the two promises rather than trusting them: `well_formed`
+// asserts them in Rust and `the_lesson_agrees_with_the_engine` checks the
+// formula against the engine, but neither of those reads the SHIPPED bytes.
+// A serialisation slip -- a gap that loses a digit on the way out -- would
+// pass both and arrive here as an uncrossable gap. So the sums are done again,
+// here, on what was sent.
+// ---------------------------------------------------------------------------
+function verifyAim(round, where) {
+  let problems = 0;
+  const a = round.aim;
+  const say = (m) => {
+    console.log(`BAD ${where}: ${m}`);
+    problems++;
+  };
+  for (const k of ['gap', 'speed', 'low', 'high', 'g']) {
+    if (typeof a[k] !== 'number' || !Number.isFinite(a[k])) {
+      say(`aim.${k} is ${a[k]}`);
+      return problems;
+    }
+  }
+  if (a.gap <= 0 || a.speed <= 0) say(`a gap of ${a.gap} at a push of ${a.speed}`);
+  const reach = (d) => (a.speed * a.speed * Math.sin((2 * d * Math.PI) / 180)) / a.g;
+
+  // ONE: something in range gets across.
+  let best = -Infinity;
+  let bestAt = 0;
+  for (let d = a.low; d <= a.high; d += 0.5) {
+    if (reach(d) > best) {
+      best = reach(d);
+      bestAt = d;
+    }
+  }
+  if (!(best > a.gap)) {
+    say(
+      `asks for ${a.gap.toFixed(2)} m but the best angle in range (${bestAt}\u00b0) ` +
+        `reaches only ${best.toFixed(2)} m, so nobody gets across`,
+    );
+  }
+  // TWO: something in range does not.
+  if (reach(a.low) > a.gap) {
+    say(`the shallowest angle allowed (${a.low}\u00b0) already clears it, so it needs no aiming`);
+  }
+  // And the choices really are absent -- an aiming round is crossed, not picked.
+  if (round.choices && round.choices.length) {
+    say(`an aiming round arrived carrying ${round.choices.length} choices`);
+  }
+  aimsChecked++;
+  return problems;
+}
+
+let aimsChecked = 0;
 let fillsChecked = 0;
 let matchesChecked = 0;
 let playSettings = 0;
@@ -692,6 +746,10 @@ for (let i = 0; i < days; i++) {
           // Falls through on purpose: a counting round still has a figure, and
           // that figure gets the same NaN sweep as any other.
         }
+        if (round.aim) {
+          problems += verifyAim(round, `${where}#${n} aim`);
+          continue;
+        }
         if (round.pairs) {
           problems += verifyMatch(round, `${where}#${n} match`);
           // No fall-through: a matching round has no `visual` of its own, and
@@ -805,6 +863,35 @@ for (let i = 0; i < days; i++) {
   }
 }
 
+// The aiming round, added 2026-12-29, lives in `adding-vectors`. Named here
+// for the reason the vessel taught on 28 Dec: a short window drew none at all,
+// so the first sabotage of it came back clean and proved exactly nothing. The
+// lesson that holds the newest thing gets fetched by name, always.
+//
+// This also guards the ORDER. The round you DO has to be the first one in the
+// lesson -- "play before questions", settled 2026-12-27 -- and nothing else
+// anywhere would notice if a later edit quietly pushed it to the end.
+{
+  const res = await fetch(`${base}/learn/day.json?day=${from}&topic=adding-vectors`);
+  if (res.ok) {
+    const data = await res.json();
+    const rounds = (data.grown.rounds || []).filter((r) => r.aim);
+    if (rounds.length) {
+      for (const r of rounds) problems += verifyAim(r, 'adding-vectors aim (by name)');
+    } else {
+      console.error('  BAD  adding-vectors carries no aiming round');
+      problems++;
+    }
+    if (!data.grown.rounds[0] || !data.grown.rounds[0].aim) {
+      console.error('  BAD  adding-vectors no longer OPENS with the round you do');
+      problems++;
+    }
+  } else {
+    console.error('  BAD  adding-vectors could not be fetched');
+    problems++;
+  }
+}
+
 // And the grown track's matching round, in `symmetry`. Named separately rather
 // than trusted to the sweep for the same reason, and because it is the one
 // matching round whose rows are SHAPES rather than dots — a kind with
@@ -844,6 +931,7 @@ console.log(`\n${days} days · ${attempts} attempt(s) each · ${rounds} rounds �
 console.log(`construction rounds checked : ${buildsChecked}`);
 console.log(`counting rounds checked     : ${countsChecked}`);
 console.log(`placing rounds checked      : ${placesChecked}`);
+console.log(`aiming rounds checked       : ${aimsChecked}`);
 console.log(`fill rounds checked         : ${fillsChecked}`);
 console.log(`matching rounds checked     : ${matchesChecked}`);
 console.log(`play settings drawn         : ${playSettings}`);

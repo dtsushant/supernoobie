@@ -52,7 +52,7 @@
 //! disease rates so the counts come out exact.
 
 use crate::day::{attempt_salt, slot, Seed};
-use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
+use crate::{Aim, Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual, GRAVITY};
 
 /// How many lessons the grown-up track knows.
 pub const POOL: usize = 50;
@@ -1158,6 +1158,53 @@ fn adding_vectors(s: &mut Seed) -> Lesson {
                  up-parts add, {ay} + {by} = {sy}, with no crossing-over between them. That \
                  independence is the whole convenience of coordinates -- a two-dimensional \
                  problem is just two one-dimensional ones stacked."
+            ),
+        ));
+    }
+
+    // THE ROUND YOU DO RATHER THAN ANSWER, added 2026-12-29, and it goes
+    // FIRST -- `rounds.insert(0, ..)` rather than `push`.
+    //
+    // Settled by the owner on 2026-12-27: a lesson must open with something
+    // to touch. Reaching it by `push` meant six paragraphs and five questions
+    // before a reader got to do anything, which is the exact shape of the
+    // complaint on 29 Dec -- "close to no human will want to read". Cross the
+    // gap first; the prose explains what you just felt.
+    //
+    // Everything above this asks you to recognise a sum. This asks you to USE
+    // one, and never says the word. A launch velocity is an arrow: the push is
+    // fixed, so all you are choosing is which way it points -- and the across
+    // part and the up part trade against each other, which is the previous
+    // rounds' "the two directions never interfere" turned into something that
+    // can be felt. Aim flat and you have speed but no time in the air. Aim
+    // steep and you have time but are going nowhere. The best is the middle,
+    // and nobody is told that.
+    //
+    // The gap is derived from the push so it moves with the day, and
+    // `well_formed` refuses it unless there is an angle that gets across AND
+    // an angle that does not.
+    {
+        let speed = 8.0 + (s.between(0, 5) as f64);
+        let best = speed * speed / GRAVITY;
+        // Between a third and three fifths of the best throw: always
+        // crossable, never crossable by accident.
+        let gap = best * (0.34 + 0.05 * s.between(0, 5) as f64);
+        rounds.insert(0, Round::aiming(
+            format!(
+                "Across the gap. You are pushed off at {speed:.0} metres a second -- that part \
+                 is fixed. All you choose is which way it points."
+            ),
+            Aim { gap, speed },
+            format!(
+                "The push is an arrow of fixed length, and aiming it only decides how much of \
+                 it is ACROSS and how much is UP. Flat gives you speed with no time to use \
+                 it; steep gives you time with nowhere to go. Distance is the two multiplied \
+                 together, so the furthest throw is the one that splits the arrow evenly -- \
+                 45 degrees, where the across-part and the up-part are the same size. That is \
+                 why {:.0} and {:.0} degrees land on exactly the same spot: they are the same \
+                 two numbers swapped over.",
+                30.0,
+                60.0
             ),
         ));
     }
