@@ -70,6 +70,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("one-more-one-less", &["how-many"]),
     ("pieces", &["how-many"]),
     ("altogether", &["how-many"]),
+    ("count-the-lot", &["how-many"]),
     ("take-away", &["how-many"]),
     ("fill-the-frame", &["subitise", "how-many"]),
     ("partners", &["matching"]),

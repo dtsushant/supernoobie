@@ -62,6 +62,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, how_many_pairs),
     (1, number_track),
     (1, nearer),
+    (1, count_the_lot),
     (2, bonds_to_ten),
     (2, fact_families),
     (2, doubles),
@@ -2134,6 +2135,101 @@ fn how_many(s: &mut Seed) -> Lesson {
         takeaway: "The last number you say when you touch the last thing is how many there \
                    are."
             .into(),
+    }
+}
+
+/// Counting a big group by organising it -- the counting strategy itself, which
+/// `how_many` could not teach because it deliberately keeps to a single row.
+///
+/// `how_many` says in its own comments that a grid "would ask a four-year-old to
+/// keep track of where they were, which is a different and much harder skill",
+/// and leaves it there. This is that harder skill, taught as the thing grown-ups
+/// actually do: when there are too many to count in one line, lay them in equal
+/// rows and do one row at a time, a finger holding your place at the start of
+/// each. It is the bridge from counting a handful to counting a lot, and the
+/// first step towards an array, where equal rows quietly become multiplication.
+///
+/// Every round is a COUNTING round -- the dots are the buttons, there is no
+/// wrong tap, and the round finishes by having been counted -- which is the
+/// shape the four-year-old actually likes (he "had to touch the screen"). So it
+/// is level 1 honestly: nothing to read, the answer is in the hand, and no round
+/// can trap anybody. The figures are fixed rather than dealt, because the
+/// teaching is the arrangement itself -- a line, then two rows, then three --
+/// and each one is a distinct shape, so no two rounds share a figure.
+fn count_the_lot(_s: &mut Seed) -> Lesson {
+    // A line first, then rows that keep coming. Every total is distinct and so
+    // is every arrangement, so the level-1 rule that no two rounds share a
+    // figure holds by construction, and the escalation -- 6, 8, 10, 9, 12 -- is
+    // the lesson: the method does not change as the pile grows.
+    let frame = |rows: u32, cols: u32| Visual::Dots {
+        rows,
+        cols,
+        lit: 0,
+        pair: false,
+        struck: 0,
+    };
+    let rounds = vec![
+        Round::count(
+            "Touch every dot.",
+            frame(1, 6),
+            "Six. One straight line, so your finger just runs along it left to right, one \
+             touch per dot. A line is the easy case -- there is nothing to lose your place in \
+             -- and it is where counting lives until there are simply too many to fit in one \
+             row.",
+        ),
+        Round::count(
+            "Touch every dot.",
+            frame(2, 4),
+            "Eight. Too many for one tidy line, so they sit in two rows of four. Do the whole \
+             top row, then drop to the next -- a finger at the start of each row stops you \
+             counting one twice or skipping one. That is the whole trick for a lot: break it \
+             into rows and take one row at a time.",
+        ),
+        Round::count(
+            "Touch every dot.",
+            frame(2, 5),
+            "Ten. Two rows of five -- the very ten-frame from subitising. The top row is a \
+             full five the moment you see it, so you need only count on the five below: six, \
+             seven, eight, nine, ten. Ten is the number the whole counting system is built \
+             on, and this is its picture.",
+        ),
+        Round::count(
+            "Touch every dot.",
+            frame(3, 3),
+            "Nine. Three rows of three now, and the rows can keep on coming -- top, middle, \
+             bottom, a finger holding your place at the start of each. The method does not \
+             change however many rows there are, which is exactly why organising a count into \
+             rows is worth the bother.",
+        ),
+        Round::count(
+            "Touch every dot.",
+            frame(3, 4),
+            "Twelve. Three rows of four, and more than anyone can simply see without counting. \
+             This is the reason we arrange things in rows at all: nobody looks at twelve \
+             scattered dots and knows, but twelve laid out in rows can be counted by anyone, \
+             one calm row at a time.",
+        ),
+    ];
+    Lesson {
+        slug: "count-the-lot".into(),
+        title: "Count the whole lot".into(),
+        hook: "Too many to count at once? Put them in rows, one row at a time.".into(),
+        idea: vec![
+            "A few things you can count straight along a line. A big pile is where it goes \
+             wrong -- you count one twice, or skip one, and get a different number each try. \
+             The answer is to lay them out in equal rows and count one row at a time, keeping \
+             a finger at the start of each row so you never lose your place."
+                .into(),
+            "This is the counting from 'How many?' scaled up to amounts too big for a single \
+             row, and it is the first step towards an array -- equal rows, which later become \
+             multiplication. For now the habit is the whole lesson: a lot becomes countable \
+             the moment it is organised, and rows are how you organise it."
+                .into(),
+        ],
+        takeaway: "Too many to count in a line? Lay them in equal rows and count one row at a \
+                   time."
+            .into(),
+        rounds,
     }
 }
 
