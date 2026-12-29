@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 48;
+pub const POOL: usize = 49;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -148,7 +148,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         44 => permutations(&mut s),
         45 => symmetry(&mut s),
         46 => integral(&mut s),
-        _ => mean_and_median(&mut s),
+        47 => mean_and_median(&mut s),
+        _ => adding_vectors(&mut s),
     }
 }
 
@@ -851,6 +852,192 @@ fn mean_and_median(s: &mut Seed) -> Lesson {
                    median is just the middle person and ignores how big the extremes are. When \
                    they disagree, the data is skewed -- and whoever picked which one to show \
                    you chose the story."
+            .into(),
+        rounds,
+    }
+}
+
+/// Adding vectors, tip to tail -- an arrow is a size and a direction, and two
+/// of them add by walking one then the other.
+///
+/// Added 2026-12-29. The grown-up track's stated destination is simulation --
+/// the owner's own words, "make a rotating engine, push a boulder off a cliff
+/// with proper force application" -- and every one of those is built on adding
+/// vectors: a net force is the sum of the forces on a thing. The pool had the
+/// dot product (how much one arrow lies along another) and complex numbers as
+/// arrows that rotate, but not the first fact of all: how two arrows add. This
+/// is that floor.
+///
+/// Whole-integer components throughout, drawn on the plane the determinant and
+/// complex-rotation lessons already use, with the second arrow carried tip to
+/// tail from the first so the triangle -- and the resultant closing it -- is the
+/// figure rather than a caption. The answer is a point, written (x, y) the way
+/// `complex_rotation` writes a complex number, so the round cannot be passed by
+/// arithmetic on one coordinate alone.
+fn adding_vectors(s: &mut Seed) -> Lesson {
+    // (ax, ay, bx, by) with small integer parts and DISTINCT sums, so no two
+    // rounds can read as the same question -- the sums are (3,4) (5,3) (3,3)
+    // (5,4) (4,4) (5,5) (5,2) (3,5), all different.
+    let cases: &[(i64, i64, i64, i64)] = &[
+        (2, 1, 1, 3),
+        (2, 2, 3, 1),
+        (1, 4, 2, -1),
+        (3, 1, 2, 3),
+        (3, 2, 1, 2),
+        (4, 1, 1, 4),
+        (2, 3, 3, -1),
+        (1, 1, 2, 4),
+    ];
+    let deal = s.order(cases.len());
+
+    // A point as the plane lesson writes it, so "(3, -1)" not "3 + -1".
+    let vec2 = |x: i64, y: i64| format!("({x}, {y})");
+
+    let mut rounds = Vec::new();
+    for i in 0..5 {
+        let (ax, ay, bx, by) = cases[deal[i]];
+        let (sx, sy) = (ax + bx, ay + by);
+        let span = [ax, ay, bx, by, sx, sy, ax + bx]
+            .iter()
+            .map(|v| v.unsigned_abs() as f64)
+            .fold(4.0_f64, f64::max)
+            + 1.0;
+        let plane = Visual::Plane {
+            span,
+            arrows: vec![
+                Arrow {
+                    from: (0.0, 0.0),
+                    to: (ax as f64, ay as f64),
+                    label: format!("a = {}", vec2(ax, ay)),
+                    tone: Tone::Subject,
+                },
+                // b carried tip-to-tail from the head of a, so the walk is the
+                // picture: start at a, then go along b.
+                Arrow {
+                    from: (ax as f64, ay as f64),
+                    to: (sx as f64, sy as f64),
+                    label: format!("b = {}", vec2(bx, by)),
+                    tone: Tone::Other,
+                },
+                Arrow {
+                    from: (0.0, 0.0),
+                    to: (sx as f64, sy as f64),
+                    label: "a + b".into(),
+                    tone: Tone::Key,
+                },
+            ],
+            dots: vec![],
+            fill: vec![],
+        };
+
+        if i == 3 {
+            // Commutativity, seen as a shape rather than asserted: walk a-then-b
+            // or b-then-a and the two routes are the two sides of one
+            // parallelogram, meeting at the same far corner.
+            rounds.push(Round::worded(
+                s,
+                "Would walking b first and then a land you anywhere different?",
+                Some(plane),
+                "no -- the same point",
+                &["yes, somewhere else", "only if a = b", "only if both point up"],
+                "No -- you arrive at the very same corner. Walking a then b, or b then a, \
+                 traces the two different sides of one parallelogram to its far corner, so \
+                 a + b = b + a. Order never matters when you ADD vectors (it very much does \
+                 when you multiply or rotate them), and that is why a pile of forces on an \
+                 object can be totted up in any order you like.",
+            ));
+            continue;
+        }
+
+        let right = vec2(sx, sy);
+        // The real slips: subtracted instead of added, swapped the across- and
+        // up-totals, or doubled the result. First three distinct take the slots,
+        // the way `complex_rotation` guards against a round with one button.
+        let candidates = [
+            vec2(ax - bx, ay - by),
+            vec2(sy, sx),
+            vec2(ax * bx, ay * by),
+            vec2(2 * sx, 2 * sy),
+            vec2(bx + ax, by - ay),
+        ];
+        let mut wrong_s: Vec<String> = Vec::new();
+        for c in candidates {
+            if c != right && !wrong_s.contains(&c) {
+                wrong_s.push(c);
+            }
+            if wrong_s.len() == 3 {
+                break;
+            }
+        }
+        let wrong_ref: Vec<&str> = wrong_s.iter().map(|x| x.as_str()).collect();
+        rounds.push(Round::worded(
+            s,
+            format!("Walk a = {} and then b = {}, tip to tail. Where do you end up?", vec2(ax, ay), vec2(bx, by)),
+            Some(plane),
+            right.clone(),
+            &wrong_ref,
+            format!(
+                "{right}. Lay b's tail on a's head and the far end is the sum. You do it one \
+                 direction at a time: the across-parts add, {ax} + {bx} = {sx}, and the \
+                 up-parts add, {ay} + {by} = {sy}, with no crossing-over between them. That \
+                 independence is the whole convenience of coordinates -- a two-dimensional \
+                 problem is just two one-dimensional ones stacked."
+            ),
+        ));
+    }
+
+    Lesson {
+        slug: "adding-vectors".into(),
+        title: "Two arrows add tip to tail".into(),
+        hook: "A vector is an arrow -- a size and a direction. Add two by walking one, then \
+               the other."
+            .into(),
+        idea: vec![
+            // What it is.
+            "A vector is an arrow: it carries a size AND a direction, which a plain number \
+             cannot. Draw it from a starting point to an ending point. To add two vectors you \
+             walk the first, then -- without turning the page -- walk the second starting from \
+             where the first ended. The single arrow from your start to your finish is the \
+             sum. That is 'tip to tail', and it is the whole operation."
+                .into(),
+            // Why tip-to-tail is the same as adding the parts.
+            "In coordinates it is even simpler: add the across-parts, and separately add the \
+             up-parts. (2, 1) + (1, 3) = (3, 4). The two directions never interfere, because \
+             going three steps east and then four north gets you to the same place in either \
+             order -- so a two-dimensional sum is really just two ordinary sums done side by \
+             side. The tip-to-tail triangle and the coordinate arithmetic are the same fact \
+             drawn two ways."
+                .into(),
+            // Where it came from.
+            "Where it came from: from physics needing to combine things that have direction. \
+             Through the 1800s Hamilton, Grassmann and finally Gibbs and Heaviside built the \
+             vector notation we use now, precisely so that forces, velocities and \
+             displacements could be added on paper the way they plainly combine in the world -- \
+             two tugboats pulling at an angle produce one resultant pull, and nobody could \
+             write that down cleanly before."
+                .into(),
+            // Why it is worth learning.
+            "Why it is worth learning: direction is everywhere, and directed things do not add \
+             like numbers. Two forces of 3 and 4 can total anything from 1 to 7 depending on \
+             the angle between them -- only 7 if they point the same way, only 1 if they \
+             oppose. The vector sum is the one tool that gets the answer right at every angle, \
+             and 'what is the net force?' is the question all of mechanics turns on."
+                .into(),
+            // Where used, and the neighbours.
+            "Where it turns up: the net force on anything (the boulder on the cliff edge is a \
+             race between gravity pulling down and your push -- added as vectors); a \
+             projectile's velocity split into its across and up parts; every position and move \
+             in a game or a graphics engine; a plane's true course, which is its heading plus \
+             the wind. Its close neighbours are already on this shelf: a complex number is a \
+             point in the plane you add in exactly this way, and the dot product is the OTHER \
+             thing you can do with two arrows -- not add them, but measure how much they point \
+             together."
+                .into(),
+        ],
+        takeaway: "A vector is an arrow with size and direction. Add two by laying the second's \
+                   tail on the first's head -- or, in coordinates, add the across-parts and the \
+                   up-parts separately. Directions do not add like plain numbers, and this is \
+                   how they do."
             .into(),
         rounds,
     }

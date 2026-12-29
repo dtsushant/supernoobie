@@ -147,6 +147,10 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("inclusion-exclusion", &["altogether", "take-away"]),
     ("bell-curve", &["expected-value", "reading-a-chart", "average"]),
     ("big-o", &["doublings", "square-numbers", "powers"]),
+    // Adding arrows tip to tail: needs to read a point (coordinates) and to
+    // allow components that go the other way (negatives). It is the floor the
+    // dot product and complex rotation stand on.
+    ("adding-vectors", &["coordinates", "negatives"]),
     ("dot-product", &["area", "coordinates"]),
     ("determinant", &["area", "dot-product"]),
     ("complex-rotation", &["pythagoras", "negatives"]),
