@@ -1800,24 +1800,29 @@ fn below_zero(s: &mut Seed) -> Lesson {
                 let start = starts[i];
                 let fall = start + s.between(1, 5);
                 let end = start - fall;
+                // A PLACING round since 2026-12-29. Falling past zero is a WALK
+                // along the line, so the child now walks it with a finger and
+                // stops where the morning temperature is -- zero a quiet
+                // landmark in the middle, the morning mark left blank because
+                // finding it is the exercise. `Round::place` guarantees the end
+                // sits on a drawn tick (a whole number inside the window, step
+                // one).
                 let marks = vec![
+                    Mark { at: 0.0, label: "0".into(), tone: Tone::Quiet },
                     Mark { at: start as f64, label: format!("{start} now"), tone: Tone::Other },
-                    Mark { at: end as f64, label: "?".into(), tone: Tone::Key },
                 ];
-                rounds.push(Round::numeric(
-                    s,
+                rounds.push(Round::place(
                     format!(
                         "It is {start} degrees. Overnight it falls {fall} degrees. \
-                         What is it in the morning?"
+                         Put your finger on the morning temperature."
                     ),
-                    Some(Visual::Line {
+                    Visual::Line {
                         from: (end - 2) as f64,
                         to: (start + 2) as f64,
                         step: 1.0,
                         marks,
-                    }),
-                    end,
-                    &[fall - start, start + fall, -start],
+                    },
+                    end as f64,
                     format!(
                         "{end} degrees. Walk LEFT along the line {fall} steps from {start}. \
                          You pass zero after {start} of them, and keep going for {} more \u{2014} \
@@ -1857,24 +1862,26 @@ fn below_zero(s: &mut Seed) -> Lesson {
                 let start = -s.between(2, 6);
                 let rise = -start + s.between(1, 4);
                 let end = start + rise;
+                // A PLACING round since 2026-12-29: rising is the same walk
+                // turned around, so the child walks RIGHT from the morning
+                // temperature and stops where lunchtime is. Zero stays a quiet
+                // landmark so the crossing is visible; the answer is left blank.
                 let marks = vec![
+                    Mark { at: 0.0, label: "0".into(), tone: Tone::Quiet },
                     Mark { at: start as f64, label: format!("{start} now"), tone: Tone::Other },
-                    Mark { at: end as f64, label: "?".into(), tone: Tone::Key },
                 ];
-                rounds.push(Round::numeric(
-                    s,
+                rounds.push(Round::place(
                     format!(
                         "It is {start} degrees. By lunchtime it has risen {rise} degrees. \
-                         How warm is it?"
+                         Put your finger on how warm it is."
                     ),
-                    Some(Visual::Line {
+                    Visual::Line {
                         from: (start - 2) as f64,
                         to: (end + 2) as f64,
                         step: 1.0,
                         marks,
-                    }),
-                    end,
-                    &[start + rise + 1, rise, -start - rise],
+                    },
+                    end as f64,
                     format!(
                         "{end} degrees. Going up means walking RIGHT. From {start} it takes \
                          {} steps just to reach zero, and there are {end} left over after \
@@ -1888,25 +1895,26 @@ fn below_zero(s: &mut Seed) -> Lesson {
                 let start = s.between(1, 3);
                 let down = start + s.between(1, 3);
                 let end = start - down;
+                // A PLACING round since 2026-12-29: a lift is the most literal
+                // number line there is, so the child moves a finger down to the
+                // floor it stops on. Ground is the zero in the middle, the floor
+                // it started on is marked, and where it ends is left blank.
                 let marks = vec![
                     Mark { at: start as f64, label: format!("floor {start}"), tone: Tone::Other },
                     Mark { at: 0.0, label: "ground".into(), tone: Tone::Quiet },
-                    Mark { at: end as f64, label: "?".into(), tone: Tone::Key },
                 ];
-                rounds.push(Round::numeric(
-                    s,
+                rounds.push(Round::place(
                     format!(
                         "A lift is on floor {start} and goes down {down} floors. \
-                         Where is it?"
+                         Put your finger on where it stops."
                     ),
-                    Some(Visual::Line {
+                    Visual::Line {
                         from: (end - 1) as f64,
                         to: (start + 1) as f64,
                         step: 1.0,
                         marks,
-                    }),
-                    end,
-                    &[down - start, start + down, 0],
+                    },
+                    end as f64,
                     format!(
                         "Floor {end} \u{2014} {} floors down in the car park. A lift is the \
                          clearest negative number there is, because the button is really \
