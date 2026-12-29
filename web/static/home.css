@@ -395,3 +395,23 @@ details.shelf b { color: var(--ink); font-weight: 650; }
   color: var(--soft);
 }
 .foot a { color: var(--subject); }
+
+/* The line that says what this is. Quieter than the headline, because it is a
+   statement of intent rather than an offer -- but a left rule so it reads as a
+   note from whoever is doing it, which it is. */
+#front header .experiment {
+  margin-top: 0.9rem;
+  padding-left: 0.8rem;
+  border-left: 3px solid var(--key);
+  color: var(--soft);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+#front header .experiment strong { color: var(--ink); }
+
+#runday {
+  font-variant-numeric: tabular-nums;
+  color: var(--key);
+  font-weight: 600;
+}

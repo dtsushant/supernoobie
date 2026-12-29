@@ -36,6 +36,20 @@
     <h1>A new piece of mathematics every day.</h1>
     <p>One for a child, one for a grown-up. Tap the answer and it tells you why.
       No account, nothing saved, free — and every lesson there is, below.</p>
+
+    <!-- WHAT THIS ACTUALLY IS, asked for by name on 2026-12-29: "there should
+         be some line somewhere that says its 2 hr of learning everyday to
+         build a proper gaming engine knowledge over the period of 5 years".
+
+         The counter is derived from the date like everything else here -- no
+         file anywhere records which day it is, and `the_first_day_of_the_
+         experiment_is_day_one` keeps it honest. The text works with the fetch
+         failing; only the number waits. -->
+    <p class="experiment">
+      <strong>A five-year experiment.</strong> Two hours every day, building a
+      game engine up from the mathematics &mdash; and the game teaches the
+      mathematics it is built from.<span id="runday"></span>
+    </p>
   </header>
 
   <!-- Today's two, before anything else.
@@ -73,7 +87,7 @@
        It is linked from here because of the rule this project already learned
        once: a page reachable only by typing its URL is a page nobody reaches. -->
   <section class="pick">
-    <h2>make somebody</h2>
+    <h2>the game</h2>
     <div class="today">
       <a class="lesson make" href="/make">
         <span class="who">the workshop</span>
@@ -349,6 +363,10 @@ fetch(`/learn/day.json?day=${DAY}`)
       name.textContent = data[t].title;
       if (tick) name.append(tick);
       hook.textContent = data[t].hook;
+    }
+    if (data.run) {
+      const n = document.getElementById('runday');
+      if (n) n.textContent = ` Day ${data.run.day} of ${data.run.of}.`;
     }
     try {
       drawShelf(data);

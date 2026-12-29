@@ -1461,13 +1461,40 @@ fn topics_json(name: &str, topics: &[Topic], out: &mut String) {
     out.push(']');
 }
 
+/// The day the experiment began: the brief's own first commit.
+///
+/// Everything about this project is derived from a date rather than stored,
+/// and the run counter is no exception -- there is no file anywhere saying
+/// which day it is. See [`Daily::run_day`].
+pub const BEGAN: (i64, u32, u32) = (2026, 12, 17);
+
+/// How many days the experiment is meant to run: five years.
+pub const RUNS_FOR: i64 = 1826;
+
 impl Daily {
+    /// Which day of the five-year experiment this is, counting the first as 1.
+    ///
+    /// Asked for by the owner on 2026-12-29, in these words: *"there should be
+    /// some line somewhere that says its 2 hr of learning everyday to build a
+    /// proper gaming engine knowledge over the period of 5 years kind of line"*.
+    /// A number that counts itself up is the only honest way to say that, and
+    /// it costs nothing because the date already decides everything here.
+    pub fn run_day(&self) -> i64 {
+        self.day - day_index(BEGAN.0, BEGAN.1, BEGAN.2) + 1
+    }
+
     /// The whole day as one JSON object.
     pub fn json(&self) -> String {
         let mut out = String::with_capacity(8192);
         out.push('{');
         field_str("day", &iso(self.day), &mut out);
         out.push_str(&format!(",\"index\":{}", self.day));
+        // The experiment's own clock, so the front door can say what this is.
+        out.push_str(&format!(
+            ",\"run\":{{\"day\":{},\"of\":{}}}",
+            self.run_day(),
+            RUNS_FOR
+        ));
         out.push_str(&format!(",\"kidLevel\":{}", self.kid_level));
         out.push_str(",\"kid\":");
         self.kid.json(Track::Kid, &mut out);
@@ -2562,4 +2589,46 @@ mod tests {
         );
     }
 
+}
+
+// ===========================================================================
+#[cfg(test)]
+mod run_clock {
+    use super::*;
+
+    /// Day one is the day the brief was written, and it counts from one
+    /// rather than zero because it is shown to a person.
+    #[test]
+    fn the_first_day_of_the_experiment_is_day_one() {
+        let d = daily_at_attempt(day_index(2026, 12, 17), 1, 0);
+        assert_eq!(d.run_day(), 1);
+    }
+
+    /// The day the owner reviews properly is day 15, which is the number the
+    /// whole fortnight's plan was built around.
+    #[test]
+    fn the_thirty_first_of_december_is_day_fifteen() {
+        let d = daily_at_attempt(day_index(2026, 12, 31), 1, 0);
+        assert_eq!(d.run_day(), 15);
+    }
+
+    /// Five years is 1826 days because one of them is a leap year.
+    #[test]
+    fn five_years_is_one_thousand_eight_hundred_and_twenty_six_days() {
+        let start = day_index(BEGAN.0, BEGAN.1, BEGAN.2);
+        let end = day_index(2031, 12, 17);
+        assert_eq!(end - start, RUNS_FOR, "five years is not {RUNS_FOR} days");
+    }
+
+    /// The counter travels in the JSON, because the page must not work out
+    /// a date for itself.
+    #[test]
+    fn the_run_counter_is_in_the_json() {
+        let d = daily_at_attempt(day_index(2026, 12, 29), 1, 0);
+        let j = d.json();
+        assert!(
+            j.contains("\"run\":{\"day\":13,\"of\":1826}"),
+            "the json did not carry the run counter"
+        );
+    }
 }
