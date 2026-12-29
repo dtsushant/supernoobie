@@ -428,7 +428,23 @@ Two mechanics, both pure, both tested, neither needing the story:
    sweeps all 540,225 reachable shapes. Colour is an **index**, never a value.
    Ten knobs, ten base-36 characters, so a character fits in a link and the
    site keeps its promise that nothing is stored.
-3. **`/make`**, linked from the front door.
+3. **`/make`**, the workshop, linked from the front door.
+4. **`/play`**, *the gap* — a sandbox, not a level. Set an angle, push off, tap
+   in mid-air to fart. `Hop::furthest` and `Hop::clearable` are the level
+   designer's functions and the player must never see either; the endpoint
+   clamps a gap to 85% of what the current push can reach, so an unbeatable
+   gap is **unreachable rather than discouraged**. Ask for 99 metres at a weak
+   push and it offers 2.17.
+
+   Two things worth keeping from building it. **An animation loop is allowed
+   when it is a replay and not a simulation** — Rust solved the throw, the loop
+   only moves somebody along the answer; a mid-air puff asks Rust for the
+   *whole* throw again rather than patching the old arc. And a subtle tell the
+   screenshot caught: the view had been framed by how far **this** throw went,
+   so a better angle widened the picture, handing over the very thing the
+   player is there to find — and moving the frame between attempts, which is
+   exactly when comparing two angles is hardest. Frame by what the push
+   **could** reach, which is constant.
 
 **THE RULE THIS SET, and it is the important one:**
 
