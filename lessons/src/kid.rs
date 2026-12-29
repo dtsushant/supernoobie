@@ -3706,20 +3706,24 @@ fn count_back(s: &mut Seed) -> Lesson {
             Mark { at: (top - 2) as f64, label: (top - 2).to_string(), tone: Tone::Subject },
             Mark { at: next as f64, label: "?".into(), tone: Tone::Key },
         ];
-        rounds.push(Round::numeric(
+        // A FILL round since 2026-12-29 -- "fill in the missing part", the shape
+        // the owner's four-year-old likes, and the one this lesson was already
+        // drawn for: the next number down is the bright `?` gap, so the child
+        // now drops the tile that belongs there instead of picking from buttons.
+        // Level 1, like `number_track`'s fill rounds, so the tiles are numerals
+        // and the answer is read off the gap on the line. `top - 2` (stood still
+        // instead of stepping down) and `next - 1` (took two steps) are the real
+        // slips, offered as the tiles that do not fit.
+        rounds.push(Round::fill(
             s,
             "Count back. What is next?",
-            Some(Visual::Line {
+            Visual::Line {
                 from: (next - 1) as f64,
                 to: (top + 1) as f64,
                 step: 1.0,
                 marks,
-            }),
-            next,
-            // `top - 2` stood still instead of stepping down; `next - 1` took
-            // two steps instead of one. Both are the slips a child actually
-            // makes, and both stay clear of the answer.
-            &[top - 2, next - 1],
+            },
+            &[next, top - 2, next - 1],
             format!(
                 "{next}. Going down, the next number is the one just before {} when you \
                  count -- hop one stone to the left on the line. Counting backwards is \
