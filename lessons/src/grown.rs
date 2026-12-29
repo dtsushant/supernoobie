@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 49;
+pub const POOL: usize = 50;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -149,7 +149,8 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         45 => symmetry(&mut s),
         46 => integral(&mut s),
         47 => mean_and_median(&mut s),
-        _ => adding_vectors(&mut s),
+        48 => adding_vectors(&mut s),
+        _ => spread(&mut s),
     }
 }
 
@@ -675,6 +676,181 @@ fn integral(s: &mut Seed) -> Lesson {
         takeaway: "An integral is the area under a curve -- and the total you get by adding a \
                    rate up over time. It is the exact reverse of the derivative: a slope turns \
                    a total into a rate, an area turns the rate back into the total."
+            .into(),
+        rounds,
+    }
+}
+
+/// Spread -- the second number every dataset needs, after its average. Two sets
+/// can share a mean and look nothing alike, and the thing that tells them apart
+/// is how far the values sit from that mean.
+///
+/// Added 2026-12-29 to complete a trio: `mean-and-median` gives a dataset's
+/// CENTRE, `bell-curve` gives its SHAPE, and this gives its SPREAD. Built on the
+/// Bars renderer with whole-integer data, so the headline answer -- the range,
+/// biggest minus smallest -- is exact, and the standard deviation is named and
+/// explained as the refined measure the range is a first rough stand-in for
+/// (its arithmetic is not whole, so it is taught, not computed, the way
+/// `measuring` once handled units).
+fn spread(s: &mut Seed) -> Lesson {
+    // Five integer values apiece; each set's RANGE (max - min) is distinct
+    // across the pool -- 8, 40, 12, 18, 20 -- so two dealt range rounds can
+    // never read as the same question.
+    let sets: &[[i64; 5]] = &[
+        [2, 4, 6, 8, 10],
+        [10, 20, 30, 40, 50],
+        [4, 8, 10, 12, 16],
+        [1, 3, 10, 17, 19],
+        [20, 25, 30, 35, 40],
+    ];
+    let deal = s.order(sets.len());
+
+    let bars = |set: [i64; 5]| {
+        let lo = *set.iter().min().unwrap();
+        let hi = *set.iter().max().unwrap();
+        Visual::Bars {
+            bars: set
+                .iter()
+                .map(|&v| Bar {
+                    label: v.to_string(),
+                    value: v as f64,
+                    // The shortest and tallest carried apart, since the range is
+                    // the gap between exactly those two.
+                    tone: if v == hi {
+                        Tone::Key
+                    } else if v == lo {
+                        Tone::Other
+                    } else {
+                        Tone::Subject
+                    },
+                })
+                .collect(),
+        }
+    };
+
+    let mut rounds = Vec::new();
+    for i in 0..5 {
+        let set = sets[deal[i]];
+        let lo = *set.iter().min().unwrap();
+        let hi = *set.iter().max().unwrap();
+        let range = hi - lo;
+        match i {
+            0 | 1 => {
+                rounds.push(Round::numeric(
+                    s,
+                    "The simplest measure of spread is the RANGE: the biggest value take away the smallest. What is it here?",
+                    Some(bars(set)),
+                    range,
+                    // The two ends on their own, and their sum -- the slip of
+                    // adding where you should subtract.
+                    &[hi, lo, hi + lo],
+                    format!(
+                        "{range}. The range is {hi} \u{2212} {lo} = {range} -- the whole width the \
+                         values are spread across. It is the quickest spread there is, and also \
+                         the crudest: it looks only at the two extremes and ignores everything \
+                         in between, so one freak value can blow it up. Still, a range of \
+                         {range} tells you at a glance that these numbers are not all bunched \
+                         together."
+                    ),
+                ));
+            }
+            2 => {
+                rounds.push(Round::worded(
+                    s,
+                    "Two groups have the very same average. One is bunched tightly around it, the other scattered far and wide. What tells them apart?",
+                    Some(bars(set)),
+                    "their spread",
+                    &["their average", "their total", "nothing -- they are the same"],
+                    "Their spread. The average is the balance point and says nothing about how \
+                     far the values wander from it, so two datasets can share a mean and be \
+                     completely different animals -- a class where everyone scored near 50 and \
+                     a class split between 10s and 90s both average 50. Spread is the second \
+                     number you always need: centre tells you WHERE, spread tells you HOW \
+                     scattered.",
+                ));
+            }
+            3 => {
+                rounds.push(Round::worded(
+                    s,
+                    "If all five numbers were identical, what would the spread be?",
+                    Some(bars(set)),
+                    "zero",
+                    &["still large", "the average", "impossible to say"],
+                    "Zero. Spread measures how far the values sit from their average, so if they \
+                     are all the same there is no distance at all -- the range is zero and so is \
+                     the standard deviation. Spread only grows as the values pull away from the \
+                     middle, which is exactly why it measures disagreement, risk, unreliability: \
+                     the things that happen when numbers refuse to sit still.",
+                ));
+            }
+            _ => {
+                rounds.push(Round::worded(
+                    s,
+                    "The usual one-number summary of how far values typically sit from the mean is called the...?",
+                    Some(bars(set)),
+                    "standard deviation",
+                    &["mean", "median", "mode"],
+                    "The standard deviation. The range only sees the two extremes; the standard \
+                     deviation uses every value -- roughly, the typical distance from the mean -- \
+                     so it is the honest measure of spread and the one quoted everywhere. Its \
+                     exact arithmetic (square the distances, average them, square-root the \
+                     result) is more than this round needs; what matters is that it is ONE \
+                     number for the whole scatter, the partner to the mean.",
+                ));
+            }
+        }
+    }
+
+    Lesson {
+        slug: "spread".into(),
+        title: "The average is only half the story".into(),
+        hook: "Two sets of numbers can have the very same average and look nothing alike. The \
+               difference is their spread."
+            .into(),
+        idea: vec![
+            // What it is.
+            "Every set of numbers needs TWO summaries, not one. The average tells you where the \
+             middle is; the spread tells you how far the numbers wander from that middle. Quote \
+             only the average and you have hidden half of what is going on -- a lake with an \
+             average depth of one metre can still drown you where it is four metres deep."
+                .into(),
+            // The mechanism / two measures.
+            "The simplest spread is the RANGE: biggest minus smallest, the whole width the data \
+             covers. It is quick but crude, because it looks only at the two extremes and a \
+             single freak value can blow it up. The measure that fixes that is the STANDARD \
+             DEVIATION -- roughly the typical distance of a value from the mean, using every \
+             value rather than just the ends. Both answer the same question: how scattered is \
+             this?"
+                .into(),
+            // Where it came from.
+            "Where it came from: from astronomers and surveyors in the early 1800s trying to \
+             pin down how much to trust a measurement. Gauss and his contemporaries, averaging \
+             repeated observations of the same star, needed a number for how much the readings \
+             disagreed with each other -- and that number, the spread of the errors, is what \
+             became the standard deviation. Spread was born as a measure of doubt."
+                .into(),
+            // Why it is worth learning.
+            "Why it is worth learning: spread IS risk. Two investments with the same average \
+             return are not the same investment if one swings wildly and the other barely \
+             moves -- the swing is the spread, and it is the whole of what 'risky' means. Two \
+             suppliers with the same average delivery time are not equal if one is reliable and \
+             the other is sometimes a week late. Whenever consistency matters, it is the spread \
+             you are really asking about, not the average."
+                .into(),
+            // Where used, and the neighbours.
+            "Where it turns up: quality control (a machine making parts to the same average \
+             size is useless if the spread is too wide to fit); finance, where spread is called \
+             volatility and is priced directly; exam grading; the reliability of anything \
+             measured more than once. Its neighbours are already on this shelf: the mean and \
+             median, which give the centre this measures the scatter around, and the bell \
+             curve, whose WIDTH simply IS the standard deviation -- a narrow bell is small \
+             spread, a flat wide one is large."
+                .into(),
+        ],
+        takeaway: "After the average, ask the spread: how far the numbers wander from the \
+                   middle. The range (biggest minus smallest) is the quick version; the \
+                   standard deviation is the honest one. Same average, different spread, means \
+                   a different story -- and in money, spread is just the word risk."
             .into(),
         rounds,
     }

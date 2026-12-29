@@ -191,6 +191,8 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     // Mean against median: it assumes the mean (the kid `average` lesson's
     // "add and halve") and sets the median beside it.
     ("mean-and-median", &["average"]),
+    // Spread: the scatter around the average, so it assumes the average.
+    ("spread", &["average"]),
     ("chance", &["fractions", "compare-fractions"]),
     ("coordinates", &["number-track", "measuring"]),
     ("a-letter-for-a-number", &["balance", "fact-families"]),
