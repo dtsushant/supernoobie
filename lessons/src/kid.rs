@@ -1722,23 +1722,28 @@ fn nearest_ten(s: &mut Seed) -> Lesson {
             let off = s.pick(&[1i64, 2, 3, 4, 6, 7, 8, 9]);
             let n = lo + off;
             let near = if off < 5 { lo } else { lo + 10 };
-            let far = if off < 5 { lo + 10 } else { lo };
             let marks = vec![
                 Mark { at: lo as f64, label: lo.to_string(), tone: Tone::Other },
                 Mark { at: n as f64, label: format!("{n}"), tone: Tone::Subject },
                 Mark { at: (lo + 10) as f64, label: (lo + 10).to_string(), tone: Tone::Other },
             ];
-            rounds.push(Round::numeric(
-                s,
-                format!("Is {n} nearer to {lo} or to {}?", lo + 10),
-                Some(Visual::Line {
+            // A PLACING round since 2026-12-29. Both tens are drawn; the child
+            // decides which {n} is nearer and puts a finger ON it, rather than
+            // picking one of four buttons where two of the four were never tens
+            // at all. The judgement -- which of the two is closer -- is the
+            // whole lesson, and placing makes the child make it on the line
+            // instead of by elimination. The target is one of the two labelled
+            // ten-ticks, so `Round::place`'s guarantee that it sits on a drawn
+            // mark holds by construction.
+            rounds.push(Round::place(
+                format!("Touch the ten that {n} is nearest."),
+                Visual::Line {
                     from: (lo - 2) as f64,
                     to: (lo + 12) as f64,
                     step: 1.0,
                     marks,
-                }),
-                near,
-                &[far, n, near + 10],
+                },
+                near as f64,
                 format!(
                     "{near}. Count the hops in the picture: {n} is {} away from {lo} and {} \
                      away from {}. You never have to remember a rule for this \u{2014} the \
