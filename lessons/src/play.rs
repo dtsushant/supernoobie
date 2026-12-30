@@ -238,6 +238,35 @@ const PLAYS: &[(&str, Handle, &str, &str)] = &[
         "Fill a whole column each time, and watch the number.",
         "{n}",
     ),
+    // The rest of the skip-count family, each the same move as twos with a
+    // bigger group. The group has to be a whole ROW here, not a column: the
+    // renderer only fills column-first for a two-row frame with `pair` on (that
+    // is what makes a pair a pair), and fills row by row otherwise -- so the
+    // clean "fill one group per press" gesture needs the group laid along a row.
+    // Each range is the one the lesson's own idea chants: three-six-nine-twelve,
+    // five-ten-fifteen-twenty, ten-twenty-thirty-forty. A child can touch the
+    // sequence before being asked to read it off a static block of dots.
+    (
+        "count-in-threes",
+        Handle::Frame { rows: 4, cols: 3, by: 3, pair: false },
+        "Fill a whole row of three each time: three, six, nine.",
+        "{n}",
+    ),
+    (
+        "count-in-fives",
+        Handle::Frame { rows: 4, cols: 5, by: 5, pair: false },
+        "Fill a whole hand of five each time: five, ten, fifteen.",
+        "{n}",
+    ),
+    // Tens reaches a big number in four presses, which is the whole point of it
+    // -- a few steps go a long way -- so the frame is ten wide and each press is
+    // a complete ten.
+    (
+        "count-in-tens",
+        Handle::Frame { rows: 4, cols: 10, by: 10, pair: false },
+        "Fill a whole ten each time, and watch the number fly up.",
+        "{n}",
+    ),
 ];
 
 /// The play for a lesson, if it has one.
