@@ -1278,18 +1278,20 @@ function aimBench(r, onDone, say) {
   const fart = async () => {
     if (!flying || spent || !(a.puff > 0)) return;
     const at = (performance.now() - flying) / 1000;
-    // Not on the way up. A puff buys hang time in proportion to how fast you
-    // are STILL GOING UP, so if it worked at any moment the best moment would
-    // always be the first one and "when" would not be a decision. The fart is
-    // not spent on an early tap -- nothing is taken away, they are just told
-    // to wait, because rule 7 forbids punishing a try.
-    if (at < shot.apexAt) {
-      note.textContent = 'not yet — wait until you stop going up';
-      return;
-    }
+    // Whether a tap counts is the server's to say, not ours -- it owns the
+    // rule that a fart only works on the way down, and we would only be
+    // keeping a second copy of it that could drift. So send the tap and read
+    // `puffedAt` back: null means too early, and the fart is NOT spent,
+    // because rule 7 forbids punishing a try.
     spent = true;
     try {
-      shot = await ask(at);
+      const next = await ask(at);
+      if (next.puffedAt == null) {
+        spent = false;
+        note.textContent = 'not yet \u2014 wait until you stop going up';
+        return;
+      }
+      shot = next;
       note.textContent = 'pfff';
     } catch (e) {
       // Keep flying on the old arc rather than dropping them mid-air.

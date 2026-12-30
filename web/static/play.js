@@ -95,16 +95,18 @@
   async function puff() {
     if (!flying || puffed) return;
     const at = (performance.now() - flying.t0) / 1000;
-    // Not on the way up -- see the note in main.rs. The server enforces it
-    // too; this is only so an early tap says something instead of silently
-    // doing nothing, and it does not spend the fart.
-    if (at < shot.apexAt) {
-      say('not yet — wait until you stop going up', true);
-      return;
-    }
+    // Whether a tap counts is the server's to say -- see the note in main.rs.
+    // Asking and reading `puffedAt` back beats keeping a second copy of the
+    // rule here that could drift away from the one that matters.
     puffed = true;
     try {
-      shot = await solve(at);
+      const next = await solve(at);
+      if (next.puffedAt == null) {
+        puffed = false;
+        say('not yet \u2014 wait until you stop going up', true);
+        return;
+      }
+      shot = next;
       say('pfff', true);
     } catch (e) {
       /* keep flying on the old arc rather than dropping them */
@@ -157,8 +159,8 @@
       h(
         'p',
         { class: 'sub' },
-        'Jump across. Tap while you are in the air to fart. ' +
-          'One angle goes further than all the others — nobody is going to tell you which.',
+        'Jump across. You can fart once, but not on the way up — so tap at the top. ' +
+          'One angle goes further than all the others, and nobody is going to tell you which.',
       ),
       h('div', { class: 'stage', onclick: puff }),
       h(

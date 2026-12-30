@@ -546,7 +546,14 @@ async fn hop_json(Query(q): Query<HopAsk>) -> impl IntoResponse {
     let (apex_t, apex) = hop.apex(0.0);
     let mut puffed_at = None;
     if let (Some(t), true) = (q.puff, p > 0.0) {
-        if t >= apex_t {
+        // A hair early is still the top. `apexAt` goes out rounded to three
+        // decimals, so a page that taps at exactly the instant it was TOLD was
+        // the top would otherwise be refused -- a correct tap doing nothing,
+        // which reads as a broken button. The grace is wider than the rounding
+        // and far narrower than a person, and the puff is then applied AT the
+        // top, so nobody gains anything by tapping early.
+        if t >= apex_t - 0.02 {
+            let t = t.max(apex_t);
             hop = hop.puff(t, Cx::new(0.0, p));
             puffed_at = Some(t);
         }

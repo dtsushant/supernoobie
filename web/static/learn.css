@@ -1244,19 +1244,31 @@ figure.fig circle.tick { pointer-events: none; }
   place-items: center;
 }
 
-.aiming svg.world {
+/* The look of `gap.js` lives HERE and only here. It is one renderer with
+   three callers -- the lesson bench, /play and /make -- and all three load
+   this sheet, so one copy reaches all of them. It used to be scoped to
+   .aiming with a second copy in make.css; two copies of a shared renderer's
+   look is the duplication this project keeps paying for, and they had
+   already drifted apart by one declaration.
+   `svg.cutout.world` rather than `svg.world` on purpose: gap.js tags its svg
+   with BOTH classes so the character's own parts style correctly inside it,
+   and make.css caps `svg.cutout` at 17rem. Equal specificity would leave the
+   winner up to which sheet a page happens to load last. Two classes beat
+   one, whatever the order. */
+svg.cutout.world {
   display: block;
   width: 100%;
+  max-width: none;
   height: auto;
 }
 
-.aiming svg.world .ledge {
+svg.world .ledge {
   fill: var(--panel-2);
   stroke: var(--edge);
   stroke-width: 0.02;
 }
 
-.aiming svg.world .arc {
+svg.world .arc {
   fill: none;
   stroke: var(--other);
   stroke-width: 0.06;

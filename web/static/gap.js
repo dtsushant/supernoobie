@@ -45,7 +45,12 @@
     // find -- and would move the frame between attempts, which is exactly
     // when comparing two angles is hardest.
     const right = Math.max(shot.furthest, shot.gap) + 2;
-    const top = Math.max(shot.apex ? shot.apex[1] : STAND, STAND) + 1.2;
+    // `shot.apex` is where their FEET get to, and a character is drawn STAND
+    // tall above their feet, so a frame that stops 1.2 above the apex cuts the
+    // head off the best jump in the round -- the one moment that most wants
+    // looking at. Room for the whole person, plus a little air.
+    const feet = Math.max(shot.apex ? shot.apex[1] : 0, 0);
+    const top = feet + STAND + 0.6;
     const svg = s('svg', {
       viewBox: `-2.5 ${Y(top)} ${right + 2.5} ${top + 1.2}`,
       class: 'cutout world',

@@ -201,27 +201,8 @@ svg.cutout .vent {
   color: var(--faint);
 }
 
-/* ---- the gap ------------------------------------------------------------ */
-
-svg.world {
-  max-width: none;
-  width: 100%;
-}
-
-svg.world .ledge {
-  fill: var(--panel-2);
-  stroke: var(--edge);
-  stroke-width: 0.02;
-}
-
-svg.world .arc {
-  fill: none;
-  stroke: var(--other);
-  stroke-width: 0.06;
-  stroke-linecap: round;
-  stroke-dasharray: 0.18 0.16;
-  opacity: 0.8;
-}
+/* The gap's look is in learn.css, which every page that draws one loads.
+   There was a second copy here and the two had already drifted. */
 
 .knob .reading {
   text-align: center;
