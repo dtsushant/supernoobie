@@ -210,6 +210,19 @@ const PLAYS: &[(&str, Handle, &str, &str)] = &[
         "Slide it left, past zero. Left is lower, right is higher.",
         "{n}",
     ),
+    // Counting down, as a marker walked back along the line. `count-back` was the
+    // one of the number-line family left without a handle, and it is the one that
+    // most wants one: counting backwards is the hard direction -- the up-song is
+    // learned first and the down-song hardly at all -- so a handle that lets a
+    // child DRIVE the step down, watching the number drop as the marker hops
+    // left, is the idea made movable before it is ever asked about. The same
+    // `Slide` as `hops` and `counting-on`, with the other direction said over it.
+    (
+        "count-back",
+        Handle::Slide { from: 0, to: 12 },
+        "Hop it back to the left, and count down as it drops.",
+        "{n}",
+    ),
     // The grown-up track, because he said BOTH. A play is not a children's
     // feature: an adult reading about percentages has exactly the same
     // problem, which is that a paragraph defining one per cent is not the
