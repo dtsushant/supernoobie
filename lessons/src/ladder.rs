@@ -65,6 +65,12 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     // Telling shapes apart by counting their corners -- counting applied to
     // the pointy bits of a polygon, so it assumes only that you can count.
     ("shapes", &["how-many"]),
+    // Counting the marks up to the juice is the counting of `how-many` stood on
+    // its end, so that is all it assumes. It is NOT built on `measuring`: this
+    // way round the levels always land on a whole cup and there is no scale to
+    // decode, where `measuring` reads a half-way level and counts on from a
+    // numbered mark. Capacity-by-counting comes before measuring-by-subtracting.
+    ("how-many-cups", &["how-many"]),
     ("biggest", &["more-or-fewer"]),
     ("nearer", &["how-many", "more-or-fewer"]),
     ("one-more-one-less", &["how-many"]),

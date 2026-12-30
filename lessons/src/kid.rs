@@ -120,6 +120,13 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (2, take_through_ten),
     (2, ordinals),
     (2, bonds_to_twenty),
+    // Appended at the END of the shelf on purpose. A lesson's seed is keyed on
+    // its SHELF index (see `build`), so inserting in the middle would shift
+    // every later index and re-roll every lesson after it -- which can surface
+    // a latent repeat in an unrelated lesson (it has before). Appending shifts
+    // nothing: only level 1's rotation grows by one, and every existing
+    // lesson's numbers are byte-for-byte what they were.
+    (1, how_many_cups),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -2522,6 +2529,95 @@ fn shapes(s: &mut Seed) -> Lesson {
                    square -- the corners tell you which shape it is."
             .into(),
         rounds,
+    }
+}
+
+/// How many cups -- counting an amount by reading a LEVEL rather than a pile,
+/// and the first time the non-reader's shelf meets the eighth figure kind
+/// (`Visual::Vessel`). Capacity -- how much a container holds -- is a whole
+/// strand the level-1 shelf had nothing on: every amount before it was a
+/// count of separate things or a length on a line, and a jug is neither. It is
+/// how a child meets number outside a maths book first of all, in the milk, the
+/// juice and the bath.
+///
+/// It is a counting lesson underneath, which is why it belongs at level 1. The
+/// juice stops level with one of the marks, and counting the marks up to that
+/// line -- one, two, three, a finger climbing the wall of the jug -- is the
+/// same touch-each-one-once the dots already taught, stood on its end. The
+/// marks are a cup apart (`step` of one), so there is no scale to decode: the
+/// number of marks under the surface simply IS the number of cups. `measuring`
+/// at level 3 reads a half-way level and counts on from the nearest numbered
+/// mark; this never asks that, because here every mark is a whole cup and the
+/// surface always lands on one.
+///
+/// Level 1, so the picture carries the whole question: each round pours a
+/// different amount, so no two jugs look alike and no two ask the same count --
+/// which is the rule a non-reader needs, since the only thing telling two
+/// rounds apart is the drawing. The unit does real work too: "three" is not an
+/// amount of anything, but three cups is, and this is the first figure on the
+/// shelf where the number means nothing on its own.
+fn how_many_cups(s: &mut Seed) -> Lesson {
+    // A jug that holds eight cups, marked one cup apart. Five distinct fills in
+    // 2..=7, dealt once from a single shuffle, so every round shows a different
+    // level and asks a different number -- never the same figure twice with two
+    // answers, which at level 1 is the one thing the figure must never do.
+    let jug = 8.0;
+    let fills = s.spread(2, 7, 5);
+    let mut rounds = Vec::new();
+    for &k in fills.iter() {
+        rounds.push(Round::numeric(
+            s,
+            "How many cups?",
+            Some(Visual::Vessel {
+                from: 0.0,
+                to: jug,
+                step: 1.0,
+                fill: Some(k as f64),
+                unit: "cups".into(),
+                tone: Tone::Subject,
+            }),
+            k,
+            // One cup too few and one too many -- the slips of stopping a mark
+            // short or going a mark over, which is the whole of learning to read
+            // a level. Both sit inside the jug (1..=8), so neither is silly.
+            &[k - 1, k + 1],
+            format!(
+                "{k} cups. Put a finger on the bottom mark and climb the marks up to the top \
+                 of the juice, one count a mark: the surface stops level with the {k} mark, so \
+                 there are {k} cups in the jug. That line is the amount -- you read it off the \
+                 marks the way a ruler reads a length off where a thing ends, and a jug and a \
+                 ruler turn out to be the same tool asking the one question, 'how far up?'. And \
+                 it is cups, not just {k}: a bare {k} is not an amount of anything until you say \
+                 {k} OF something."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "how-many-cups".into(),
+        title: "How many cups?".into(),
+        hook: "Count the marks up to the top of the juice. That is how many cups.".into(),
+        idea: vec![
+            "This jug fills with juice, and the marks up its side count the cups. However full \
+             it is, the juice stops level with one of the marks: count the marks from the bottom \
+             up to that line and you have counted the cups."
+                .into(),
+            "It is the same counting as the dots, only stood on end -- one count for each mark \
+             as a finger climbs the jug. But it teaches the thing dots cannot: an amount read as \
+             a LEVEL rather than as a pile. Milk in a bottle, water in the bath, petrol in a \
+             tank are all read this way, by how far up they come, and a child who can count the \
+             marks on a jug can already read all three."
+                .into(),
+            "And the word 'cups' is not decoration. A pile of dots can be counted as a bare \
+             number -- six dots, six -- but a level means nothing without its unit: six on a jug \
+             is six cups, and six on a ruler is six centimetres, and they are not the same six. \
+             This is the first picture on the shelf where the number needs a word stood beside \
+             it to mean anything at all."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Juice in a jug is read by how far up it comes: count the marks to the surface, \
+                   and that many marks is that many cups."
+            .into(),
     }
 }
 
