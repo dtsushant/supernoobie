@@ -147,6 +147,29 @@ pub struct Glide {
     pub tau: f64,
 }
 
+/// A wobble in the loudness -- tremolo.
+///
+/// A steady note is a note nobody is playing. Real sources shake: a singer's
+/// vibrato, a Leslie cabinet, and -- the reason this is here -- the flapping
+/// that makes a fart, which does not open and shut smoothly but SPUTTERS. A
+/// harmonic stack without it is a kazoo, and that is exactly what the first
+/// attempt sounded like.
+///
+/// ```text
+///     wobble(t) = 1 - depth * (1 - cos(2 pi rate t)) / 2
+/// ```
+///
+/// It starts at one, so nothing clicks, and never reaches zero while
+/// `depth < 1`, so the note never fully disappears and comes back -- which
+/// would be two notes, not one shaking.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flutter {
+    /// How many times a second it shakes.
+    pub rate: f64,
+    /// How far, 0 to 1. At 0.9 it nearly shuts between flaps.
+    pub depth: f64,
+}
+
 /// A note: what pitch, what it is made of, and how it dies away.
 #[derive(Clone, Debug)]
 pub struct Tone {
@@ -163,17 +186,20 @@ pub struct Tone {
     /// Where the pitch is sliding to, if it is sliding. `None` is a note that
     /// holds still, which is every note that was here before this existed.
     pub glide: Option<Glide>,
+    /// A shake in the loudness. `None` is a note held perfectly steady, which
+    /// is every note that was here before this existed.
+    pub flutter: Option<Flutter>,
 }
 
 impl Tone {
     /// A plucked note: no attack to speak of, dying away.
     pub fn pluck(freq: f64) -> Tone {
-        Tone { freq, timbre: Timbre::saw(12), decay: 1.2, attack: 0.004, glide: None }
+        Tone { freq, timbre: Timbre::saw(12), decay: 1.2, attack: 0.004, glide: None, flutter: None }
     }
 
     /// A bowed or blown note: eased in, and held.
     pub fn bowed(freq: f64) -> Tone {
-        Tone { freq, timbre: Timbre::clarinet(11), decay: 6.0, attack: 0.08, glide: None }
+        Tone { freq, timbre: Timbre::clarinet(11), decay: 6.0, attack: 0.08, glide: None, flutter: None }
     }
 
     pub fn with_timbre(mut self, t: Timbre) -> Tone {
@@ -188,6 +214,12 @@ impl Tone {
 
     /// Let the pitch slide towards `to`, closing most of the gap in `tau`
     /// seconds. A short `tau` is a snap; a long one is a swoop.
+    /// Make it sputter: `rate` shakes a second, `depth` of the way down.
+    pub fn fluttering(mut self, rate: f64, depth: f64) -> Tone {
+        self.flutter = Some(Flutter { rate: rate.max(0.0), depth: depth.clamp(0.0, 1.0) });
+        self
+    }
+
     pub fn sliding_to(mut self, to: f64, tau: f64) -> Tone {
         self.glide = Some(Glide { to: to.max(0.0), tau: tau.max(1e-4) });
         self
@@ -231,7 +263,19 @@ impl Tone {
             return 0.0;
         }
         let rise = if self.attack <= 0.0 { 1.0 } else { (t / self.attack).min(1.0) };
-        rise * (-t / self.decay.max(1e-6)).exp()
+        rise * (-t / self.decay.max(1e-6)).exp() * self.wobble(t)
+    }
+
+    /// How much of its loudness the shake is letting through at time `t`.
+    /// One throughout when there is no shake.
+    pub fn wobble(&self, t: f64) -> f64 {
+        match self.flutter {
+            None => 1.0,
+            Some(f) => {
+                let d = f.depth.clamp(0.0, 1.0);
+                1.0 - d * (1.0 - (TAU * f.rate * t.max(0.0)).cos()) / 2.0
+            }
+        }
     }
 
     /// The sound itself at time `t`, between −1 and 1.

@@ -47,6 +47,10 @@ for (const seed of [0, 1, 2, 7, 41, 999, 12345]) {
   E.flap_level(seed, level.walls.length);
   near(E.flap_walls(), level.walls.length, 0, `seed ${seed} wall count`);
   near(E.flap_push(), level.push, 1e-9, `seed ${seed} push`);
+  // The numbers the page draws with. A wall was once 1.1 wide on screen and a
+  // thin line in the rule, so you could clip one and live.
+  near(E.flap_thick(), level.thick, 1e-9, `seed ${seed} wall depth`);
+  near(E.flap_half_h(), level.halfH, 1e-9, `seed ${seed} flier half-height`);
   level.walls.forEach((w, i) => {
     near(E.flap_wall_at(i), w.at, 1e-3, `seed ${seed} wall ${i} position`);
     near(E.flap_wall_low(i), w.low, 1e-3, `seed ${seed} wall ${i} hole bottom`);

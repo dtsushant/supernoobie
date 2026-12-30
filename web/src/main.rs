@@ -265,6 +265,9 @@ async fn main() {
         // The engine itself, for the one page that cannot wait for an answer.
         .route("/engine.wasm", get(engine_wasm))
         .route("/fart.wav", get(fart_wav))
+        .route("/noise", get(noise_page))
+        .route("/noise.js", get(noise_js))
+        .route("/noise/wave.json", get(wave_json))
         .route("/learn/day.json", get(learn::day_json))
         // Both absent unless `STUDIO_TRACE` is set -- see [`trace`].
         .route("/tell", post(tell))
@@ -351,6 +354,7 @@ fn assets_version() -> u64 {
             include_str!("../static/make.css"),
             include_str!("../static/flap.js"),
             include_str!("../static/flap.css"),
+            include_str!("../static/noise.js"),
             include_str!("../static/play.js"),
             include_str!("../static/gap.js"),
         ] {
@@ -522,25 +526,7 @@ async fn fart_wav(Query(q): Query<FartAsk>) -> impl IntoResponse {
     // 5.6 kHz -- `no_fart_aliases_at_the_rate_it_will_be_played_at` holds the
     // claim. Half the rate is half the bytes down somebody's phone.
     const RATE: u32 = 22_050;
-    let push = q.push.unwrap_or(0.6).clamp(0.0, 1.0);
-    let mut mixer = sound::Mixer::new();
-    mixer.strike(sound::kit::fart(push));
-    // Decay tops out at 0.24s, and four time constants is where an
-    // exponential has finished saying anything.
-    let mut buf = vec![0.0f32; (1.0 * f64::from(RATE)) as usize];
-    mixer.fill(&mut buf, 1, RATE);
-    // Cut off what nobody can hear. An exponential never reaches zero, so
-    // without this the file is mostly a tail at -40 dB.
-    let loudest = buf.iter().fold(0.0f32, |a, s| a.max(s.abs())).max(1e-9);
-    let heard = buf.iter().rposition(|s| s.abs() > loudest / 200.0).map_or(0, |i| i + 1);
-    let mut samples: Vec<f64> = buf[..heard].iter().map(|&s| f64::from(s)).collect();
-    // And ease the cut. Stopping a wave in the middle of a cycle is a step,
-    // and a step is the click this crate keeps warning about.
-    let fade = ((0.02 * f64::from(RATE)) as usize).min(samples.len());
-    let n = samples.len();
-    for (i, v) in samples[n - fade..].iter_mut().enumerate() {
-        *v *= 1.0 - i as f64 / fade as f64;
-    }
+    let samples = render_fart(&q.shape(), RATE);
     (
         [
             (header::CONTENT_TYPE, "audio/wav"),
@@ -579,6 +565,7 @@ async fn level_json(Query(q): Query<LevelAsk>) -> impl IntoResponse {
         format!(
             "{{\"seed\":{seed},\"who\":{},\"across\":{:.3},\"g\":{:.3},\"tau\":{:.3},\"push\":{:.3},\
              \"floor\":{:.3},\"ceiling\":{:.3},\"from\":[{:.3},{:.3}],\"launch\":[{:.3},{:.3}],\
+             \"thick\":{:.3},\"halfW\":{:.3},\"halfH\":{:.3},\
              \"tick\":{:.6},\"flyable\":{},\"walls\":[{walls}]}}",
             who.json(),
             corridor.across,
@@ -591,15 +578,139 @@ async fn level_json(Query(q): Query<LevelAsk>) -> impl IntoResponse {
             from.im,
             launch.re,
             launch.im,
+            corridor.thick,
+            corridor.half_w,
+            corridor.half_h,
             physics::flap::TICK,
             corridor.flyable(),
         ),
     )
 }
 
+/// Every knob on [`sound::kit::Fart`], all optional.
+///
+/// Anything left out keeps the value `Fart::of(push)` chose, so `?push=0.7`
+/// still works and `/noise` can override one thing at a time without having to
+/// restate the rest.
 #[derive(Deserialize)]
 struct FartAsk {
     push: Option<f64>,
+    pitch: Option<f64>,
+    to: Option<f64>,
+    slide: Option<f64>,
+    harmonics: Option<usize>,
+    decay: Option<f64>,
+    attack: Option<f64>,
+    flutter: Option<f64>,
+    depth: Option<f64>,
+    breath: Option<f64>,
+    cut: Option<f64>,
+    gain: Option<f64>,
+}
+
+impl FartAsk {
+    fn shape(&self) -> sound::kit::Fart {
+        let base = sound::kit::Fart::of(self.push.unwrap_or(0.6).clamp(0.0, 1.0));
+        sound::kit::Fart {
+            pitch: self.pitch.unwrap_or(base.pitch).clamp(20.0, 900.0),
+            to: self.to.unwrap_or(base.to).clamp(10.0, 900.0),
+            slide: self.slide.unwrap_or(base.slide).clamp(0.005, 2.0),
+            harmonics: self.harmonics.unwrap_or(base.harmonics).clamp(1, 64),
+            decay: self.decay.unwrap_or(base.decay).clamp(0.01, 2.0),
+            attack: self.attack.unwrap_or(base.attack).clamp(0.0, 0.5),
+            flutter: self.flutter.unwrap_or(base.flutter).clamp(0.0, 120.0),
+            depth: self.depth.unwrap_or(base.depth).clamp(0.0, 0.99),
+            breath: self.breath.unwrap_or(base.breath).clamp(0.0, 1.0),
+            cut: self.cut.unwrap_or(base.cut).clamp(60.0, 8000.0),
+            gain: self.gain.unwrap_or(base.gain).clamp(0.0, 1.0),
+        }
+    }
+}
+
+/// Render a shape to samples, trimmed and faded. Shared by the sound and the
+/// picture of it, so what you see is exactly what you hear.
+fn render_fart(shape: &sound::kit::Fart, rate: u32) -> Vec<f64> {
+    let mut mixer = sound::Mixer::new();
+    for v in shape.voices() {
+        mixer.strike(v);
+    }
+    let mut buf = vec![0.0f32; (2.2 * f64::from(rate)) as usize];
+    mixer.fill(&mut buf, 1, rate);
+    let loudest = buf.iter().fold(0.0f32, |a, s| a.max(s.abs())).max(1e-9);
+    let heard = buf.iter().rposition(|s| s.abs() > loudest / 200.0).map_or(1, |i| i + 1);
+    // Make `gain` mean what it says. A `Timbre` is divided by the sum of its
+    // parts so it can never clip, which left the default fart peaking at 0.29
+    // -- ten decibels down, for no reason the person turning the knob could
+    // see. Scaling to the gain asked for keeps the knob honest and keeps the
+    // relative loudness of a big fart over a small one, because `Fart::of`
+    // raises the gain with the push.
+    let want = shape.gain.clamp(0.0, 1.0) * 0.95;
+    let scale = if loudest > 1e-6 { f64::from(want as f32 / loudest) } else { 1.0 };
+    let mut samples: Vec<f64> = buf[..heard].iter().map(|&s| f64::from(s) * scale).collect();
+    // Ease the cut: stopping a wave mid-cycle is a step, and a step clicks.
+    let fade = ((0.02 * f64::from(rate)) as usize).min(samples.len());
+    let n = samples.len();
+    if fade > 0 {
+        for (i, v) in samples[n - fade..].iter_mut().enumerate() {
+            *v *= 1.0 - i as f64 / fade as f64;
+        }
+    }
+    samples
+}
+
+/// The sound as a picture: the loudest and quietest sample in each of 420
+/// buckets, which is how a waveform is actually drawn.
+async fn wave_json(Query(q): Query<FartAsk>) -> impl IntoResponse {
+    const RATE: u32 = 22_050;
+    let shape = q.shape();
+    let samples = render_fart(&shape, RATE);
+    let buckets = 420usize;
+    let per = (samples.len() / buckets).max(1);
+    let bars: Vec<String> = samples
+        .chunks(per)
+        .take(buckets)
+        .map(|c| {
+            let lo = c.iter().fold(f64::INFINITY, |a, &b| a.min(b));
+            let hi = c.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
+            format!("[{lo:.4},{hi:.4}]")
+        })
+        .collect();
+    let f = &shape;
+    (
+        [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")],
+        format!(
+            "{{\"seconds\":{:.4},\"bars\":[{}],\"shape\":{{\"pitch\":{:.2},\"to\":{:.2},\
+             \"slide\":{:.4},\"harmonics\":{},\"decay\":{:.4},\"attack\":{:.4},\
+             \"flutter\":{:.2},\"depth\":{:.3},\"breath\":{:.3},\"cut\":{:.0},\"gain\":{:.3}}}}}",
+            samples.len() as f64 / f64::from(RATE),
+            bars.join(","),
+            f.pitch,
+            f.to,
+            f.slide,
+            f.harmonics,
+            f.decay,
+            f.attack,
+            f.flutter,
+            f.depth,
+            f.breath,
+            f.cut,
+            f.gain
+        ),
+    )
+}
+
+async fn noise_page() -> impl IntoResponse {
+    served(include_str!("../static/noise.html"))
+}
+
+async fn noise_js() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/noise.js"),
+    )
 }
 
 #[derive(Deserialize)]

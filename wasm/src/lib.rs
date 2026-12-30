@@ -74,22 +74,21 @@ pub extern "C" fn flap_fate(t0: f64, t1: f64) -> i32 {
         RUN.with(|r| {
             let run = r.borrow();
             let Some(hop) = run.as_ref() else { return 0 };
-            let (was, now) = (hop.at(t0), hop.at(t1));
-            if now.im <= c.floor {
-                return 2;
-            }
-            if now.im >= c.ceiling {
-                return 3;
-            }
-            for w in &c.walls {
-                if was.re < w.at && now.re >= w.at {
-                    // Where they actually were as they went past, not where
-                    // they ended the frame.
-                    let f = if (now.re - was.re).abs() < 1e-12 { 0.0 } else { (w.at - was.re) / (now.re - was.re) };
-                    let y = was.im + (now.im - was.im) * f;
-                    if y < w.low || y > w.high {
-                        return 1;
-                    }
+            // `Corridor::touching` and nothing else -- the same call the
+            // pilot that proved this corridor beatable makes. Two sides
+            // answering the same question from two pieces of code is how the
+            // page came to let people clip the top block and live.
+            //
+            // A couple of samples across the step, because at a sixtieth of a
+            // second and four metres a second the flier moves under seven
+            // centimetres and a wall is over a metre deep: it cannot be
+            // tunnelled, but the corner of one can be caught mid-step.
+            for k in 0..=4 {
+                let t = t0 + (t1 - t0) * f64::from(k) / 4.0;
+                let p = hop.at(t);
+                let hit = c.touching(p.re, p.im);
+                if hit != 0 {
+                    return hit;
                 }
             }
             0
@@ -104,7 +103,7 @@ pub extern "C" fn flap_score(t: f64) -> i32 {
         let level = l.borrow();
         let Some(c) = level.as_ref() else { return 0 };
         let x = RUN.with(|r| r.borrow().as_ref().map_or(0.0, |h| h.at(t).re));
-        c.walls.iter().filter(|w| w.at <= x).count() as i32
+        c.passed(x) as i32
     })
 }
 
@@ -112,6 +111,19 @@ pub extern "C" fn flap_score(t: f64) -> i32 {
 #[no_mangle]
 pub extern "C" fn flap_push() -> f64 {
     LEVEL.with(|l| l.borrow().as_ref().map_or(0.0, |c| c.push))
+}
+
+/// How deep a wall is. The page draws with this rather than a number of its
+/// own, which is how the two stay the same wall.
+#[no_mangle]
+pub extern "C" fn flap_thick() -> f64 {
+    LEVEL.with(|l| l.borrow().as_ref().map_or(0.0, |c| c.thick))
+}
+
+/// Half the flier, up. Drawn `2 * this` tall, so the picture is the rule.
+#[no_mangle]
+pub extern "C" fn flap_half_h() -> f64 {
+    LEVEL.with(|l| l.borrow().as_ref().map_or(0.0, |c| c.half_h))
 }
 
 /// Begin a flight: where from, how fast across and up, and how hard gravity

@@ -16,8 +16,13 @@
   'use strict';
 
   const NS = 'http://www.w3.org/2000/svg';
-  const TALL = 1.8; // how tall a character is drawn, in corridor metres
   const AHEAD = 16; // how much corridor you can see at once, in metres
+  // How tall the flier is drawn and how deep a wall is are BOTH the
+  // corridor's, not this file's. A wall used to be drawn 1.1 wide here while
+  // Rust tested an infinitely thin line at its leading edge, so you could fly
+  // through the corner of one you could plainly see and live.
+  let TALL = 1.8;
+  let THICK = 1.1;
 
   function s(name, attrs) {
     const n = document.createElementNS(NS, name);
@@ -97,6 +102,7 @@
       { class: 'knobs' },
       h('button', { type: 'button', class: 'keep', onclick: () => begin() }, 'again'),
       h('button', { type: 'button', onclick: () => (location.href = '/make') }, 'change who'),
+      h('button', { type: 'button', onclick: () => (location.href = '/noise') }, 'the noise desk'),
       h('button', { type: 'button', onclick: () => (location.href = '/learn') }, 'back'),
     ),
   );
@@ -129,8 +135,8 @@
     // between them is the only way through, and both come from Rust.
     const walls = s('g', {});
     for (const w of level.walls) {
-      walls.appendChild(s('rect', { x: w.at, y: Y(w.low), width: 1.1, height: w.low - floor, class: 'wall' }));
-      walls.appendChild(s('rect', { x: w.at, y: Y(ceiling), width: 1.1, height: ceiling - w.high, class: 'wall' }));
+      walls.appendChild(s('rect', { x: w.at, y: Y(w.low), width: THICK, height: w.low - floor, class: 'wall' }));
+      walls.appendChild(s('rect', { x: w.at, y: Y(ceiling), width: THICK, height: ceiling - w.high, class: 'wall' }));
     }
     svg.appendChild(walls);
 
@@ -277,6 +283,9 @@
       return;
     }
     E.flap_level(seed, level.walls.length);
+    // Straight from the engine, so the drawing and the rule cannot drift.
+    TALL = 2 * E.flap_half_h();
+    THICK = E.flap_thick();
     frame();
     draw(0);
     loadNoises();

@@ -56,7 +56,61 @@ pub struct Corridor {
     pub push: f64,
     pub floor: f64,
     pub ceiling: f64,
+    /// How deep a wall is, along the corridor.
+    ///
+    /// **This is here because it was once only in the page.** `flap.js` drew
+    /// walls 1.1 wide while this file treated them as infinitely thin lines at
+    /// `at`, so clipping the top slab anywhere in that 1.1 metres was survived
+    /// -- you could fly through the corner of a wall you could plainly see.
+    /// A number that decides what the player hits cannot live in the thing
+    /// that only draws it.
+    pub thick: f64,
+    /// Half the flier, across and up.
+    ///
+    /// They are drawn `2 * half_h` tall, so what is on the screen is what the
+    /// corridor tests. Before this they collided as a POINT while being drawn
+    /// a metre and a half tall, which is the same bug seen from the other end.
+    pub half_w: f64,
+    pub half_h: f64,
     pub walls: Vec<Wall>,
+}
+
+impl Corridor {
+    /// Is the flier, at `(x, y)`, touching anything it should not be?
+    ///
+    /// The one place this question is answered. `fly` uses it to prove a
+    /// corridor beatable and `wasm::flap_fate` uses it to end a run, so the
+    /// pilot and the player are held to the same rule by construction rather
+    /// than by two people remembering to.
+    ///
+    /// ```text
+    ///     0  nothing
+    ///     1  a wall
+    ///     2  the floor
+    ///     3  the ceiling
+    /// ```
+    pub fn touching(&self, x: f64, y: f64) -> i32 {
+        if y - self.half_h <= self.floor {
+            return 2;
+        }
+        if y + self.half_h >= self.ceiling {
+            return 3;
+        }
+        for w in &self.walls {
+            // Alongside this wall -- box against slab, not point against line.
+            if x + self.half_w > w.at && x - self.half_w < w.at + self.thick {
+                if y - self.half_h < w.low || y + self.half_h > w.high {
+                    return 1;
+                }
+            }
+        }
+        0
+    }
+
+    /// How many walls are wholly behind `x`.
+    pub fn passed(&self, x: f64) -> usize {
+        self.walls.iter().filter(|w| w.at + self.thick <= x - self.half_w).count()
+    }
 }
 
 /// How often the pilot -- and the page -- looks at the world. A sixtieth,
@@ -87,7 +141,6 @@ impl Corridor {
         let mut hop = Hop::new(self.fall, from, launch);
         let mut t = 0.0;
         let mut cleared = 0;
-        let mut last_x = from.re;
         // Never two farts in consecutive ticks: a pilot that may fart sixty
         // times a second is not playing the same game as a thumb.
         let mut rested = 99;
@@ -96,18 +149,10 @@ impl Corridor {
             let here = hop.at(t);
             let rise = hop.velocity(t).im;
 
-            if here.im <= self.floor || here.im >= self.ceiling {
+            if self.touching(here.re, here.im) != 0 {
                 return (here.re, cleared);
             }
-            // Did we just pass through a wall?
-            if let Some(w) = self.walls.get(cleared) {
-                if last_x < w.at && here.re >= w.at {
-                    if here.im < w.low || here.im > w.high {
-                        return (here.re, cleared);
-                    }
-                    cleared += 1;
-                }
-            }
+            cleared = self.passed(here.re);
 
             let aim = self.walls.get(cleared).map_or((self.floor + self.ceiling) / 2.0, Wall::middle);
             let ahead = here.im + rise * LOOK;
@@ -124,7 +169,6 @@ impl Corridor {
                 rested += 1;
             }
 
-            last_x = here.re;
             t += TICK;
         }
         (hop.at(t).re, cleared)
@@ -147,21 +191,27 @@ impl Corridor {
         let push = 4.4;
         let across = 4.0;
         let spacing = 5.2;
+        let thick = 1.1;
+        // The flier, as drawn. `flap.js` scales the character to `2 * half_h`
+        // so the picture and the rule are the same size.
+        let (half_w, half_h) = (0.42, 0.9);
         // How tall the hole is. It tightens as you go, but never past what the
         // dull pilot can thread.
         let mut list = Vec::with_capacity(walls);
         let mut middle = (floor + ceiling) / 2.0;
         for k in 0..walls {
             let tight = (k as f64 / 24.0).min(1.0);
-            let hole = 4.6 - 1.5 * tight;
+            // Room for a body, not for a point: the clearance a player
+            // actually gets is this LESS their own height.
+            let hole = 5.4 - 1.1 * tight;
             // The next hole is within reach of the last one. A step bigger
             // than this is what makes a level that looks fine and cannot be
             // flown.
             let step = 2.2 * (r.unit() - 0.5) * 2.0;
-            middle = (middle + step).clamp(floor + hole / 2.0 + 1.0, ceiling - hole / 2.0 - 1.0);
+            middle = (middle + step).clamp(floor + hole / 2.0 + 0.7, ceiling - hole / 2.0 - 0.7);
             list.push(Wall { at: spacing * (k as f64 + 2.0), low: middle - hole / 2.0, high: middle + hole / 2.0 });
         }
-        Corridor { across, fall: Fall::vacuum(9.81), push, floor, ceiling, walls: list }
+        Corridor { across, fall: Fall::vacuum(9.81), push, floor, ceiling, thick, half_w, half_h, walls: list }
     }
 }
 
@@ -225,9 +275,39 @@ mod tests {
             for w in &c.walls {
                 assert!(w.low > c.floor, "seed {seed}: a hole opens below the floor");
                 assert!(w.high < c.ceiling, "seed {seed}: a hole opens above the ceiling");
-                assert!(w.high - w.low > 2.5, "seed {seed}: a hole only {:.2} m tall", w.high - w.low);
+                // What matters is the room left once a BODY is in it.
+                let room = (w.high - w.low) - 2.0 * c.half_h;
+                assert!(room > 1.4, "seed {seed}: a hole leaves only {room:.2} m around the flier");
             }
         }
+    }
+
+    /// The bug he found: a wall is a SLAB, and clipping its corner has to
+    /// count. Point-against-line survived anywhere inside the thickness.
+    #[test]
+    fn clipping_the_top_block_is_a_crash() {
+        let c = Corridor::make(3, 10);
+        let w = c.walls[0];
+        // Dead centre of the hole, halfway through the wall: fine.
+        assert_eq!(c.touching(w.at + c.thick / 2.0, w.middle()), 0, "the middle of the hole must be clear");
+        // Same place, nudged up until the head is in the upper slab.
+        let grazing = w.high - c.half_h + 0.05;
+        assert_eq!(c.touching(w.at + c.thick / 2.0, grazing), 1, "a head in the top block has to count");
+        // And at the far edge of the thickness, which the old line test missed
+        // entirely because it only ever looked at `at`.
+        assert_eq!(c.touching(w.at + c.thick - 0.01, grazing), 1, "the far side of a wall is still the wall");
+        // Just past it, clear again.
+        assert_eq!(c.touching(w.at + c.thick + c.half_w + 0.01, grazing), 0, "past the wall is past it");
+    }
+
+    /// A wall only counts as passed once you are wholly beyond it.
+    #[test]
+    fn a_wall_is_passed_only_when_it_is_behind_you() {
+        let c = Corridor::make(3, 10);
+        let w = c.walls[0];
+        assert_eq!(c.passed(w.at), 0, "level with it is not past it");
+        assert_eq!(c.passed(w.at + c.thick + c.half_w - 0.01), 0, "still overlapping is not past it");
+        assert_eq!(c.passed(w.at + c.thick + c.half_w + 0.01), 1, "clear of it counts");
     }
 
     /// A fart ADDS. Two of them are worth two, which is the whole mechanic and

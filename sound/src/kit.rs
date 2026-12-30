@@ -92,44 +92,119 @@ pub fn crack(strain: f64) -> Voice {
         .at(0.4 + 0.5 * s)
 }
 
+/// Every knob on a fart.
+///
+/// Spelled out as a struct rather than buried in one function because the
+/// first one sounded like a kazoo and the person who has to find out why
+/// cannot read Rust at two in the morning -- `/noise` puts these on screen as
+/// sliders. Nothing is tuned by taste here that cannot be re-tuned there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fart {
+    /// Where the buzz starts, in hertz.
+    pub pitch: f64,
+    /// Where it slides to as the pressure drains.
+    pub to: f64,
+    /// How long the slide takes.
+    pub slide: f64,
+    /// How many harmonics. A flap has a corner in it, so: a lot.
+    pub harmonics: usize,
+    pub decay: f64,
+    pub attack: f64,
+    /// Flaps a second -- the "brrrt". **The thing the first version missed.**
+    pub flutter: f64,
+    /// How far each flap shuts, 0 to 1.
+    pub depth: f64,
+    /// How much turbulence is mixed in, 0 to 1. **The other thing it missed.**
+    /// Gas escaping is not a tidy harmonic stack; without some hiss over the
+    /// top it is a musical instrument, and a musical instrument is not funny.
+    pub breath: f64,
+    /// How bright that turbulence is, in hertz.
+    pub cut: f64,
+    pub gain: f64,
+}
+
+impl Fart {
+    /// The default shape, sized by how hard it is, 0 to 1.
+    ///
+    /// Harder is louder, brighter, longer, starts higher and falls further --
+    /// the pressure signature -- and flaps a little SLOWER, because more gas
+    /// moving means a heavier flap.
+    pub fn of(push: f64) -> Fart {
+        let p = push.clamp(0.0, 1.0);
+        Fart {
+            pitch: 90.0 + 110.0 * p,
+            to: 38.0 + 16.0 * p,
+            slide: 0.10 + 0.12 * p,
+            harmonics: 16 + (p * 10.0) as usize,
+            decay: 0.09 + 0.15 * p,
+            attack: 0.010,
+            flutter: 34.0 - 10.0 * p,
+            depth: 0.75,
+            breath: 0.35,
+            cut: 1600.0,
+            gain: 0.3 + 0.6 * p,
+        }
+    }
+
+    /// The note, and the breath over it.
+    ///
+    /// Two voices, not one, because they are two different things: a pitched
+    /// flapping and an unpitched rush of gas. Faking the second with more
+    /// harmonics on the first only ever sounds like a brighter kazoo.
+    pub fn voices(&self) -> Vec<Voice> {
+        let mut out = vec![Voice::note(
+            Tone::pluck(self.pitch.max(1.0))
+                .with_timbre(Timbre::saw(self.harmonics.clamp(1, 64)))
+                .with_decay(self.decay.max(1e-3))
+                .with_attack(self.attack.max(0.0))
+                .sliding_to(self.to.max(1.0), self.slide.max(1e-3))
+                .fluttering(self.flutter.max(0.0), self.depth),
+        )
+        .at(self.gain.clamp(0.0, 1.0) * (1.0 - 0.35 * self.breath.clamp(0.0, 1.0)))];
+        if self.breath > 0.0 {
+            out.push(
+                // 0.08, and the number is small for two compounding reasons
+                // that both push the same way:
+                //
+                //   - a `Timbre` is divided by the sum of its parts so a note
+                //     can never clip, so a saw with two dozen harmonics comes
+                //     out about four times quieter than its gain suggests;
+                //   - `Voice::hiss` puts back what its filter took out, and
+                //     for a knock that make-up is `back^2 * 0.55`, which at a
+                //     1.6 kHz corner is about SIXTEEN. A knock has no divisor
+                //     and a large multiplier.
+                //
+                // At 0.8 the breath measured twice the buzz: the fart was a
+                // hiss with a hum underneath, which is much of why it did not
+                // sound like one. Do not tune this by eye -- the balance is
+                // held by `the_buzz_leads_and_the_breath_sits_on_top`.
+                Voice::knock(self.cut.clamp(60.0, 8000.0), (self.decay * 1.3).max(1e-3))
+                    .at(self.gain.clamp(0.0, 1.0) * self.breath.clamp(0.0, 1.0) * 0.08),
+            );
+        }
+        out
+    }
+}
+
 /// Wind, let go.
 ///
 /// A fart is not a note and not a knock: it is a **relaxation oscillation**,
 /// soft tissue flapping open and shut because the pressure behind it keeps
-/// building and keeps escaping. That gives it two signatures the ear reads at
-/// once, and leaving either out produces a sound nobody laughs at:
+/// building and keeps escaping. Four things, and leaving any of them out
+/// produces a sound nobody laughs at:
 ///
 /// ```text
-///     buzzy    a flap is a near-square corner, so the harmonics run a long
-///              way up -- a saw with many terms, not a tidy triangle
-///     falling  the pressure driving it drains as it plays, so the pitch
-///              SLIDES DOWN the whole time. That is the whole joke.
+///     buzzy     a flap is a near-square corner, so the harmonics run high
+///     falling   the pressure driving it drains, so the pitch SLIDES DOWN
+///     flapping  it sputters rather than holding a note -- the "brrrt"
+///     breathy   gas escaping is turbulence, not a harmonic stack
 /// ```
 ///
-/// The slide is [`Glide`](crate::tone::Glide), and it is why this is a
-/// function rather than another `Tone::pluck`. Without it you get a kazoo.
-///
-/// Harder changes four things -- the usual three, louder, brighter, longer,
-/// and then the one that belongs to pressure: **it starts higher and falls
-/// further.** A small one is a short low blurt; a big one takes off and comes
-/// back down.
-pub fn fart(push: f64) -> Voice {
-    let p = push.clamp(0.0, 1.0);
-    Voice::note(
-        Tone::pluck(95.0 + 120.0 * p)
-            // Many harmonics, because a flap has a corner in it.
-            .with_timbre(Timbre::saw(14 + (p * 12.0) as usize))
-            // Brief. An exponential has a long tail and a fart does not: at
-            // the old 0.38 the biggest one was still ringing at -39 dB after
-            // a second and three quarters, which is a second and a half of
-            // file nobody hears.
-            .with_decay(0.09 + 0.15 * p)
-            // Not instant: a fart winds up, and a step would click.
-            .with_attack(0.008)
-            // Down, always. Pressure only ever drains.
-            .sliding_to(42.0 + 18.0 * p, 0.09 + 0.13 * p),
-    )
-    .at(0.3 + 0.6 * p)
+/// The first version had the first two and sounded like a kazoo, which is
+/// what the last two are for. See [`Fart`] for every knob, and `/noise` for
+/// them as sliders.
+pub fn fart(push: f64) -> Vec<Voice> {
+    Fart::of(push).voices()
 }
 
 /// A click for anything the person did — a key, a tap on a shape.
@@ -316,25 +391,38 @@ mod tests {
         }
     }
 
-    /// The note inside a struck voice, for asking about its pitch.
-    fn tone_of(v: &Voice) -> Tone {
-        match &v.source {
-            crate::mixer::Source::Note(t) => t.clone(),
-            _ => panic!("expected a note"),
+    /// Render a whole sound -- which may be several voices at once.
+    fn take_all(vs: Vec<Voice>, seconds: f64, rate: u32) -> Vec<f32> {
+        let mut m = Mixer::new();
+        for v in vs {
+            m.strike(v);
         }
+        let mut out = vec![0.0f32; (seconds * f64::from(rate)) as usize];
+        m.fill(&mut out, 1, rate);
+        out
+    }
+
+    /// The pitched part of a sound, for asking about its pitch.
+    fn tone_of(vs: &[Voice]) -> Tone {
+        vs.iter()
+            .find_map(|v| match &v.source {
+                crate::mixer::Source::Note(t) => Some(t.clone()),
+                _ => None,
+            })
+            .expect("a fart has a note in it")
     }
 
     #[test]
     fn a_bigger_fart_is_louder() {
-        let small = peak(&take(fart(0.15), 0.8, 44_100));
-        let big = peak(&take(fart(0.95), 0.8, 44_100));
+        let small = peak(&take_all(fart(0.15), 0.8, 44_100));
+        let big = peak(&take_all(fart(0.95), 0.8, 44_100));
         assert!(big > small * 1.5, "a big one measures {big:.3} and a small one {small:.3}");
     }
 
     #[test]
     fn a_bigger_fart_goes_on_longer() {
         let lasts = |p: f64| {
-            let b = take(fart(p), 1.6, 44_100);
+            let b = take_all(fart(p), 1.6, 44_100);
             let top = peak(&b).max(1e-9);
             b.iter().rposition(|s| f64::from(s.abs()) > top * 0.05).unwrap_or(0) as f64 / 44_100.0
         };
@@ -366,9 +454,101 @@ mod tests {
     /// not, so it must measure brighter.
     #[test]
     fn a_fart_is_buzzier_than_a_bounce() {
-        let f = brightness(&take(fart(0.6), 0.5, 44_100));
+        let f = brightness(&take_all(fart(0.6), 0.5, 44_100));
         let b = brightness(&take(bounce(0.6), 0.5, 44_100));
         assert!(f > b, "fart measures {f:.4} and bounce {b:.4}; the fart should have the harder edge");
+    }
+
+    /// The "brrrt". A fart that holds a steady note is a kazoo, and that is
+    /// precisely what the first one sounded like.
+    #[test]
+    fn a_fart_sputters() {
+        let t = tone_of(&fart(0.6));
+        let f = t.flutter.expect("a fart has to flap");
+        assert!(f.rate > 8.0 && f.rate < 60.0, "flapping at {:.1} Hz is not a flap", f.rate);
+        // Full at the start, nearly shut half a flap later, open again a flap
+        // later still.
+        assert!((t.wobble(0.0) - 1.0).abs() < 1e-9, "it must start open, or it clicks");
+        let shut = t.wobble(0.5 / f.rate);
+        assert!((shut - (1.0 - f.depth)).abs() < 1e-9, "halfway through a flap it should be at {:.2}", 1.0 - f.depth);
+        assert!((t.wobble(1.0 / f.rate) - 1.0).abs() < 1e-9, "and open again after a whole one");
+        assert!(shut > 0.0, "a flap that shuts completely is two sounds, not one shaking");
+    }
+
+    /// The flap has to survive into the SOUND, not merely into `wobble`.
+    ///
+    /// This is the test that was missing: `a_fart_sputters` checks the
+    /// envelope maths and passed happily while the rendered default had no
+    /// audible flap in it at all, because the breath was loud enough to fill
+    /// in every dip.
+    #[test]
+    fn the_flap_is_audible_in_the_rendered_sound() {
+        let dip = |flutter: f64| {
+            // A steady, fairly high pitch on purpose. The envelope has to be
+            // measured over whole cycles of the WAVE, or what gets measured is
+            // the wave itself; at 200 Hz a cycle is 5 ms and a flap is 40, so
+            // the two come apart. A sliding note down to 48 Hz does not.
+            // 400 Hz and a 5 ms window: two whole cycles of wave, an eighth
+            // of a flap.
+            let shape = Fart {
+                pitch: 400.0,
+                to: 400.0,
+                slide: 0.01,
+                breath: 0.0,
+                decay: 0.9,
+                flutter,
+                depth: 0.95,
+                gain: 1.0,
+                ..Fart::of(0.6)
+            };
+            let b = take_all(shape.voices(), 0.5, 44_100);
+            // The envelope, as the loudest sample in each 5 ms.
+            let per = 220;
+            let env: Vec<f64> =
+                b.chunks(per).map(|c| c.iter().fold(0.0f64, |a, s| a.max(f64::from(s.abs())))).collect();
+            let look = &env[2..env.len() / 2];
+            let hi = look.iter().fold(0.0f64, |a, &b| a.max(b)).max(1e-9);
+            let lo = look.iter().fold(f64::INFINITY, |a, &b| a.min(b));
+            lo / hi
+        };
+        let steady = dip(0.0);
+        let flapping = dip(25.0);
+        assert!(steady > 0.2, "a note with no flap should not dip much, and it dips to {steady:.3}");
+        assert!(flapping < steady / 3.0, "a flapping one should nearly shut; it only reaches {flapping:.3}");
+    }
+
+    /// And the buzz has to be the thing you hear, with the breath over it.
+    /// At the wrong balance a fart is a hiss, which is not funny.
+    #[test]
+    fn the_buzz_leads_and_the_breath_sits_on_top() {
+        let shape = Fart::of(0.6);
+        let buzz = peak(&take_all(vec![shape.voices().remove(0)], 0.5, 44_100));
+        let all = shape.voices();
+        let breath = peak(&take_all(vec![all[1].clone()], 0.5, 44_100));
+        assert!(buzz > breath * 1.5, "the buzz measures {buzz:.3} against {breath:.3} of breath");
+        assert!(breath > buzz * 0.08, "but it still needs breath; only {breath:.3} against {buzz:.3}");
+    }
+
+    /// The other half of why it was a kazoo: escaping gas is turbulence, and
+    /// turbulence is not a harmonic stack.
+    #[test]
+    fn a_fart_has_breath_in_it() {
+        let voices = fart(0.6);
+        assert_eq!(voices.len(), 2, "a note and a breath");
+        assert!(
+            voices.iter().any(|v| matches!(v.source, crate::mixer::Source::Knock { .. })),
+            "one of them has to be unpitched"
+        );
+        let dry = Fart { breath: 0.0, ..Fart::of(0.6) };
+        assert_eq!(dry.voices().len(), 1, "turning the breath off should leave the note alone");
+    }
+
+    /// And it must MEASURE breathier, not just contain a voice labelled so.
+    #[test]
+    fn a_fart_is_less_tonal_than_a_plain_note() {
+        let f = crate::noise::tonality(&take_all(fart(0.6), 0.5, 44_100));
+        let b = crate::noise::tonality(&take_all(vec![bounce(0.6)], 0.5, 44_100));
+        assert!(f < b, "fart measures {f:.4} and a bounce {b:.4}; the fart should be the less tonal of the two");
     }
 
     /// Nyquist. A saw with two dozen terms starting high is exactly how to
