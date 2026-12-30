@@ -127,6 +127,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     // nothing: only level 1's rotation grows by one, and every existing
     // lesson's numbers are byte-for-byte what they were.
     (1, how_many_cups),
+    (1, match_the_jugs),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -2617,6 +2618,123 @@ fn how_many_cups(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Juice in a jug is read by how far up it comes: count the marks to the surface, \
                    and that many marks is that many cups."
+            .into(),
+    }
+}
+
+/// Match the jugs to their cups -- capacity read as a LEVEL again, as in
+/// `how_many_cups`, but now several jugs at once, which is the step a single
+/// jug cannot take. Counting one jug is counting; telling four jugs apart is
+/// COMPARING, and the owner's four-year-old likes "match the following" best of
+/// all the round shapes (2026-12-27), so it is the natural home for the
+/// comparing that capacity opens onto.
+///
+/// It is the same touch-each-mark counting underneath -- the juice stops level
+/// with a whole cup, so the number of marks under the surface simply IS the
+/// number of cups -- but a matching round cannot be done one jug at a time. To
+/// be sure which number belongs to which jug a child reads the levels against
+/// each other, pairs off the ones they are certain of, and leaves the last by
+/// elimination; holding several amounts side by side is exactly where counting
+/// turns into comparing, which is the one thing this shape teaches that a
+/// four-button count never can.
+///
+/// Level 1, so the picture carries the whole question. Every jug in a round is
+/// filled to a different mark, so no two jugs look alike and no two carry the
+/// same number -- which is what a matching round needs from both ends (no two
+/// labels alike, no two pictures alike) and what level 1 needs on top of it
+/// (the figure, never the words, says which jug is which). The label on a jug is
+/// always its own cup count, so even where the same fill reappears in a later
+/// round it still answers the same number and never two -- the trap a
+/// non-reader found on 2026-12-17, which cannot form here.
+fn match_the_jugs(s: &mut Seed) -> Lesson {
+    // A jug that holds eight cups, marked a cup apart -- the very jug
+    // `how_many_cups` pours into, so a child who learned to read one jug there
+    // reads four of them here. The fill is always a whole cup in 1..=8, so the
+    // surface lands on a mark and counting the marks up to it gives the number
+    // with no scale to decode.
+    let jug = |k: i64| Visual::Vessel {
+        from: 0.0,
+        to: 8.0,
+        step: 1.0,
+        fill: Some(k as f64),
+        unit: "cups".into(),
+        tone: Tone::Subject,
+    };
+    let mut rounds = Vec::new();
+    // Open on a SINGLE jug, counted the way `how_many_cups` taught it. It
+    // re-establishes "count the marks to the juice" before the child is asked to
+    // do it four times over and then compare -- show the thing before asking
+    // about the thing -- and it is this round's figure that becomes the lesson's
+    // tile on the front door, an honest jug the lesson really goes on to show.
+    let start = s.spread(2, 7, 1)[0];
+    rounds.push(Round::numeric(
+        s,
+        "How many cups?",
+        Some(jug(start)),
+        start,
+        &[start - 1, start + 1],
+        format!(
+            "{start} cups. Put a finger on the bottom mark and climb the marks up to the top of \
+             the juice, one count a mark: the surface stops level with the {start} mark, so the \
+             jug holds {start} cups. That is the reading you now do to every jug at once -- count \
+             each one's marks up to its juice, then match the jug to its number."
+        ),
+    ));
+    // Each matching round deals its own set of distinct fills from one shuffle,
+    // so within a round no two jugs share a level -- what a matching round
+    // forbids -- and the rounds ramp from three jugs to five. Dealing per round
+    // rather than once for the lesson lets a fill reappear in a later round,
+    // which is harmless: a jug of five cups is labelled 5 wherever it turns up,
+    // so the level-1 ledger (one figure, one answer) is never broken.
+    for &n in &[3usize, 4, 4, 5] {
+        let fills = s.spread(1, 8, n);
+        let labels: Vec<String> = fills.iter().map(|k| k.to_string()).collect();
+        let rows: Vec<(Visual, &str)> = fills
+            .iter()
+            .zip(labels.iter())
+            .map(|(&k, l)| (jug(k), l.as_str()))
+            .collect();
+        let lo = fills.iter().min().copied().unwrap_or(0);
+        let hi = fills.iter().max().copied().unwrap_or(0);
+        rounds.push(Round::matching(
+            s,
+            "Match each jug to its cups.",
+            &rows,
+            format!(
+                "Count the marks up to the top of the juice in each jug, one count a mark, and \
+                 join that jug to its number: the fullest here holds {hi} cups and the emptiest \
+                 {lo}. You cannot do this a jug at a time the way counting a single jug let you -- \
+                 to be sure which number goes with which jug you read the levels against each \
+                 other, pair off the ones you are certain of, and the last is left for you. \
+                 Holding amounts side by side like this is where counting turns into comparing."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "match-the-jugs".into(),
+        title: "Match the jugs to their cups".into(),
+        hook: "Count the juice in each jug, then join it to its number.".into(),
+        idea: vec![
+            "Each jug fills with juice up to one of the marks on its side, and the marks count the \
+             cups. Count the marks from the bottom up to the surface and you have the number of \
+             cups in that jug -- then join the jug to its number."
+                .into(),
+            "This is the counting of a single jug done several jugs at once, and the 'at once' is \
+             the whole point. One jug you simply count; four jugs you have to tell apart, and the \
+             only way to be sure which number belongs to which is to read the levels against each \
+             other. Pair off the jugs you are certain of and the last one is left for you -- that \
+             is comparing, a different and harder thing than counting, which is why it comes after \
+             it rather than beside it."
+                .into(),
+            "A level means nothing without its unit: five marks of juice is five CUPS, and the \
+             number on a jug is how many cups it holds. Reading several levels against each other \
+             is how a child first meets measurement as something you COMPARE -- this jug holds \
+             more than that one -- long before a single one of the numbers is written down."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Count the marks to the juice in each jug and join it to that number -- and to \
+                   be sure which is which, read the jugs against each other, not one at a time."
             .into(),
     }
 }

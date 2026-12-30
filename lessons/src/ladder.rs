@@ -71,6 +71,10 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     // decode, where `measuring` reads a half-way level and counts on from a
     // numbered mark. Capacity-by-counting comes before measuring-by-subtracting.
     ("how-many-cups", &["how-many"]),
+    // Several jugs read against each other, so it needs both the single-jug
+    // counting of `how-many-cups` and the pairing of `matching`. Comparing is
+    // the harder thing, so it sits above the counting it is built from.
+    ("match-the-jugs", &["how-many-cups", "matching"]),
     ("biggest", &["more-or-fewer"]),
     ("nearer", &["how-many", "more-or-fewer"]),
     ("one-more-one-less", &["how-many"]),

@@ -836,6 +836,30 @@ for (let i = 0; i < days; i++) {
   }
 }
 
+// The vessel INSIDE a matching round, in `match-the-jugs` (added 2026-12-30).
+// Named for the reason every rare shape is: the combination is new -- the
+// eighth figure kind drawn in a matching row, in a column a third of the usual
+// width -- and a short window could sweep clean having driven it not once. The
+// subitise and symmetry blocks above prove dots and polygons survive a matching
+// row; this is the only place a jug does.
+{
+  const res = await fetch(`${base}/learn/day.json?day=${from}&topic=match-the-jugs`);
+  if (res.ok) {
+    const data = await res.json();
+    const round = (data.kid.rounds || []).find(
+      (r) => r.pairs && r.pairs.rows.some((row) => row.shows && row.shows.kind === 'vessel')
+    );
+    if (round) problems += verifyMatch(round, 'match-the-jugs match (by name)');
+    else {
+      console.error('  BAD  match-the-jugs carries no matching round of jugs');
+      problems++;
+    }
+  } else {
+    console.error('  BAD  match-the-jugs could not be fetched');
+    problems++;
+  }
+}
+
 // The vessel's placing round, in `measuring`. By name for the reason the other
 // three are: it is the only round on the site that asks somebody to touch a
 // mark on a jug, and a short sweep that missed `measuring` would report a
