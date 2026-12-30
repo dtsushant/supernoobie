@@ -193,6 +193,9 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("powers", &["square-numbers", "doublings"]),
     ("logarithm", &["powers", "multiply-by-ten"]),
     ("ratio", &["sharing", "equal-fractions"]),
+    // A geometric series is a ratio applied over and over (`powers`), its total
+    // read off the common `ratio`. The B-side companion to `fourier`.
+    ("geometric-decay", &["powers", "ratio"]),
     ("percentage", &["fraction-of", "multiply-by-ten"]),
     ("average", &["sharing", "middle"]),
     // Mean against median: it assumes the mean (the kid `average` lesson's

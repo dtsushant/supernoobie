@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Aim, Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual, GRAVITY};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 50;
+pub const POOL: usize = 51;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -150,6 +150,10 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         46 => integral(&mut s),
         47 => mean_and_median(&mut s),
         48 => adding_vectors(&mut s),
+        // `spread` stays at its own index so its numbers do not re-roll; the new
+        // lesson is appended after it, so no existing index shifts.
+        49 => spread(&mut s),
+        50 => geometric_decay(&mut s),
         _ => spread(&mut s),
     }
 }
@@ -8395,6 +8399,202 @@ fn permutations(s: &mut Seed) -> Lesson {
                    ways; arranging k of them stops the product at k terms. Order matters here, it explodes \
                    faster than any power, and dividing those orders back out is exactly how you reach a \
                    combination."
+            .into(),
+    }
+}
+
+/// Why a bouncing ball stops -- a sum of infinitely many terms that still comes
+/// to a finite total. This is the B side of the whole engine, stated at
+/// schoolroom size: `fourier` is everything you can DRAW (rotations stacked up),
+/// and this is the first taste of everything that MOVES and then settles -- a
+/// bounce, a plucked string, a wobbling spring, the damped oscillator in
+/// `physics/oscillator.rs`. Each loses a fixed fraction of its height or energy
+/// per cycle, which is a geometric series, and a geometric series with ratio
+/// under one has a finite sum. That finiteness is the reason a real thing
+/// settles in finite time rather than ringing for ever.
+///
+/// Kept to ratio 1/2 for most of it, because halving is the fraction a reader
+/// already owns (and the kid track's `halving` is its neighbour), and because
+/// the totals then come out whole: a series starting at `a` with ratio 1/2 sums
+/// to exactly `2a`. One general round at ratio 1/3 shows the formula the
+/// halving hides, S = a / (1 - r). Every answer is a whole number, every figure
+/// is bars or a pie -- no curve to sample, so nothing here can hide a NaN.
+fn geometric_decay(s: &mut Seed) -> Lesson {
+    // One starting height for the day -- 16, 32 or 64 cm -- so the halves stay
+    // whole six steps down and the totals are whole. Dealt from the day, like
+    // everything here; no round repeats because each asks a different question
+    // of it.
+    let h0 = 1i64 << s.between(4, 6);
+    // A bar label without a trailing `.0`. The only non-integer height anywhere
+    // is the deliberate 0.5 in the "for ever" figure, which this renders as
+    // "0.5"; every other value is whole by construction.
+    let trim = |v: f64| if v == v.trunc() { format!("{}", v as i64) } else { format!("{v}") };
+    let bars = |vs: &[f64]| Visual::Bars {
+        bars: vs.iter().map(|&v| Bar { label: trim(v), value: v, tone: Tone::Subject }).collect(),
+    };
+    let mut rounds = Vec::new();
+
+    // 1. The first four bounces added up -- a FINITE partial sum, and visibly
+    //    short of where it is heading. Shown as four falling bars.
+    let four: Vec<f64> = (0..4).map(|k| h0 as f64 / (1i64 << k) as f64).collect();
+    let partial = h0 + h0 / 2 + h0 / 4 + h0 / 8;
+    rounds.push(Round::numeric(
+        s,
+        "Each bounce reaches half the height of the last. How high do the first four reach added together?",
+        Some(bars(&four)),
+        partial,
+        // The forever-total (jumping ahead) and one bounce short.
+        &[2 * h0, partial - h0 / 4],
+        format!(
+            "{partial}. {h0} + {} + {} + {} = {partial}. Notice it is creeping UP towards \
+             something but has not got there: four bounces reach {partial}, and however many \
+             more you add the total never passes {}. That ceiling it is sneaking up on is the \
+             next round.",
+            h0 / 2,
+            h0 / 4,
+            h0 / 8,
+            2 * h0
+        ),
+    ));
+
+    // 2. The same sum, but FOR EVER. The surprise: infinitely many bounces,
+    //    finite total. Six bars now, trailing off towards nothing.
+    let many: Vec<f64> = (0..6).map(|k| h0 as f64 / (1i64 << k) as f64).collect();
+    rounds.push(Round::numeric(
+        s,
+        "The bounces go on for ever, each half the last. What do ALL of them add to?",
+        Some(bars(&many)),
+        2 * h0,
+        &[partial, 4 * h0],
+        format!(
+            "{}. This is the surprise worth keeping: you add on for ever and still land on a \
+             finite number. Each term halves the GAP left up to {}, so the running total closes \
+             that gap without ever overshooting it -- {} after four bounces, then {}, then {}, \
+             homing in on {}. A shrinking-by-half pile sums to exactly twice its first term.",
+            2 * h0,
+            2 * h0,
+            partial,
+            partial + h0 / 16,
+            partial + h0 / 16 + h0 / 32,
+            2 * h0
+        ),
+    ));
+
+    // 3. The cleanest case of all, on a pie: a half, then half the gap, then
+    //    half again -- 1/2 + 1/4 + 1/8 + ... = one whole. The figure shows the
+    //    first three terms, 7/8, already nearly there.
+    rounds.push(Round::numeric(
+        s,
+        "Shade half a pie, then half of what is left, then half of that, for ever. How many whole pies get filled?",
+        Some(Visual::Pie { total: 8, shaded: 7 }),
+        1,
+        &[0, 2],
+        "One, exactly. Half plus a quarter plus an eighth is already seven eighths -- the slice \
+         shown -- and each new term is half of the sliver still blank, so the blank part halves \
+         and halves and shuts to nothing. It does not stop a hair short of a whole pie and it \
+         does not spill into a second: the total is exactly 1. This is Zeno's old paradox -- to \
+         cross a room you must first cross half, then half the rest, for ever, so motion looks \
+         impossible -- answered. The infinitely many steps are real; their lengths add to a \
+         finite distance, and you arrive.",
+    ));
+
+    // 4. The physical one, and the point of the whole lesson: the ball travels
+    //    a finite distance and STOPS, though it bounces for ever. Bars of the
+    //    peaks it reaches.
+    let peaks: Vec<f64> = (1..5).map(|k| h0 as f64 / (1i64 << k) as f64).collect();
+    rounds.push(Round::numeric(
+        s,
+        format!(
+            "A ball dropped from {h0} cm rebounds to half its height each bounce, for ever. How far does it travel in total?"
+        ),
+        Some(bars(&peaks)),
+        3 * h0,
+        &[2 * h0, 4 * h0],
+        format!(
+            "{}. It falls {h0}, then every bounce goes UP to a peak and back DOWN the same \
+             distance -- twice each peak -- and the peaks {}, {}, {}, ... are a halving series \
+             summing to {h0}, so the up-and-down adds {}. Total {h0} + {} = {}. The ball bounces \
+             infinitely many times and travels a finite distance, and because the TIME of each \
+             bounce is a shrinking series too, it all happens in finite time: the ball genuinely \
+             comes to rest. That is damping -- lose a fixed fraction each cycle and you settle -- \
+             and it is the same reason a plucked string goes quiet and a pushed swing dies down.",
+            3 * h0,
+            h0 / 2,
+            h0 / 4,
+            h0 / 8,
+            2 * h0,
+            2 * h0,
+            3 * h0
+        ),
+    ));
+
+    // 5. A different ratio, to show the formula the halving case hides. Ratio
+    //    1/3, first term 18 or 36, both summing whole.
+    let a = 18 * s.between(1, 2);
+    let sum = 3 * a / 2;
+    rounds.push(Round::numeric(
+        s,
+        format!("{a} + {} + {} + ..., each a THIRD of the one before. What is the total?", a / 3, a / 9),
+        Some(bars(&[a as f64, (a / 3) as f64, (a / 9) as f64])),
+        sum,
+        &[a + a / 3 + a / 9, 2 * a],
+        format!(
+            "{sum}. The rule for any such sum is S = a \u{00f7} (1 - r), the first term divided \
+             by one-minus-the-ratio: here {a} \u{00f7} (1 - 1/3) = {a} \u{00f7} (2/3) = {sum}. A \
+             smaller ratio settles faster and lands nearer the first term -- a third shrinks so \
+             quickly that three terms already reach {}, almost all of {sum}. Halving was the \
+             same formula with r = 1/2, where 1 - r is also 1/2, so the total came to twice the \
+             first term.",
+            a + a / 3 + a / 9
+        ),
+    ));
+
+    Lesson {
+        slug: "geometric-decay".into(),
+        title: "Why a bouncing ball stops".into(),
+        hook: "Add a half, then a quarter, then an eighth, for ever, and you get exactly one -- \
+               not infinity. That finite total is why a bouncing ball actually comes to rest."
+            .into(),
+        idea: vec![
+            "A geometric series adds a pile of numbers where each is the same fraction of the \
+             one before -- halve, halve, halve. If that fraction (the ratio) is less than one, \
+             the terms shrink towards nothing fast enough that even infinitely many of them add \
+             to a FINITE total, not infinity. That is the one surprising fact, and everything \
+             else is a consequence of it."
+                .into(),
+            "It comes down to us from Zeno of Elea, about 450 BC, as a paradox meant to prove \
+             motion impossible: to cross a room you must first cross half of it, then half of \
+             what remains, then half again, for ever -- infinitely many steps, so (he argued) \
+             you can never arrive. The hole in it waited two thousand years for the limit to be \
+             made precise: those infinitely many steps have lengths 1/2 + 1/4 + 1/8 + ... that \
+             add to exactly 1, a finite distance, so of course you arrive. The paradox was the \
+             first time anyone noticed that an endless sum can be finite."
+                .into(),
+            "The total has a formula worth knowing, S = a / (1 - r): the first term divided by \
+             one minus the ratio. Halving (r = 1/2) gives S = 2a, twice the first term; a third \
+             (r = 1/3) gives three-halves of it. The intuition under the formula is that each \
+             term pays off a fixed fraction of the GAP still remaining up to the total, so the \
+             running sum closes on S and never passes it. Worth learning because it is the \
+             honest answer to 'how can something happen infinitely often and still end' -- a \
+             question that turns up the moment anything decays."
+                .into(),
+            "And it turns up everywhere things settle. A bounce keeps a fixed fraction of its \
+             height, a plucked string a fixed fraction of its loudness, a wobbling spring a fixed \
+             fraction of its energy each swing -- geometric decay every time -- so although the \
+             idealised maths says they move for ever, the total distance and the total time are \
+             finite sums and the thing comes to rest. The same series is radioactive half-life, \
+             compound interest run backwards, and why halving a sorted list to search it is so \
+             fast. It is the plain-arithmetic shadow of the damped oscillator in the engine here; \
+             its continuous cousin is the exponential (`why-e`), which is this made smooth, and \
+             the neighbour a reader already half-knows is `halving` -- this is halving asked to \
+             keep going for ever."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A geometric series with ratio under one has a finite total, a / (1 - r), \
+                   however many terms you add. That is why everything that loses a fixed fraction \
+                   each step -- a bounce, a note, a spring -- settles in finite time instead of \
+                   going on for ever."
             .into(),
     }
 }
