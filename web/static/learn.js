@@ -690,6 +690,19 @@ function srcLabel(src) {
 
 // Build the whole bench for a construction round, and manage its own state.
 // `onSolved` is called once, the moment the circuit first matches the target.
+// Where a round came from, when it came from somewhere.
+//
+// Only a run sets this (see `lessons::run`): a run borrows its rounds from all
+// over the shelf, and a child who has just enjoyed one should be able to go and
+// find the lesson it lives in. On a lesson's own rounds it is absent and
+// nothing is drawn, which is why this returns null rather than an empty box.
+//
+// Not spoken. The voice reads the teaching; it does not read the footnotes.
+function cameFrom(r) {
+  if (!r.from) return null;
+  return h('p', { class: 'camefrom' }, 'from the lesson ', h('span', { class: 'nm' }, r.from));
+}
+
 function buildBench(r, onSolved) {
   const build = r.build;
   const rowsIn = buildInputRows(build.inputs);
@@ -1640,6 +1653,7 @@ function lessonView() {
           { class: 'why' },
           h('span', { class: 'lead' }, won ? 'found it — and here is why' : 'here is where it goes'),
           h('p', {}, r.why),
+          cameFrom(r),
           h(
             'div',
             { class: 'row', style: 'margin-top:.9rem' },
@@ -1698,6 +1712,7 @@ function lessonView() {
           { class: 'why' },
           h('span', { class: 'lead' }, counted ? 'counted them — and here is what it means' : 'here is what it means'),
           h('p', {}, r.why),
+          cameFrom(r),
           h(
             'div',
             { class: 'row', style: 'margin-top:.9rem' },
@@ -1747,6 +1762,7 @@ function lessonView() {
           { class: 'why' },
           h('span', { class: 'lead' }, won ? 'built it — and here is why it works' : 'here is how it goes'),
           h('p', {}, r.why),
+          cameFrom(r),
           h(
             'div',
             { class: 'row', style: 'margin-top:.9rem' },
@@ -1823,6 +1839,7 @@ function lessonView() {
                   : 'here is what goes there'
           ),
           h('p', {}, r.why),
+          cameFrom(r),
           h(
             'div',
             { class: 'row', style: 'margin-top:.9rem' },
@@ -1904,6 +1921,7 @@ function lessonView() {
           { class: 'why' },
           h('span', { class: 'lead' }, right ? 'right — and here is why' : 'not quite — here is why'),
           h('p', {}, r.why),
+          cameFrom(r),
           h(
             'div',
             { class: 'row', style: 'margin-top:.9rem' },
@@ -2056,8 +2074,14 @@ async function practise() {
     // Carry the slug, so a lesson reached by topic re-rolls THAT lesson rather
     // than jumping to the day's pick. For the day's own lesson the slug is the
     // day's pick, so `&topic=` is a no-op there and the path is one.
+    // The level goes too. **It did not, and for a run that is the whole
+    // content.** `day.json` falls back to level 1 when nobody says, so a
+    // reader at level 3 pressing "practise more" was quietly handed a level-1
+    // run -- invisible on an ordinary lesson, where `by_slug` searches the
+    // whole shelf and ignores the level, and decisive on a run, which is
+    // assembled from the level it is asked for.
     const q =
-      `/learn/day.json?day=${encodeURIComponent(DAY)}&attempt=${next}` +
+      `/learn/day.json?day=${encodeURIComponent(DAY)}&level=${kidLevel()}&attempt=${next}` +
       (slug ? `&topic=${encodeURIComponent(slug)}` : '');
     const r = await fetch(q);
     if (!r.ok) throw new Error(`server said ${r.status}`);

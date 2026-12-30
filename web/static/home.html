@@ -68,6 +68,14 @@
         <span class="bl" id="kid-hook">A new one every day, answered by tapping a
           picture. No reading needed.</span>
       </a>
+      <a class="lesson kid" href="/learn?topic=mixed">
+        <span class="who">for a child</span>
+        <span class="nm">have a go at everything</span>
+        <span class="bl">Not a lesson &mdash; a run of questions from all over the
+          shelf, mixed up. Count some, find a place on a line, join two columns,
+          drop a piece in a gap. Never the same sort twice in a row, and a
+          different run every time.</span>
+      </a>
       <a class="lesson grown" href="/learn#grown">
         <span class="who">for a grown-up</span>
         <span class="nm" id="grown-name">open today&rsquo;s lesson</span>
@@ -75,6 +83,21 @@
           why it matters, where it is used.</span>
       </a>
     </div>
+    <!-- The kinds, grouped. The other half of "group all the different
+         interactive questionnaire": a child who likes one sort can be given a
+         dozen of that sort instead of waiting for the mix to offer it. Every
+         one of these is the same machinery as the mixed run with one kind
+         asked for; see `lessons::run`. Aiming and building are deliberately
+         absent, because no kid lesson has ever contained one -- the server
+         refuses to serve an empty run rather than show a child a page with no
+         questions on it. -->
+    <nav class="kinds" aria-label="one kind at a time">
+      <span class="kinds-lead">or just one sort:</span>
+      <a href="/learn?topic=mixed-count">counting things</a>
+      <a href="/learn?topic=mixed-place">finding the place</a>
+      <a href="/learn?topic=mixed-fill">filling gaps</a>
+      <a href="/learn?topic=mixed-match">joining them up</a>
+    </nav>
   </section>
 
   <!-- THE WORKSHOP, 2026-12-29, and deliberately ABOVE the shelf.

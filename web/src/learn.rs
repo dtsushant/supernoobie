@@ -91,13 +91,34 @@ fn utc_today() -> i64 {
 fn resolve(day: i64, level: u8, attempt: u32, topic: Option<&str>) -> lessons::Daily {
     let mut daily = lessons::daily_at_attempt(day, level, attempt);
     if let Some(slug) = topic {
-        if let Some(l) = lessons::kid::by_slug(slug, day, attempt) {
+        // A run is served as the kid lesson, because that is exactly what it
+        // is: a lesson, with rounds in it, which the page already knows how to
+        // draw. Nothing on the page had to learn a new word for this -- the
+        // renderers, the benches, the scoring and the hoard all work because
+        // the thing handed to them is the same shape as always. See
+        // `lessons::run`.
+        if let Some(run) = as_run(slug, day, level, attempt) {
+            daily.kid = run;
+        } else if let Some(l) = lessons::kid::by_slug(slug, day, attempt) {
             daily.kid = l;
         } else if let Some(l) = lessons::grown::by_slug(slug, day, attempt) {
             daily.grown = l;
         }
     }
     daily
+}
+
+/// `mixed`, or `mixed-count` and friends: a run rather than a lesson.
+fn as_run(slug: &str, day: i64, level: u8, attempt: u32) -> Option<lessons::Lesson> {
+    if slug == "mixed" {
+        return Some(lessons::run::mixed(day, level, attempt, None));
+    }
+    let kind = slug.strip_prefix("mixed-").and_then(lessons::Ask::from_key)?;
+    let run = lessons::run::mixed(day, level, attempt, Some(kind));
+    // A grouped run with nothing in it is not a lesson, and serving an empty
+    // one would show a child a page with no questions on it. Aiming and
+    // building are in this position today: real kinds, no kid rounds.
+    (!run.rounds.is_empty()).then_some(run)
 }
 
 /// The day's lessons as JSON.
@@ -135,6 +156,46 @@ pub async fn day_json(Query(q): Query<Which>) -> impl IntoResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The day's JSON parses, every day, at every level, for every run.
+    ///
+    /// **This is not paranoia, it is the lesson from an hour ago.** The JSON
+    /// here is built by pushing strings onto a buffer, one field at a time,
+    /// with each caller responsible for the comma in front of its own field.
+    /// Adding one field and forgetting that convention emitted
+    /// `"why":"..."​"from":"..."` -- valid Rust, a valid-looking string, and a
+    /// page that cannot start, because `JSON.parse` refuses it and every one of
+    /// these surfaces is rendered from it.
+    ///
+    /// Nothing in the crate noticed. Every Rust test passed, because they all
+    /// inspect structures rather than the text sent down the wire, and the
+    /// renderers were never reached.
+    #[test]
+    fn the_whole_day_is_json_that_parses() {
+        for day in [20_800_i64, 20_817, 20_900, 21_123] {
+            for level in 1..=3u8 {
+                for topic in
+                    [None, Some("mixed"), Some("mixed-count"), Some("mixed-place"), Some("mixed-fill"), Some("mixed-match")]
+                {
+                    let daily = resolve(day, level, 0, topic);
+                    let text = daily.json();
+                    let parsed: Result<serde_json::Value, _> = serde_json::from_str(&text);
+                    assert!(
+                        parsed.is_ok(),
+                        "day {day} level {level} topic {topic:?} is not JSON: {}",
+                        parsed.unwrap_err()
+                    );
+                    // And the rounds really are in there, so a silently empty
+                    // lesson cannot pass by being valid JSON.
+                    let v = parsed.unwrap();
+                    assert!(
+                        v["kid"]["rounds"].as_array().is_some_and(|r| r.len() >= 4),
+                        "day {day} level {level} topic {topic:?}: too few kid rounds"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_named_day_beats_the_clock() {

@@ -415,3 +415,36 @@ details.shelf b { color: var(--ink); font-weight: 650; }
   color: var(--key);
   font-weight: 600;
 }
+
+/* ---- one kind at a time -------------------------------------------------- */
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem 0.6rem;
+  margin: 0.85rem 0 0;
+}
+
+.kinds-lead {
+  color: var(--faint);
+  font-size: 0.92rem;
+}
+
+.kinds a {
+  display: inline-block;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.92rem;
+  text-decoration: none;
+  color: var(--ink);
+  /* Big enough to hit with a child's finger without being a button. */
+  min-height: 2rem;
+}
+
+.kinds a:hover,
+.kinds a:focus-visible {
+  border-color: var(--subject);
+  background: var(--panel);
+}

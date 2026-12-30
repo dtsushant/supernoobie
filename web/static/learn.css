@@ -1321,3 +1321,15 @@ svg.world .arc {
 }
 
 .aiming.closed .said { color: var(--key); font-weight: 600; }
+
+/* Where a borrowed round came from. Only a run has these; see `lessons::run`. */
+.why .camefrom {
+  margin: 0.5rem 0 0;
+  color: var(--faint);
+  font-size: 0.9rem;
+}
+
+.why .camefrom .nm {
+  color: var(--ink);
+  font-style: italic;
+}

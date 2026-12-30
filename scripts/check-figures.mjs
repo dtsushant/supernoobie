@@ -710,6 +710,32 @@ for (let i = 0; i < days; i++) {
       seen.push(['kid', level, data.kid]);
       if (level === 1) seen.push(['grown', level, data.grown]);
 
+      // The runs are a NEW surface over the same figures: `lessons::run`
+      // borrows rounds from all over the shelf and serves them as one lesson,
+      // so a child meets these pictures in combinations no single lesson ever
+      // produced. The figures themselves are the lessons' own and are already
+      // swept above -- but the run picks a different handful every day and at
+      // every level, so a figure that only breaks in some arrangement, or one
+      // the level filter hides from the day sweep, shows up here and nowhere
+      // else. Swept on the first attempt only; the run changes with the
+      // attempt, and the day loop already gives plenty of them.
+      if (attempt === 0) {
+        for (const topic of ['mixed', 'mixed-count', 'mixed-place', 'mixed-fill', 'mixed-match']) {
+          const got = await fetch(
+            `${base}/learn/day.json?day=${day}&level=${level}&topic=${encodeURIComponent(topic)}`
+          );
+          if (!got.ok) {
+            console.error(`server said ${got.status} for ${topic} on ${day} level ${level}`);
+            process.exit(2);
+          }
+          const run = (await got.json()).kid;
+          // A run that fell back to the day's lesson is not a run; that is the
+          // server saying this kind has nothing for children, which is a fact
+          // about the shelf and not a broken figure.
+          if (run && run.slug === topic) seen.push([`run:${topic}`, level, run]);
+        }
+      }
+
       // The "explore by topic" menu is a NEW figure surface: each tile carries
       // a lesson's first picture, drawn by the same renderers but reached by a
       // different path. A NaN there is exactly as invisible as one in a round,

@@ -192,6 +192,15 @@ pub fn menu(day: i64, level: u8) -> Vec<Topic> {
     arms_for(level).into_iter().map(|which| tile(which, day)).collect()
 }
 
+/// Every kid lesson there is, each with the level it sits at.
+///
+/// `shelf` answers "what is there to tap?" and returns pictures; this returns
+/// the lessons themselves, because `run` needs to look INSIDE them -- at what
+/// each round asks a child to do -- and a tile cannot say that.
+pub fn every(day: i64, attempt: u32) -> Vec<(u8, Lesson)> {
+    (0..SHELF.len()).map(|which| (SHELF[which].0, build(which, day, attempt))).collect()
+}
+
 /// The whole shelf, every level, for the front door.
 ///
 /// `menu` answers "what may this reader have next?"; this answers "what is

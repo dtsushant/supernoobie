@@ -46,6 +46,7 @@ pub mod kid;
 /// See `THE-LADDER.md`.
 pub mod ladder;
 pub mod play;
+pub mod run;
 
 pub use day::{civil, day_index, iso, parse_iso, Seed};
 
@@ -471,6 +472,85 @@ impl Tone {
     }
 }
 
+/// What a round asks you to DO.
+///
+/// Not how hard it is and not what it is about — what your hand does. A child
+/// who has tapped one of four buttons eleven times has done one thing eleven
+/// times however many different numbers were in them, and that is the thing
+/// this enum exists to be able to say out loud.
+///
+/// It was added on 2026-12-30 in order to count, and the count was unpleasant:
+/// across the whole kid shelf, **565 rounds of 663 were `Choose`**. Sixty-one
+/// of seventy-seven kid lessons were nothing else. `Aim` and `Build` had never
+/// once been handed to a child. The owner's complaint that it was "the same
+/// question repeating" was not about the numbers being reused; it was about
+/// this.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Ask {
+    /// One of four buttons.
+    Choose,
+    /// Touch every thing once and say how many.
+    Count,
+    /// Put a finger on the number line where it goes.
+    Place,
+    /// Drop the piece that fits into the gap.
+    Fill,
+    /// Join each row to the one it belongs with.
+    Match,
+    /// Set an angle and watch where it lands.
+    Aim,
+    /// Wire a machine up until it makes what was asked for.
+    Build,
+}
+
+impl Ask {
+    pub fn key(self) -> &'static str {
+        match self {
+            Ask::Choose => "choose",
+            Ask::Count => "count",
+            Ask::Place => "place",
+            Ask::Fill => "fill",
+            Ask::Match => "match",
+            Ask::Aim => "aim",
+            Ask::Build => "build",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Ask> {
+        [Ask::Choose, Ask::Count, Ask::Place, Ask::Fill, Ask::Match, Ask::Aim, Ask::Build]
+            .into_iter()
+            .find(|a| a.key() == s)
+    }
+
+    /// Everything except four buttons.
+    ///
+    /// The distinction is the whole point of the enum. A touch round cannot be
+    /// answered by elimination, by recognising the shape of the right answer,
+    /// or by a lucky finger -- it has to be *done*. Four buttons can be, and a
+    /// four-year-old works that out long before anybody tells him.
+    pub fn touch(self) -> bool {
+        self != Ask::Choose
+    }
+
+    /// What a child is being asked to do, in words a child would use.
+    pub fn doing(self) -> &'static str {
+        match self {
+            Ask::Choose => "pick the right one",
+            Ask::Count => "count them",
+            Ask::Place => "find the place",
+            Ask::Fill => "fill the gap",
+            Ask::Match => "join them up",
+            Ask::Aim => "take aim",
+            Ask::Build => "build it",
+        }
+    }
+
+    /// Every kind there is. Used to prove a run can reach all of them.
+    pub fn all() -> [Ask; 7] {
+        [Ask::Choose, Ask::Count, Ask::Place, Ask::Fill, Ask::Match, Ask::Aim, Ask::Build]
+    }
+}
+
 /// One question, with the reason it has that answer.
 ///
 /// A round is one of two shapes. Nearly all are **choice** rounds: a prompt,
@@ -564,6 +644,18 @@ pub struct Round {
     /// whatever order they were found in. There is no version of this round
     /// that finishes wrong.
     pub pairs: Option<Match>,
+    /// Which lesson this round was borrowed from, when it was borrowed.
+    ///
+    /// `None` on every round as written -- a lesson's own rounds are not from
+    /// anywhere, they are from here. [`crate::run`] sets it, because a run
+    /// gathers rounds from all over the shelf and a child who has just done one
+    /// should be able to find where it lives.
+    ///
+    /// It is a field rather than a sentence glued onto `why` because the page
+    /// prints `why` as plain text and READS IT ALOUD. The first version wrote
+    /// "That one came from *Count the whole lot*." into it, which would have
+    /// shown the asterisks on screen and had the voice say them.
+    pub from: Option<String>,
     /// Present only on an aiming round: the gap to cross and how hard they are
     /// pushed off.
     ///
@@ -783,6 +875,31 @@ impl Round {
     ///
     /// Doing it by hand is how a lesson ends up always having its answer third,
     /// which a child spots in about four rounds and an adult in two.
+    /// What this round asks you to do.
+    ///
+    /// The order of the checks matters and is the same order the page uses:
+    /// a round carries at most one of these, and the first one present wins.
+    /// If the two ever disagree the page and the server are describing
+    /// different rounds, so `the_page_and_the_server_agree_on_what_a_round_is`
+    /// holds them together.
+    pub fn kind(&self) -> Ask {
+        if self.build.is_some() {
+            Ask::Build
+        } else if self.tally.is_some() {
+            Ask::Count
+        } else if self.place.is_some() {
+            Ask::Place
+        } else if self.fill.is_some() {
+            Ask::Fill
+        } else if self.pairs.is_some() {
+            Ask::Match
+        } else if self.aim.is_some() {
+            Ask::Aim
+        } else {
+            Ask::Choose
+        }
+    }
+
     pub fn numeric(
         seed: &mut Seed,
         prompt: impl Into<String>,
@@ -819,7 +936,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].to_string()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None, pairs: None, aim: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None, pairs: None, aim: None, from: None }
     }
 
     /// A construction round: a puzzle to WIRE UP rather than an answer to pick.
@@ -844,6 +961,7 @@ impl Round {
             fill: None,
             pairs: None,
             aim: None,
+            from: None,
         }
     }
 
@@ -875,6 +993,7 @@ impl Round {
             fill: None,
             pairs: None,
             aim: None,
+            from: None,
         }
     }
 
@@ -901,6 +1020,7 @@ impl Round {
             fill: None,
             pairs: None,
             aim: None,
+            from: None,
         }
     }
 
@@ -948,6 +1068,7 @@ impl Round {
             fill: Some(Fill { pieces: labels, fits }),
             pairs: None,
             aim: None,
+            from: None,
         }
     }
 
@@ -983,6 +1104,7 @@ impl Round {
             fill: None,
             pairs: Some(Match { pairs, shown }),
             aim: None,
+            from: None,
         }
     }
 
@@ -1007,7 +1129,7 @@ impl Round {
         let order = seed.order(all.len());
         let choices: Vec<String> = order.iter().map(|&i| all[i].clone()).collect();
         let answer = order.iter().position(|&i| i == 0).unwrap_or(0);
-        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None, pairs: None, aim: None }
+        Round { prompt: prompt.into(), visual, choices, answer, why: why.into(), build: None, tally: None, place: None, fill: None, pairs: None, aim: None, from: None }
     }
 }
 
@@ -1495,6 +1617,7 @@ impl Round {
             fill: None,
             pairs: None,
             aim: Some(aim),
+            from: None,
         }
     }
 }
@@ -1604,6 +1727,15 @@ impl Lesson {
             }
             out.push(',');
             field_str("why", &r.why, out);
+            if let Some(from) = &r.from {
+                // The comma belongs to the caller here -- `field_str` writes
+                // only `"name":"value"`. Leaving it out emitted
+                // `"why":"..."​"from":"..."` and took the whole page down with a
+                // parse error, which is why `the_whole_day_is_json_that_parses`
+                // now exists.
+                out.push(',');
+                field_str("from", from, out);
+            }
             out.push('}');
         }
         out.push_str("],");
