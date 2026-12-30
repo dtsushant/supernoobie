@@ -510,6 +510,56 @@ that looks like proof. This cost a false "verified" on the placing round
 (27 Dec), on the vessel (28 Dec), and again here. **Rebuild, restart, then
 sabotage.**
 
+#### The fart has a rule, and the rule is the game — 30 Dec
+
+A puff aimed down buys hang time:
+
+    extra time = [ p + sqrt( (v sin t)^2 + 2 u p + p^2 ) - v sin t ] / g
+
+where `u` is how fast they are **still going up** when they let it go. That
+grows with `u`, so a fart allowed at any moment has one best moment: the
+first. Tap instantly, every time, and "when" is not a decision.
+
+**So a fart only works on the way down.** There `u <= 0` and is largest at
+the top, which makes the apex the right answer rather than a consolation —
+and the skill gradient is real: at the top 12.43 m, a little late 11.69 m,
+early refused and *not spent* (rule 7). `main.rs` enforces it with a 20 ms
+grace and applies the puff AT the top, because `apexAt` ships rounded to
+three decimals and a page tapping the instant it was told was the top must
+not be refused. A correct tap doing nothing reads as a broken button.
+
+Neither bench keeps a copy of the rule. They send the tap and read
+`puffedAt` back; `null` means too early. One copy, in the thing that
+enforces it.
+
+**The closed form was wrong first, and only one test could tell.** I assumed
+a puff at the top buys `2p/g` — true only if you fall back to the height you
+puffed from. You fall to the ground, which is further. Caught by
+`the_puffed_formula_matches_a_fart_the_engine_actually_flies` (lesson said
+5.13 m, engine flew 4.74). The exact form is
+`across * (up + p + sqrt(p*p + up*up)) / g`. **Any formula written twice
+needs a test that flies it**, not a test that re-derives it.
+
+#### Two traps, 30 Dec
+
+**A screenshot harness is not the page.** The first render showed the arc as
+a solid black blob. I nearly "fixed" a shipped bug that did not exist — my
+harness loaded `learn.css` and `/play` loads `learn.css` **and** `make.css`,
+which held the rules that made it a dotted trail. **Load every stylesheet
+the real page loads, in the real order, or screenshot the real URL.**
+
+It did surface a genuine fault: the same three rules existed in BOTH sheets
+and had drifted by a declaration. One copy now, in `learn.css`, as
+`svg.cutout.world` — `gap.js` tags its svg with both classes so the
+character's parts style correctly inside it, and `make.css` caps
+`svg.cutout` at 17rem; at equal specificity the winner would depend on which
+sheet a page happened to load last.
+
+**Draw it before believing it.** `top` was the apex plus 1.2, but
+`shot.apex` is where their FEET get to and a character is drawn 1.8 tall.
+Every jump over ~1.4 m had its head sliced off — the good ones. No test
+caught it and no number looked wrong. Only the picture did.
+
 #### Where the story plugs in, for whenever he brings one
 
 He is writing it and asked to be told when we are ready to integrate. The
