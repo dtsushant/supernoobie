@@ -299,6 +299,49 @@ impl Character {
         Cx::new(-self.body_w() * 0.6, self.body_y() - self.body_h() * 0.7)
     }
 
+    /// The cloud, frame by frame.
+    ///
+    /// **Drawn, not simulated.** Each frame is a list of blobs as
+    /// `(dx, dy, r)` offset from [`Character::vent`], and the page picks the
+    /// frame that matches how old the fart is. The page therefore does no
+    /// arithmetic at all -- the same bargain as [`Character::parts`] -- and
+    /// the thing it draws is a thing this crate can be asked about and tested
+    /// on.
+    ///
+    /// The cloud drifts BACKWARDS and spreads, because that is where the gas
+    /// went and because a cloud in front of the character would read as
+    /// something they were flying into. It fades by thinning rather than by
+    /// going transparent: a paper cut-out has no opacity, it just gets
+    /// smaller.
+    pub fn puff_cloud(self, frames: usize) -> Vec<Vec<(f64, f64, f64)>> {
+        // Sized off the WHOLE character, not the torso. Scaled off body width
+        // the cloud came out the size of a thumbprint and sat entirely behind
+        // the hip, where the character hid it -- which is no use at all to a
+        // player asking what just happened.
+        let scale = self.height().max(0.5) * 0.22;
+        // Five blobs, fixed directions, so the cloud is the same cloud every
+        // time and a reader can match a picture to a number.
+        let seeds: [(f64, f64, f64); 5] =
+            [(-1.00, 0.00, 1.00), (-0.80, 0.34, 0.74), (-0.80, -0.34, 0.74), (-0.46, 0.14, 0.56), (-0.46, -0.16, 0.56)];
+        (0..frames.max(1))
+            .map(|f| {
+                let age = f as f64 / frames.max(1) as f64;
+                seeds
+                    .iter()
+                    .map(|&(dx, dy, size)| {
+                        // Already clear of them on the first frame, and most
+                        // of a character-height away by the last.
+                        let travel = scale * (0.6 + 2.4 * age);
+                        // Blooms, then thins. The product peaks early, which
+                        // is what a puff of gas does.
+                        let r = scale * size * (0.5 + 0.7 * age) * (1.0 - age * 0.72);
+                        (dx * travel, dy * travel - scale * 0.25 * age, r.max(0.0))
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
     /// How tall they are, floor to the top of the head or hat.
     pub fn height(self) -> f64 {
         let crown = self.head_y() + self.head_r();
@@ -443,6 +486,20 @@ impl Character {
         s.push_str(&format!("{:.4}", self.height()));
         s.push_str(",\"vent\":[");
         s.push_str(&format!("{:.4},{:.4}", self.vent().re, self.vent().im));
+        s.push_str("],\"puff\":[");
+        for (f, frame) in self.puff_cloud(8).iter().enumerate() {
+            if f > 0 {
+                s.push(',');
+            }
+            s.push('[');
+            for (i, &(dx, dy, r)) in frame.iter().enumerate() {
+                if i > 0 {
+                    s.push(',');
+                }
+                s.push_str(&format!("[{dx:.4},{dy:.4},{r:.4}]"));
+            }
+            s.push(']');
+        }
         s.push_str("],\"parts\":[");
         for (i, p) in self.parts().iter().enumerate() {
             if i > 0 {
@@ -552,6 +609,57 @@ pub fn cut_shape(cut: Cut, at: Cx) -> Shape {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cloud_always_comes_out_behind() {
+        for code in ["0000000000", "8666664577", "4321056123"] {
+            for frame in Character::from_code(code).puff_cloud(8) {
+                for (dx, _, _) in frame {
+                    assert!(dx < 0.0, "{code}: a blob at dx {dx:.3} is in front of them");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_cloud_spreads_out_and_thins_away() {
+        let frames = Character::starter().puff_cloud(10);
+        let spread = |f: &Vec<(f64, f64, f64)>| f.iter().map(|b| b.0.abs()).fold(0.0, f64::max);
+        let fattest = |f: &Vec<(f64, f64, f64)>| f.iter().map(|b| b.2).fold(0.0, f64::max);
+        for pair in frames.windows(2) {
+            assert!(spread(&pair[1]) > spread(&pair[0]), "it has to keep moving away");
+        }
+        assert!(
+            fattest(frames.last().unwrap()) < fattest(&frames[frames.len() / 2]),
+            "and it has to thin out at the end rather than hang about"
+        );
+    }
+
+    /// The same sweep the character itself gets. A cloud with a negative
+    /// radius draws nothing at all in SVG and says nothing about why.
+    #[test]
+    fn every_character_blows_a_cloud_that_can_be_drawn() {
+        let mut seen = 0;
+        for head in 0..=TOPS[0] {
+            for body in 0..=TOPS[3] {
+                for stand in 0..=TOPS[4] {
+                    let mut k = Character::starter().knobs();
+                    k[0] = head;
+                    k[3] = body;
+                    k[4] = stand;
+                    for frame in Character::from_knobs(k).puff_cloud(8) {
+                        for (dx, dy, r) in frame {
+                            assert!(dx.is_finite() && dy.is_finite() && r.is_finite(), "a blob came out as not a number");
+                            assert!(r >= 0.0, "a blob has radius {r:.4}");
+                            seen += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(seen > 10_000, "only looked at {seen} blobs");
+    }
+
 
     /// ★ The guarantee. Sweep every knob across its whole range against a
     /// starter body and prove no reachable character is broken. A child

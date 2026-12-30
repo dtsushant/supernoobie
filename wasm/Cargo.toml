@@ -1,0 +1,12 @@
+[package]
+name = "wasm"
+version = "0.1.0"
+edition = "2021"
+description = "The engine, compiled for a browser. No bindgen, no glue library -- plain numbers in and out."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+physics = { path = "../physics" }
+plotkit = { path = "../plotkit" }

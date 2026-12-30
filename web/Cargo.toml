@@ -14,6 +14,10 @@ shapes = { path = "../shapes" }
 # The mechanics of the game. Closed-form, so the server can hand the page an
 # answer rather than the page simulating anything.
 physics = { path = "../physics" }
+# The fart, and every other noise. Built on the same Fourier and the same
+# `e^{-t/tau}` as the pictures, which is why a sound can be tested rather than
+# listened to and hoped about.
+sound = { path = "../sound" }
 # The day's mathematics. Zero dependencies of its own: it decides what is
 # taught and what the numbers are, and knows nothing about HTTP.
 lessons = { path = "../lessons" }

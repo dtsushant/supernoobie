@@ -1,0 +1,66 @@
+/* ---- the corridor -------------------------------------------------------- */
+
+#flap {
+  max-width: 46rem;
+}
+
+.sky {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  overflow: hidden;
+  touch-action: manipulation;
+  cursor: pointer;
+  user-select: none;
+}
+
+svg.corridor {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+}
+
+/* A hazard has to read as a hazard. `--panel-2` against `--panel` is two
+   creams a hair apart, and the wall you are about to fly into should not be
+   something you have to look for. */
+svg.corridor .wall {
+  fill: var(--other);
+  fill-opacity: 0.5;
+  stroke: var(--edge);
+  stroke-width: 0.05;
+}
+
+svg.corridor .ground {
+  fill: var(--panel-2);
+}
+
+/* The cloud is paper like everything else: no opacity, it just gets smaller. */
+svg.corridor .blob {
+  fill: var(--other);
+  opacity: 0.55;
+}
+
+.tally {
+  display: flex;
+  gap: 1.2rem;
+  align-items: baseline;
+  padding: 0.6rem 0.2rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.tally .big {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tally .word {
+  color: var(--faint);
+}
+
+.saying {
+  min-height: 1.6em;
+  padding: 0.3rem 0.2rem;
+  color: var(--faint);
+}

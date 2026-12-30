@@ -923,6 +923,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
+name = "wasm"
+version = "0.1.0"
+dependencies = [
+ "physics",
+ "plotkit",
+]
+
+[[package]]
 name = "wasm-bindgen"
 version = "0.2.127"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1065,6 +1073,7 @@ dependencies = [
  "serde",
  "serde_json",
  "shapes",
+ "sound",
  "tokio",
 ]
 

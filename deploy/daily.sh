@@ -258,6 +258,20 @@ if command -v node >/dev/null 2>&1; then
       echo "scripts/check-figures.mjs failed on $(date '+%Y-%m-%d'). Nothing was deployed." >"$STUCK"
       die "a figure is broken -- see deploy/STUCK"
     fi
+    # And that the browser's copy of the engine is this checkout's engine.
+    # `web/static/engine.wasm` is built and committed, so it is exactly the
+    # kind of thing that goes stale without anything looking wrong.
+    if node scripts/check-wasm.mjs >>"$LOG" 2>&1; then
+      say "the browser and the server agree on the physics"
+    else
+      kill "$WEB" >/dev/null 2>&1 || true
+      taskkill //F //IM web.exe >/dev/null 2>&1 || true
+      echo "scripts/check-wasm.mjs failed on $(date '+%Y-%m-%d'). engine.wasm is stale: rebuild it with
+  cargo build -p wasm --target wasm32-unknown-unknown --release
+  cp target/wasm32-unknown-unknown/release/wasm.wasm web/static/engine.wasm
+Nothing was deployed." >"$STUCK"
+      die "the committed wasm disagrees with the physics -- see deploy/STUCK"
+    fi
     kill "$WEB" >/dev/null 2>&1 || true
     taskkill //F //IM web.exe >/dev/null 2>&1 || true
   else

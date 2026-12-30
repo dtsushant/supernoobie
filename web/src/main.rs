@@ -258,6 +258,13 @@ async fn main() {
         .route("/play", get(play_page))
         .route("/play.js", get(play_js))
         .route("/play/hop.json", get(hop_json))
+        .route("/flap", get(flap_page))
+        .route("/flap.js", get(flap_js))
+        .route("/flap.css", get(flap_css))
+        .route("/flap/level.json", get(level_json))
+        // The engine itself, for the one page that cannot wait for an answer.
+        .route("/engine.wasm", get(engine_wasm))
+        .route("/fart.wav", get(fart_wav))
         .route("/learn/day.json", get(learn::day_json))
         // Both absent unless `STUDIO_TRACE` is set -- see [`trace`].
         .route("/tell", post(tell))
@@ -342,6 +349,8 @@ fn assets_version() -> u64 {
             include_str!("../static/cutout.js"),
             include_str!("../static/make.js"),
             include_str!("../static/make.css"),
+            include_str!("../static/flap.js"),
+            include_str!("../static/flap.css"),
             include_str!("../static/play.js"),
             include_str!("../static/gap.js"),
         ] {
@@ -453,6 +462,151 @@ async fn gap_js() -> impl IntoResponse {
         ],
         include_str!("../static/gap.js"),
     )
+}
+
+async fn flap_js() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/flap.js"),
+    )
+}
+
+async fn flap_css() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css"), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")],
+        include_str!("../static/flap.css"),
+    )
+}
+
+async fn flap_page() -> impl IntoResponse {
+    served(include_str!("../static/flap.html"))
+}
+
+/// The engine, compiled for the browser.
+///
+/// **This file is built, not written**, and it is committed so that the server
+/// image needs no wasm toolchain:
+///
+/// ```text
+///     cargo build -p wasm --target wasm32-unknown-unknown --release
+///     cp target/wasm32-unknown-unknown/release/wasm.wasm web/static/engine.wasm
+/// ```
+///
+/// Which means it can go stale against the `physics` it was built from, and a
+/// stale copy would be the worst kind of drift: the page and the server would
+/// disagree about gravity and both would look fine. `scripts/check-wasm.mjs`
+/// flies the same flight both ways and refuses to let them differ.
+async fn engine_wasm() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "application/wasm"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_bytes!("../static/engine.wasm").as_slice(),
+    )
+}
+
+/// A fart, rendered.
+///
+/// Sent as sound rather than as instructions for making a sound, for the same
+/// reason the shapes are sent as shapes: the formula lives in one place, and
+/// `sound::kit::fart` is tested -- it has to fall in pitch, outlast a smaller
+/// one, and stay under Nyquist. A page synthesising its own would be promising
+/// a noise nothing checked.
+async fn fart_wav(Query(q): Query<FartAsk>) -> impl IntoResponse {
+    // 22050, not 44100. Nyquist asks for more than twice the highest thing in
+    // the sound, and the loudest, brightest fart there is tops out near
+    // 5.6 kHz -- `no_fart_aliases_at_the_rate_it_will_be_played_at` holds the
+    // claim. Half the rate is half the bytes down somebody's phone.
+    const RATE: u32 = 22_050;
+    let push = q.push.unwrap_or(0.6).clamp(0.0, 1.0);
+    let mut mixer = sound::Mixer::new();
+    mixer.strike(sound::kit::fart(push));
+    // Decay tops out at 0.24s, and four time constants is where an
+    // exponential has finished saying anything.
+    let mut buf = vec![0.0f32; (1.0 * f64::from(RATE)) as usize];
+    mixer.fill(&mut buf, 1, RATE);
+    // Cut off what nobody can hear. An exponential never reaches zero, so
+    // without this the file is mostly a tail at -40 dB.
+    let loudest = buf.iter().fold(0.0f32, |a, s| a.max(s.abs())).max(1e-9);
+    let heard = buf.iter().rposition(|s| s.abs() > loudest / 200.0).map_or(0, |i| i + 1);
+    let mut samples: Vec<f64> = buf[..heard].iter().map(|&s| f64::from(s)).collect();
+    // And ease the cut. Stopping a wave in the middle of a cycle is a step,
+    // and a step is the click this crate keeps warning about.
+    let fade = ((0.02 * f64::from(RATE)) as usize).min(samples.len());
+    let n = samples.len();
+    for (i, v) in samples[n - fade..].iter_mut().enumerate() {
+        *v *= 1.0 - i as f64 / fade as f64;
+    }
+    (
+        [
+            (header::CONTENT_TYPE, "audio/wav"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        sound::wav::chunks(&samples, RATE).concat(),
+    )
+}
+
+/// A corridor to fly, by number.
+///
+/// The walls come from Rust because the guarantee does: `Corridor::make` is
+/// only allowed to build one that `Corridor::fly` can get through, and that is
+/// checked for four hundred seeds before any of them is served. A page that
+/// scattered its own walls would be able to build one nobody can fly, and
+/// would have no way of knowing it had.
+async fn level_json(Query(q): Query<LevelAsk>) -> impl IntoResponse {
+    use physics::flap::Corridor;
+    use shapes::cutout::Character;
+
+    let who = match q.c.as_deref() {
+        Some(c) if !c.is_empty() => Character::from_code(c),
+        _ => Character::starter(),
+    };
+    let seed = q.seed.unwrap_or(1);
+    let corridor = Corridor::make(seed, q.walls.unwrap_or(30).clamp(4, 120));
+    let (from, launch) = corridor.start();
+    let walls = corridor
+        .walls
+        .iter()
+        .map(|w| format!("{{\"at\":{:.3},\"low\":{:.3},\"high\":{:.3}}}", w.at, w.low, w.high))
+        .collect::<Vec<_>>()
+        .join(",");
+    (
+        [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")],
+        format!(
+            "{{\"seed\":{seed},\"who\":{},\"across\":{:.3},\"g\":{:.3},\"tau\":{:.3},\"push\":{:.3},\
+             \"floor\":{:.3},\"ceiling\":{:.3},\"from\":[{:.3},{:.3}],\"launch\":[{:.3},{:.3}],\
+             \"tick\":{:.6},\"flyable\":{},\"walls\":[{walls}]}}",
+            who.json(),
+            corridor.across,
+            corridor.fall.g,
+            corridor.fall.tau.unwrap_or(0.0),
+            corridor.push,
+            corridor.floor,
+            corridor.ceiling,
+            from.re,
+            from.im,
+            launch.re,
+            launch.im,
+            physics::flap::TICK,
+            corridor.flyable(),
+        ),
+    )
+}
+
+#[derive(Deserialize)]
+struct FartAsk {
+    push: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct LevelAsk {
+    c: Option<String>,
+    seed: Option<u64>,
+    walls: Option<usize>,
 }
 
 async fn cutout_js() -> impl IntoResponse {

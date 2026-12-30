@@ -114,6 +114,39 @@ impl Timbre {
     }
 }
 
+/// A pitch on its way somewhere else.
+///
+/// Real sounds rarely hold still. A fart drops as the pressure behind it
+/// falls, a kick drum snaps down in a twentieth of a second, a slide whistle
+/// does nothing else. All three are the same shape as everything else in this
+/// repository that approaches a target:
+///
+/// ```text
+///     f(t) = to + (from - to) e^{-t/tau}
+/// ```
+///
+/// **The frequency is not what goes into the sine.** Writing
+/// `sin(2 pi f(t) t)` looks right and is wrong: differentiate the inside and
+/// the note's actual frequency comes out as `f(t) + t f'(t)`, which is not
+/// what was asked for and drifts further from it every second. What goes in
+/// is the **phase**, and phase is the integral of frequency:
+///
+/// ```text
+///     phi(t) = INTEGRAL f = to*t + (from - to)*tau*(1 - e^{-t/tau})
+/// ```
+///
+/// This is the same statement as `e^{i phi}` turning at a rate you choose --
+/// the complex exponential underneath the whole crate -- only with the rate
+/// allowed to change as it turns.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glide {
+    /// The frequency it is heading for, in hertz.
+    pub to: f64,
+    /// How long it takes to get most of the way there. `tau` seconds to close
+    /// all but a thirty-seventh of the gap.
+    pub tau: f64,
+}
+
 /// A note: what pitch, what it is made of, and how it dies away.
 #[derive(Clone, Debug)]
 pub struct Tone {
@@ -127,17 +160,20 @@ pub struct Tone {
     /// Without it every note begins with a step, and a step is a corner — so
     /// it clicks.
     pub attack: f64,
+    /// Where the pitch is sliding to, if it is sliding. `None` is a note that
+    /// holds still, which is every note that was here before this existed.
+    pub glide: Option<Glide>,
 }
 
 impl Tone {
     /// A plucked note: no attack to speak of, dying away.
     pub fn pluck(freq: f64) -> Tone {
-        Tone { freq, timbre: Timbre::saw(12), decay: 1.2, attack: 0.004 }
+        Tone { freq, timbre: Timbre::saw(12), decay: 1.2, attack: 0.004, glide: None }
     }
 
     /// A bowed or blown note: eased in, and held.
     pub fn bowed(freq: f64) -> Tone {
-        Tone { freq, timbre: Timbre::clarinet(11), decay: 6.0, attack: 0.08 }
+        Tone { freq, timbre: Timbre::clarinet(11), decay: 6.0, attack: 0.08, glide: None }
     }
 
     pub fn with_timbre(mut self, t: Timbre) -> Tone {
@@ -148,6 +184,36 @@ impl Tone {
     pub fn with_decay(mut self, tau: f64) -> Tone {
         self.decay = tau;
         self
+    }
+
+    /// Let the pitch slide towards `to`, closing most of the gap in `tau`
+    /// seconds. A short `tau` is a snap; a long one is a swoop.
+    pub fn sliding_to(mut self, to: f64, tau: f64) -> Tone {
+        self.glide = Some(Glide { to: to.max(0.0), tau: tau.max(1e-4) });
+        self
+    }
+
+    /// The frequency right now, in hertz. Without a glide this is just
+    /// [`Tone::freq`].
+    pub fn frequency_at(&self, t: f64) -> f64 {
+        match self.glide {
+            None => self.freq,
+            Some(g) => g.to + (self.freq - g.to) * (-t.max(0.0) / g.tau).exp(),
+        }
+    }
+
+    /// How far round the fundamental has turned by time `t`, in cycles.
+    ///
+    /// The integral of [`Tone::frequency_at`], and the thing that actually
+    /// goes into the sine. See [`Glide`] for why it is not `f(t) * t`.
+    pub fn phase(&self, t: f64) -> f64 {
+        match self.glide {
+            None => self.freq * t,
+            Some(g) => {
+                let t = t.max(0.0);
+                g.to * t + (self.freq - g.to) * g.tau * (1.0 - (-t / g.tau).exp())
+            }
+        }
     }
 
     pub fn with_attack(mut self, seconds: f64) -> Tone {
@@ -173,7 +239,9 @@ impl Tone {
         let mut sum = 0.0;
         for (k, a) in self.timbre.0.iter().enumerate() {
             let n = (k + 1) as f64;
-            sum += a * (TAU * n * self.freq * t).sin();
+            // `phase`, not `freq * t`. They are the same number for a note
+            // that holds still, and not the same number for one that slides.
+            sum += a * (TAU * n * self.phase(t)).sin();
         }
         self.envelope(t) * sum / self.timbre.total()
     }
@@ -191,7 +259,11 @@ impl Tone {
     /// frequency. See [`Tone::aliases_at`].
     pub fn top_frequency(&self) -> f64 {
         let top = self.timbre.0.iter().rposition(|a| a.abs() > 1e-9).map_or(0, |k| k + 1);
-        self.freq * top as f64
+        // A sliding note is at its highest somewhere -- at one end or the
+        // other, since the slide is monotonic -- and Nyquist cares about the
+        // highest it ever reaches, not the one it starts on.
+        let highest = self.glide.map_or(self.freq, |g| self.freq.max(g.to));
+        highest * top as f64
     }
 
     /// Does this note contain anything too high to be sampled at this rate?
@@ -273,6 +345,103 @@ impl Tone {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The frequency a rendered note ACTUALLY has over a window, found by
+    /// counting the times it crosses zero.
+    ///
+    /// The envelope is never negative, so it cannot move a zero -- which is
+    /// what makes this an honest measurement of pitch rather than of loudness.
+    /// Only meaningful for `Timbre::pure`, where there is one wave to cross.
+    fn measured(tone: &Tone, from: f64, to: f64, rate: u32) -> f64 {
+        let (a, b) = ((from * f64::from(rate)) as usize, (to * f64::from(rate)) as usize);
+        let mut crossings = 0;
+        let mut last = tone.at(a as f64 / f64::from(rate));
+        for k in a + 1..b {
+            let now = tone.at(k as f64 / f64::from(rate));
+            if (last < 0.0) != (now < 0.0) {
+                crossings += 1;
+            }
+            last = now;
+        }
+        crossings as f64 / (2.0 * (to - from))
+    }
+
+    /// THE ONE THAT MATTERS. A sliding note must be at the frequency it claims
+    /// at every moment, not just at the ends.
+    ///
+    /// `sin(2 pi f(t) t)` passes at t = 0 and looks plausible everywhere else,
+    /// and it is wrong: its real frequency is `f(t) + t f'(t)`. Measuring the
+    /// wave instead of re-deriving it is the only way to tell the two apart.
+    #[test]
+    fn a_sliding_note_is_at_the_pitch_it_claims_at_every_moment() {
+        let rate = 48_000;
+        let tone = Tone::pluck(400.0)
+            .with_timbre(Timbre::pure())
+            .with_decay(100.0)
+            .with_attack(0.0)
+            .sliding_to(100.0, 0.30);
+        for &(from, to) in &[(0.00, 0.05), (0.15, 0.20), (0.40, 0.45), (0.80, 0.85)] {
+            let want = tone.frequency_at((from + to) / 2.0);
+            let got = measured(&tone, from, to, rate);
+            assert!(
+                (got - want).abs() < want * 0.06,
+                "between {from}s and {to}s the note should be near {want:.1} Hz and it measures {got:.1} Hz"
+            );
+        }
+    }
+
+    #[test]
+    fn a_note_that_does_not_slide_is_exactly_what_it_always_was() {
+        let plain = Tone::pluck(220.0);
+        assert_eq!(plain.glide, None);
+        for k in 0..200 {
+            let t = k as f64 / 1000.0;
+            assert_eq!(plain.phase(t), 220.0 * t, "phase must still be freq * t");
+            assert_eq!(plain.frequency_at(t), 220.0);
+        }
+    }
+
+    #[test]
+    fn a_slide_arrives_where_it_was_going() {
+        let tone = Tone::pluck(500.0).with_timbre(Timbre::pure()).sliding_to(80.0, 0.1);
+        assert!((tone.frequency_at(0.0) - 500.0).abs() < 1e-9, "it starts where it starts");
+        assert!((tone.frequency_at(1.0) - 80.0).abs() < 0.1, "and ends where it was headed");
+        // Monotonic on the way: a slide is an approach, not a wobble.
+        let mut last = f64::INFINITY;
+        for k in 0..400 {
+            let f = tone.frequency_at(k as f64 / 400.0);
+            assert!(f <= last + 1e-9, "a slide must not turn back on itself");
+            last = f;
+        }
+    }
+
+    /// A phase discontinuity is a step, and a step is a click. Nothing in the
+    /// wave may move further between two samples than the fastest pitch it
+    /// ever reaches could carry it.
+    #[test]
+    fn a_slide_never_clicks() {
+        let rate = 48_000.0;
+        let tone =
+            Tone::pluck(600.0).with_timbre(Timbre::pure()).with_decay(100.0).with_attack(0.0).sliding_to(90.0, 0.05);
+        let most = std::f64::consts::TAU * 600.0 / rate * 1.2;
+        let mut worst: f64 = 0.0;
+        let mut last = tone.at(0.0);
+        for k in 1..(rate as usize) {
+            let now = tone.at(k as f64 / rate);
+            worst = worst.max((now - last).abs());
+            last = now;
+        }
+        assert!(worst < most, "the wave jumps {worst:.4} between samples; a 600 Hz wave can only move {most:.4}");
+    }
+
+    #[test]
+    fn the_highest_harmonic_counts_where_the_pitch_has_been() {
+        let up = Tone::pluck(100.0).with_timbre(Timbre::pure()).sliding_to(900.0, 0.1);
+        assert!((up.top_frequency() - 900.0).abs() < 1e-9, "it reaches 900 Hz, so Nyquist must hear about 900");
+        let down = Tone::pluck(900.0).with_timbre(Timbre::pure()).sliding_to(100.0, 0.1);
+        assert!((down.top_frequency() - 900.0).abs() < 1e-9, "it starts at 900 Hz, which is just as high");
+    }
+
 
     /// ★ A note stays inside the range that can be played. Anything past ±1
     /// clips, which is a nasty crunch and the most common way a synthesiser

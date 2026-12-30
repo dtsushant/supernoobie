@@ -55,6 +55,7 @@
 //! `½gt²` along one direction, and the direction can be anything.
 
 pub mod fall;
+pub mod flap;
 pub mod hop;
 pub mod oscillator;
 pub mod trigger;

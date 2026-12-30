@@ -92,6 +92,46 @@ pub fn crack(strain: f64) -> Voice {
         .at(0.4 + 0.5 * s)
 }
 
+/// Wind, let go.
+///
+/// A fart is not a note and not a knock: it is a **relaxation oscillation**,
+/// soft tissue flapping open and shut because the pressure behind it keeps
+/// building and keeps escaping. That gives it two signatures the ear reads at
+/// once, and leaving either out produces a sound nobody laughs at:
+///
+/// ```text
+///     buzzy    a flap is a near-square corner, so the harmonics run a long
+///              way up -- a saw with many terms, not a tidy triangle
+///     falling  the pressure driving it drains as it plays, so the pitch
+///              SLIDES DOWN the whole time. That is the whole joke.
+/// ```
+///
+/// The slide is [`Glide`](crate::tone::Glide), and it is why this is a
+/// function rather than another `Tone::pluck`. Without it you get a kazoo.
+///
+/// Harder changes four things -- the usual three, louder, brighter, longer,
+/// and then the one that belongs to pressure: **it starts higher and falls
+/// further.** A small one is a short low blurt; a big one takes off and comes
+/// back down.
+pub fn fart(push: f64) -> Voice {
+    let p = push.clamp(0.0, 1.0);
+    Voice::note(
+        Tone::pluck(95.0 + 120.0 * p)
+            // Many harmonics, because a flap has a corner in it.
+            .with_timbre(Timbre::saw(14 + (p * 12.0) as usize))
+            // Brief. An exponential has a long tail and a fart does not: at
+            // the old 0.38 the biggest one was still ringing at -39 dB after
+            // a second and three quarters, which is a second and a half of
+            // file nobody hears.
+            .with_decay(0.09 + 0.15 * p)
+            // Not instant: a fart winds up, and a step would click.
+            .with_attack(0.008)
+            // Down, always. Pressure only ever drains.
+            .sliding_to(42.0 + 18.0 * p, 0.09 + 0.13 * p),
+    )
+    .at(0.3 + 0.6 * p)
+}
+
 /// A click for anything the person did — a key, a tap on a shape.
 ///
 /// Short and high on purpose. Feedback for your own action should be over
@@ -275,6 +315,75 @@ mod tests {
             assert!(peak(&b) <= 1.0);
         }
     }
+
+    /// The note inside a struck voice, for asking about its pitch.
+    fn tone_of(v: &Voice) -> Tone {
+        match &v.source {
+            crate::mixer::Source::Note(t) => t.clone(),
+            _ => panic!("expected a note"),
+        }
+    }
+
+    #[test]
+    fn a_bigger_fart_is_louder() {
+        let small = peak(&take(fart(0.15), 0.8, 44_100));
+        let big = peak(&take(fart(0.95), 0.8, 44_100));
+        assert!(big > small * 1.5, "a big one measures {big:.3} and a small one {small:.3}");
+    }
+
+    #[test]
+    fn a_bigger_fart_goes_on_longer() {
+        let lasts = |p: f64| {
+            let b = take(fart(p), 1.6, 44_100);
+            let top = peak(&b).max(1e-9);
+            b.iter().rposition(|s| f64::from(s.abs()) > top * 0.05).unwrap_or(0) as f64 / 44_100.0
+        };
+        let (small, big) = (lasts(0.15), lasts(0.95));
+        assert!(big > small * 1.4, "a big one runs {big:.3}s and a small one {small:.3}s");
+    }
+
+    /// The joke, as an assertion -- and for EVERY size, not just the one that
+    /// happened to get listened to.
+    #[test]
+    fn every_fart_falls_in_pitch() {
+        for k in 0..=20 {
+            let p = k as f64 / 20.0;
+            let t = tone_of(&fart(p));
+            let (start, end) = (t.frequency_at(0.0), t.frequency_at(0.35));
+            assert!(end < start * 0.75, "a fart of {p:.2} starts at {start:.0} Hz and is still at {end:.0} Hz");
+        }
+    }
+
+    #[test]
+    fn a_harder_fart_starts_higher_and_falls_further() {
+        let (small, big) = (tone_of(&fart(0.15)), tone_of(&fart(0.95)));
+        assert!(big.frequency_at(0.0) > small.frequency_at(0.0), "harder starts higher");
+        let drop = |t: &Tone| t.frequency_at(0.0) - t.frequency_at(0.4);
+        assert!(drop(&big) > drop(&small), "harder has further to fall");
+    }
+
+    /// Buzz is the other half. A fart has a corner in it and a bounce does
+    /// not, so it must measure brighter.
+    #[test]
+    fn a_fart_is_buzzier_than_a_bounce() {
+        let f = brightness(&take(fart(0.6), 0.5, 44_100));
+        let b = brightness(&take(bounce(0.6), 0.5, 44_100));
+        assert!(f > b, "fart measures {f:.4} and bounce {b:.4}; the fart should have the harder edge");
+    }
+
+    /// Nyquist. A saw with two dozen terms starting high is exactly how to
+    /// fall off the edge of the sample rate, and what comes back is a
+    /// DIFFERENT, lower sound that nothing afterwards can undo.
+    #[test]
+    fn no_fart_aliases_at_the_rate_it_will_be_played_at() {
+        for k in 0..=20 {
+            let p = k as f64 / 20.0;
+            let top = tone_of(&fart(p)).top_frequency();
+            // Half of 22050, the rate it is actually served at.
+            assert!(top < 11_025.0, "a fart of {p:.2} reaches {top:.0} Hz, past half of 22050");
+        }
+    }
+
 }
 
 // ===========================================================================
