@@ -2870,7 +2870,14 @@ mod aiming {
     #[test]
     fn every_aiming_round_on_the_shelf_can_be_won_and_can_be_lost() {
         let mut seen = 0;
-        for day in 20_800..20_830 {
+        // A fixed 30-day window used to be enough, but it was brittle: adding a
+        // grown lesson bumps `POOL`, which reshuffles the day->lesson map, and a
+        // 30-day window then happens to miss the one aiming lesson
+        // (`adding-vectors`) -- a green test turning red on an unrelated add.
+        // Scan a few whole cycles instead, the same `4 * POOL` idiom the kid
+        // reachability test uses, so every grown lesson is certainly served and
+        // the aiming round is certainly seen whatever `POOL` becomes.
+        for day in 20_800..20_800 + 4 * crate::grown::POOL as i64 {
             for level in 1..=3u8 {
                 let d = daily_at_attempt(day, level, 0);
                 for l in [&d.kid, &d.grown] {

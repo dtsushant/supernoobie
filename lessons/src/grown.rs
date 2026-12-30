@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Aim, Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual, GRAVITY};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 51;
+pub const POOL: usize = 52;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -154,6 +154,7 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         // lesson is appended after it, so no existing index shifts.
         49 => spread(&mut s),
         50 => geometric_decay(&mut s),
+        51 => handshake_lemma(&mut s),
         _ => spread(&mut s),
     }
 }
@@ -8595,6 +8596,194 @@ fn geometric_decay(s: &mut Seed) -> Lesson {
                    however many terms you add. That is why everything that loses a fixed fraction \
                    each step -- a bounce, a note, a spring -- settles in finite time instead of \
                    going on for ever."
+            .into(),
+    }
+}
+
+/// The handshake lemma -- the first theorem of graph theory, and the whole of
+/// a missing AREA (graphs and networks) opened at its front door. A graph is
+/// dots joined by lines; a dot's DEGREE is how many lines touch it; and adding
+/// up every degree always gives an even number, because each line has two ends
+/// and is counted once at each. The famous consequence: at any party, an EVEN
+/// number of people shook an odd number of hands.
+///
+/// It earns a lesson for three reasons. It is a whole area the shelf had
+/// nothing on -- the brief named "graphs and networks" as missing explicitly.
+/// It is the cleanest example of DOUBLE COUNTING, the proof technique of
+/// counting one thing two ways and setting the answers equal, which turns up
+/// everywhere from combinatorics to physics. And its parity argument proves
+/// impossibility -- five people cannot each shake exactly three hands, because
+/// 5 x 3 = 15 is odd and no sum of degrees can be odd -- which is a kind of
+/// certainty arithmetic alone rarely gives.
+///
+/// The figure is bars: one bar per person, its height their handshake count.
+/// Safe integer heights, no curve to sample. The degree sequences drawn are all
+/// genuinely realisable as graphs (checked by hand), so the picture never
+/// claims a party that could not happen -- the shape-lesson rule that a figure
+/// must not quietly lie, applied to a bar chart.
+fn handshake_lemma(s: &mut Seed) -> Lesson {
+    let bars = |ds: &[i64], odd_key: bool| Visual::Bars {
+        bars: ds
+            .iter()
+            .map(|&d| Bar {
+                label: d.to_string(),
+                value: d as f64,
+                // When the lesson is about ODD degrees, the odd bars are the
+                // subject and the even ones recede -- tone carries the meaning,
+                // not a colour chosen by hand.
+                tone: if odd_key && d % 2 == 1 { Tone::Key } else { Tone::Subject },
+            })
+            .collect(),
+    };
+    let mut rounds = Vec::new();
+
+    // A realisable four-person party: A-B,A-C,A-D,B-C -> degrees 3,2,2,1, four
+    // handshakes. Fixed, because it is the worked example the lemma is read off.
+    let party = [3i64, 2, 2, 1];
+    let total = party.iter().sum::<i64>(); // 8
+
+    // 1. Add the degrees. The answer is even, and that is the whole point.
+    rounds.push(Round::numeric(
+        s,
+        "Each bar is one person and how many hands they shook. Add all the counts up -- what do you get?",
+        Some(bars(&party, false)),
+        total,
+        // Odd distractors on purpose: the lesson is that this total can NEVER be
+        // odd, so the wrong answers are the ones a careless count might give.
+        &[total - 1, total + 1],
+        format!(
+            "{total}. Add them: 3 + 2 + 2 + 1 = {total}, an even number -- and it was never \
+             going to be anything else. Every handshake joins TWO people, so it is counted once \
+             on each of their tallies; the grand total counts every handshake exactly twice, so \
+             it is twice a whole number, which is even. This is double counting: the same \
+             handshakes, tallied two ways."
+        ),
+    ));
+
+    // 2. So the number of handshakes is half the total.
+    rounds.push(Round::numeric(
+        s,
+        "So how many handshakes actually happened at this party?",
+        Some(bars(&party, false)),
+        total / 2,
+        &[total, 2],
+        format!(
+            "{}. Each handshake added one to TWO people's counts, so the {total} is twice the \
+             real number of handshakes -- halve it, {} = {}. Counting a thing by counting its \
+             ends, then dividing by the ends-per-thing, is a move you will make again and again; \
+             here a handshake has two ends, so you divide by two.",
+            total / 2,
+            total,
+            total / 2
+        ),
+    ));
+
+    // 3. The famous consequence: an even number of people shook an odd number
+    //    of hands. A realisable five-person party with degrees 3,3,2,1,1 -- the
+    //    odd ones (3,3,1,1) coloured as the subject.
+    let party2 = [3i64, 3, 2, 1, 1];
+    let odd_count = party2.iter().filter(|d| *d % 2 == 1).count() as i64; // 4
+    rounds.push(Round::numeric(
+        s,
+        "How many of these people shook an ODD number of hands?",
+        Some(bars(&party2, true)),
+        odd_count,
+        // Odd distractors again: the count of odd-shakers is itself always even,
+        // so an odd answer is exactly the trap.
+        &[odd_count - 1, odd_count + 1],
+        format!(
+            "{odd_count} -- the four coloured bars, 3, 3, 1 and 1. And notice it is EVEN, which \
+             is the lemma's famous half: the odd counts have to pair up, because the total of all \
+             counts is even and the even bars contribute nothing to its oddness, so the odd bars \
+             must come in an even number to keep the sum even. You can never find a party where \
+             an odd number of people shook an odd number of hands."
+        ),
+    ));
+
+    // 4. The complete party, varying with the day: everyone shakes everyone.
+    //    Links to the neighbour, `triangular-numbers`.
+    let n = 5 + s.between(0, 1); // 5 or 6
+    let complete = vec![n - 1; n as usize];
+    let shakes = n * (n - 1) / 2;
+    rounds.push(Round::numeric(
+        s,
+        format!("Now {n} people, and everyone shakes everyone else exactly once. How many handshakes in all?"),
+        Some(bars(&complete, false)),
+        shakes,
+        // The degree sum (n(n-1)) is the trap -- forgetting to halve.
+        &[n * (n - 1), n],
+        format!(
+            "{shakes}. Each of the {n} people shakes the other {}, so every bar is {} and the \
+             counts add to {}. Halve it for the handshakes: {} \u{00f7} 2 = {shakes}. That is the \
+             {n}th triangular number -- the same count as `triangular-numbers` reaches by adding \
+             1 + 2 + ... + {}, because the {}th person arriving shakes the {} already there.",
+            n - 1,
+            n - 1,
+            n * (n - 1),
+            n * (n - 1),
+            n - 1,
+            n,
+            n - 1
+        ),
+    ));
+
+    // 5. The ring -- everyone shakes exactly two, their neighbours -- which is
+    //    also Euler's one-stroke condition. The "where used" round.
+    rounds.push(Round::numeric(
+        s,
+        format!("{n} people stand in a ring; each shakes only their two neighbours. How many handshakes?"),
+        Some(bars(&vec![2i64; n as usize], false)),
+        n,
+        &[2 * n, n - 1],
+        format!(
+            "{n}. Everyone has degree two, so the counts add to {}, and halving gives {n} \
+             handshakes -- one per gap in the ring. Every dot having an EVEN degree is exactly \
+             Euler's condition for drawing a shape in one unbroken stroke that ends where it \
+             began, the question he answered about the seven bridges of K\u{00f6}nigsberg in \
+             1736 -- the moment graph theory was born.",
+            2 * n
+        ),
+    ));
+
+    Lesson {
+        slug: "handshake-lemma".into(),
+        title: "Counting handshakes twice".into(),
+        hook: "Add up how many hands everyone at a party shook, and you always get an even \
+               number -- and that one fact is the whole front door to graph theory."
+            .into(),
+        idea: vec![
+            "Draw people as dots and handshakes as lines between them -- that picture is a GRAPH, \
+             and the number of lines meeting a dot is its DEGREE, how many hands that person \
+             shook. The handshake lemma says: add up every dot's degree and the total is always \
+             even. It is a fact about any network at all -- friendships, roads, wires, atoms in a \
+             molecule -- not just parties."
+                .into(),
+            "It was first noticed by Euler in 1736, over the puzzle of whether you could walk the \
+             seven bridges of Königsberg crossing each exactly once. He turned the map into dots \
+             and lines, and in solving it invented graph theory and the first stirrings of \
+             topology. The handshake lemma is the very first thing that falls out of looking at \
+             the world that way."
+                .into(),
+            "The reason to learn it is the reason it is true: every line has two ends, so when \
+             you add up all the degrees you count each line exactly twice -- the total is twice \
+             the number of lines, hence even. That trick, counting one thing two different ways \
+             and setting the answers equal, is called double counting, and it is one of the most \
+             powerful moves in all of mathematics; this is its cleanest first example."
+                .into(),
+            "From the lemma falls a surprising certainty: an even number of people always shook \
+             an odd number of hands, and five people can NEVER each shake exactly three (that \
+             would total fifteen, an odd number, which no sum of degrees can be). It is used to \
+             decide whether a shape can be drawn without lifting the pen (all degrees even, or \
+             exactly two odd), to check networks and molecular valence, and to prove things \
+             impossible by parity. Its nearest neighbours here are `triangular-numbers` -- which \
+             counts the handshakes when everyone shakes everyone -- and `odd-even`, the parity it \
+             turns on."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Every connection has two ends, so the degrees in any network add to twice the \
+                   number of connections -- always even. Hence an even number of people shook an \
+                   odd number of hands, and some parties are simply impossible."
             .into(),
     }
 }

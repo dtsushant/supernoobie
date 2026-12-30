@@ -143,6 +143,10 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("square-numbers", &["arrays", "double-to-multiply"]),
     // ---- ideas that need primary arithmetic finished ------------------------
     ("triangular-numbers", &["add-in-any-order", "square-numbers", "a-letter-for-a-number"]),
+    // The first theorem of graph theory: degree sum = twice the edges, so the
+    // odd-degree count is even. Leans on parity (`odd-even`) and counts the
+    // complete-graph handshakes `triangular-numbers` also reaches.
+    ("handshake-lemma", &["odd-even", "triangular-numbers"]),
     ("fibonacci", &["altogether", "patterns", "a-letter-for-a-number"]),
     ("primes-endless", &["grouping", "remainders", "factors"]),
     ("clock-arithmetic", &["remainders"]),
