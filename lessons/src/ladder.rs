@@ -81,6 +81,11 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("pieces", &["how-many"]),
     ("altogether", &["how-many"]),
     ("count-the-lot", &["how-many"]),
+    // A number means the same AMOUNT whatever is counted -- the abstraction
+    // principle. It assumes only that you can count at all, which is `how-many`;
+    // the corners and cups its rounds also count are instances it shows, not
+    // things it needs you to have mastered first.
+    ("the-same-number", &["how-many"]),
     // A place in a line -- first, second, third -- is counting applied to
     // order rather than to size, so it assumes only that you can count.
     ("which-place", &["how-many"]),

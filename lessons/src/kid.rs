@@ -129,6 +129,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     // lesson's numbers are byte-for-byte what they were.
     (1, how_many_cups),
     (1, match_the_jugs),
+    (1, the_same_number),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -2737,6 +2738,127 @@ fn match_the_jugs(s: &mut Seed) -> Lesson {
         takeaway: "Count the marks to the juice in each jug and join it to that number -- and to \
                    be sure which is which, read the jugs against each other, not one at a time."
             .into(),
+    }
+}
+
+/// Counting counts anything -- the abstraction principle, which nothing else on
+/// the shelf isolates. `how-many` and `count-the-lot` count dots; `shapes`
+/// counts corners; `how-many-cups` counts marks of juice. Each teaches its own
+/// tool, and between them they quietly assume the one idea none of them says out
+/// loud: that it is the SAME counting every time, and the number it lands on
+/// means the same amount whatever was counted.
+///
+/// So this lesson counts four different KINDS of thing in five rounds -- dots, a
+/// shape's corners, a cake's slices, cups of juice -- and the `why` carries the
+/// point the pictures cannot: four dots and four cups are both just four,
+/// because a number counts the amount and not the kind of thing. That is why one
+/// set of numbers counts the whole world, and it is the step between reciting
+/// the number song and actually using it.
+///
+/// It also slips in the cardinality principle, which four-year-olds famously
+/// miss: the four you finish on is not the NAME of the fourth thing, it is how
+/// many things there are in all. A child who has to recount when asked "so how
+/// many?" has not got this yet, and the `why` says it on every round.
+///
+/// Level 1, so the picture carries each question and the choices are bare
+/// numbers. Every round draws a different kind of figure, so no two share a
+/// picture and the one-figure-one-answer rule holds by construction; the two
+/// numeric rounds that both answer four are told apart by their distractors, so
+/// the duplicate-question check is content too.
+fn the_same_number(s: &mut Seed) -> Lesson {
+    let triangle = Visual::Shape {
+        pts: vec![(2.0, 0.0), (4.0, 3.5), (0.0, 3.5)],
+        sides: Vec::new(),
+        folds: Vec::new(),
+        grid: false,
+        tone: Tone::Subject,
+    };
+    let rounds = vec![
+        // Start on the familiar thing, counted by the familiar gesture: touch
+        // each dot. The `why` names the cardinality idea straight away, because
+        // the whole lesson leans on it.
+        Round::count(
+            "Touch every dot.",
+            Visual::Dots { rows: 1, cols: 4, lit: 0, pair: false, struck: 0 },
+            "Four. Touch each dot once and say the numbers out loud. The last one you say -- \
+             four -- is not the name of the last dot: it is how many dots there are in all. \
+             That is what a counting number tells you, how many.",
+        ),
+        // Now the same counting on something that is not dots at all. Corners.
+        Round::numeric(
+            s,
+            "How many corners?",
+            Some(triangle),
+            3,
+            &[2, 4],
+            "Three. Walk round the edge and touch each corner once, exactly as you touched the \
+             dots: one, two, three. It is the same counting -- the things are just corners now \
+             instead of dots. Count anything the same way, one touch each, and the last number \
+             is how many.",
+        ),
+        // A cake cut into slices -- a third kind of thing, counted the same way.
+        Round::numeric(
+            s,
+            "How many pieces?",
+            Some(Visual::Pie { total: 5, shaded: 0 }),
+            5,
+            &[4, 6],
+            "Five. A cake cut into five pieces: touch each wedge once as you go round and you \
+             count five. It does not matter at all that these are slices and not dots or \
+             corners -- counting works the very same on every kind of thing there is.",
+        ),
+        // Cups of juice, read as a level -- and the number comes back to FOUR, the
+        // same four as the dots, which is the whole point of the lesson said in
+        // one round. Distractors differ from the cups-less rounds, so the
+        // duplicate-question check sees a different question.
+        Round::numeric(
+            s,
+            "How many cups?",
+            Some(Visual::Vessel {
+                from: 0.0,
+                to: 8.0,
+                step: 1.0,
+                fill: Some(4.0),
+                unit: "cups".into(),
+                tone: Tone::Subject,
+            }),
+            4,
+            &[3, 5],
+            "Four cups -- count the marks up to the juice, one, two, three, four. And four was \
+             the dots, too: four dots and four cups are both just four. The number says HOW \
+             MANY, and four of anything is four. The things can change; the four does not.",
+        ),
+        // End back on dots, a bigger count, by the gesture the child likes best --
+        // so the lesson closes on "the method does not change, however many and
+        // whatever they are".
+        Round::count(
+            "Touch every dot.",
+            Visual::Dots { rows: 2, cols: 3, lit: 0, pair: false, struck: 0 },
+            "Six. Two rows of three: do the top row, then the bottom, one touch each. However \
+             things are arranged, and whatever kind of thing they are, you count them the one \
+             same way -- and the last number you reach is how many there are.",
+        ),
+    ];
+    Lesson {
+        slug: "the-same-number".into(),
+        title: "The same number counts anything".into(),
+        hook: "Dots, corners, cups -- you count them all the same way.".into(),
+        idea: vec![
+            "Counting is the same whatever you are counting. Dots, the corners of a shape, the \
+             slices of a cake, cups of juice in a jug -- you touch each thing once, say the \
+             numbers in order, and the last number you say is how many there are."
+                .into(),
+            "That last part is the whole idea, and it is easy to miss: the four you land on is \
+             not the name of the fourth thing, it is how many things there are altogether. And \
+             it does not belong to dots. Four dots and four cups are both four, because the \
+             number counts the AMOUNT and not the kind of thing -- which is exactly why one set \
+             of numbers can count everything in the world."
+                .into(),
+        ],
+        takeaway: "Touch each thing once and count -- dots, corners, cups, anything. The last \
+                   number you say is how many, and four is four whatever you counted."
+            .into(),
+        rounds,
     }
 }
 
