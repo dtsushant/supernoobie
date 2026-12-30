@@ -160,6 +160,36 @@ const PLAYS: &[(&str, Handle, &str, &str)] = &[
         "Move it one step at a time, and count as you go.",
         "{n}",
     ),
+    // One more and one less, which is what a single step of the marker IS: nudge
+    // it right and the number goes up by one, left and down by one. The lesson a
+    // four-year-old found broken on 2026-12-17 was exactly this one, and a handle
+    // that lets him DO the step before being asked about it is the play standing
+    // in for an idea he cannot read.
+    (
+        "one-more-one-less",
+        Handle::Slide { from: 0, to: 10 },
+        "Nudge it one step. One way is one more, the other is one less.",
+        "{n}",
+    ),
+    // Hops along the line: the marker lands on each number in turn, which is the
+    // whole picture the lesson is built on. Slide is the right handle because a
+    // hop is a move to the next place, not a thing you fill.
+    (
+        "hops",
+        Handle::Slide { from: 0, to: 12 },
+        "Hop it along the line, and count where you land.",
+        "{n}",
+    ),
+    // Teens, in a two-row frame of ten: fill the top ten and the teens begin,
+    // each one a full ten and some more. `pair: false`, so it fills the top row
+    // first -- a teen reads as one whole row plus a few, which is the place-value
+    // idea the name "thir-teen" is hiding.
+    (
+        "teen-numbers",
+        Handle::Frame { rows: 2, cols: 10, by: 1, pair: false },
+        "Fill past ten. A teen is a full ten and some more.",
+        "{n}",
+    ),
     // The grown-up track, because he said BOTH. A play is not a children's
     // feature: an adult reading about percentages has exactly the same
     // problem, which is that a paragraph defining one per cent is not the
