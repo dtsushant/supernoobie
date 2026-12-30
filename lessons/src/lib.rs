@@ -600,6 +600,13 @@ pub struct Aim {
     pub gap: f64,
     /// How hard they are pushed off, in metres a second.
     pub speed: f64,
+    /// How much one mid-air puff is worth, in metres a second. `0.0` means
+    /// there is no fart on this round.
+    ///
+    /// It pushes **up**, because that is what a fart aimed downwards does, and
+    /// because up is the direction that makes the round interesting: it buys
+    /// hang time without touching how fast you are already going across.
+    pub puff: f64,
 }
 
 impl Aim {
@@ -617,9 +624,75 @@ impl Aim {
         self.speed * self.speed * (2.0 * r).sin() / GRAVITY
     }
 
-    /// The furthest this push can carry, which is at 45 degrees.
+    /// The furthest this push can carry with no fart, which is at 45 degrees.
     pub fn furthest(&self) -> f64 {
         self.reach(45.0)
+    }
+
+    /// How far it carries if the puff is spent at the top of the arc.
+    ///
+    /// At the top you are not moving up or down, so a puff of `p` straight up
+    /// becomes the whole of your new vertical speed -- and you are already
+    /// `h = (v sin t)^2 / 2g` above the ground. You rise a little more and
+    /// then fall **all the way down**, which is further than you rose, so the
+    /// time it buys is
+    ///
+    /// ```text
+    ///     ( p + sqrt( p^2 + v^2 sin^2 t ) ) / g
+    /// ```
+    ///
+    /// rather than the `2p/g` you would get if the ground were at the height
+    /// you puffed from. Across the page nothing has happened at all -- you are
+    /// still going `v cos t` and always were -- so the whole throw is that
+    /// unchanged speed times the total time:
+    ///
+    /// ```text
+    ///     v cos t  *  ( v sin t  +  p  +  sqrt( p^2 + v^2 sin^2 t ) )  /  g
+    /// ```
+    ///
+    /// which collapses to `v^2 sin(2t) / g` when `p` is nought, as it must.
+    ///
+    /// That the two directions never interfere is the whole of the lesson this
+    /// round opens, which is why the fart is in THIS lesson and not a funnier
+    /// one. And the `2p/g` version above was what this function said until
+    /// `the_puffed_formula_matches_a_fart_the_engine_actually_flies` put it
+    /// against a throw the engine really flew, and it was out by 8% at a
+    /// shallow angle. That test is the only reason this is right.
+    pub fn reach_puffed(&self, degrees: f64) -> f64 {
+        let t = degrees * std::f64::consts::PI / 180.0;
+        let (up, across) = (self.speed * t.sin(), self.speed * t.cos());
+        let p = self.puff;
+        across * (up + p + (p * p + up * up).sqrt()) / GRAVITY
+    }
+
+    /// Whether this round gives you a fart at all.
+    pub fn has_puff(&self) -> bool {
+        self.puff > 0.0
+    }
+
+    /// The best angle when the puff is used, searched rather than solved.
+    ///
+    /// The turning point satisfies `v cos(2t) = p sin(t)`, which has a closed
+    /// form nobody would thank you for. What matters is the consequence, and
+    /// it is worth saying out loud: **with a puff the best angle is below 45**,
+    /// because a flatter throw keeps more speed across the page for the extra
+    /// hang time to spend. Finding that out is the entire round.
+    pub fn best_puffed(&self) -> f64 {
+        let mut best = (AIM_LOW, f64::NEG_INFINITY);
+        let mut d = AIM_LOW;
+        while d <= AIM_HIGH {
+            let r = self.reach_puffed(d);
+            if r > best.1 {
+                best = (d, r);
+            }
+            d += 0.25;
+        }
+        best.0
+    }
+
+    /// Whether this angle gets across when the puff is spent well.
+    pub fn clears_puffed(&self, degrees: f64) -> bool {
+        self.reach_puffed(degrees) > self.gap
     }
 
     /// Whether this angle gets across.
@@ -647,6 +720,8 @@ impl Aim {
         num(self.gap, out);
         out.push_str(",\"speed\":");
         num(self.speed, out);
+        out.push_str(",\"puff\":");
+        num(self.puff, out);
         out.push_str(&format!(
             ",\"low\":{AIM_LOW},\"high\":{AIM_HIGH},\"g\":{GRAVITY}"
         ));
@@ -1737,6 +1812,66 @@ pub(crate) mod tests_support {
                     a.gap,
                     a.speed
                 );
+                assert!(
+                    a.puff.is_finite() && a.puff >= 0.0,
+                    "{} round {i}: a puff of {} is not a puff",
+                    l.slug,
+                    a.puff
+                );
+                if a.has_puff() {
+                    // A ROUND WITH A FART MAKES A DIFFERENT PROMISE, and it is
+                    // the stricter one: the fart has to be NEEDED. A gap you
+                    // could already clear by aiming turns the fart into
+                    // decoration, and a mechanic that changes nothing is worse
+                    // than no mechanic -- it teaches that the new button does
+                    // not matter.
+                    assert!(
+                        a.furthest() < a.gap,
+                        "{} round {i}: {:.2} m can be crossed by aiming alone \
+                         (best throw {:.2} m), so the fart is decoration",
+                        l.slug,
+                        a.gap,
+                        a.furthest()
+                    );
+                    // And it must be enough, with room to spare.
+                    let best = a.best_puffed();
+                    assert!(
+                        a.reach_puffed(best) >= a.gap * 1.12,
+                        "{} round {i}: even the best angle with the fart ({best:.1} deg) \
+                         reaches only {:.2} m against a {:.2} m gap",
+                        l.slug,
+                        a.reach_puffed(best),
+                        a.gap
+                    );
+                    // Aiming still has to matter, and "flat out" must not be
+                    // the answer either. Both ends of the dial have to fail,
+                    // so what wins is a BAND in the middle -- otherwise the
+                    // round is won by shoving the knob to a stop, which is
+                    // not aiming and teaches nothing.
+                    assert!(
+                        !a.clears_puffed(crate::AIM_LOW),
+                        "{} round {i}: the flattest angle on the dial ({:.0} deg) already \
+                         gets across with the fart, so winning needs no aim",
+                        l.slug,
+                        crate::AIM_LOW
+                    );
+                    assert!(
+                        !a.clears_puffed(crate::AIM_HIGH),
+                        "{} round {i}: the steepest angle on the dial ({:.0} deg) gets \
+                         across with the fart",
+                        l.slug,
+                        crate::AIM_HIGH
+                    );
+                    // THE DISCOVERY. If the best angle were still 45 the round
+                    // would teach the opposite of what it is for.
+                    assert!(
+                        best < 44.0,
+                        "{} round {i}: with the fart the best angle came out at {best:.1}, \
+                         which is not below 45 -- the round has nothing to find",
+                        l.slug
+                    );
+                    continue;
+                }
                 // ONE. There must be an angle that gets across, with room to
                 // spare. A gap nobody can clear is the projectile version of
                 // a puzzle with no solution, and it teaches a child the one
@@ -2815,7 +2950,7 @@ mod aiming {
     use super::*;
 
     fn gap_of(gap: f64, speed: f64) -> Aim {
-        Aim { gap, speed }
+        Aim { gap, speed, puff: 0.0 }
     }
 
     /// ★ The result the round exists to let somebody find: the band of
@@ -2855,6 +2990,55 @@ mod aiming {
         }
     }
 
+    /// ★ The claim the fart round exists to let somebody find: a puff buys
+    /// TIME, time is spent at whatever speed you already had across the page,
+    /// so a flatter throw spends it better. The best angle drops below 45.
+    #[test]
+    fn with_a_fart_the_best_angle_is_below_forty_five() {
+        for speed in [7.0, 9.0, 12.0] {
+            let plain = Aim { gap: 1.0, speed, puff: 0.0 };
+            assert!(
+                (plain.best_puffed() - 45.0).abs() <= 0.5,
+                "with no puff the best angle should still be 45, not {}",
+                plain.best_puffed()
+            );
+            for puff in [3.0, 5.0, 8.0] {
+                let a = Aim { gap: 1.0, speed, puff };
+                assert!(
+                    a.best_puffed() < 44.0,
+                    "at {speed} m/s with a {puff} puff the best angle is {}",
+                    a.best_puffed()
+                );
+            }
+        }
+    }
+
+    /// And the bigger the fart, the flatter you want to be -- which is the
+    /// same fact said as a trend, and the one a player actually feels.
+    #[test]
+    fn a_bigger_fart_wants_a_flatter_throw() {
+        let mut last = 90.0;
+        for puff in [0.0, 2.0, 4.0, 6.0, 9.0] {
+            let a = Aim { gap: 1.0, speed: 9.0, puff };
+            let best = a.best_puffed();
+            assert!(best <= last + 1e-9, "a {puff} puff wanted {best}, steeper than {last}");
+            last = best;
+        }
+        assert!(last < 40.0, "the biggest fart still wanted {last} degrees");
+    }
+
+    /// The puff only adds; it never takes away. A round that gave you a fart
+    /// and then went shorter would be a cruel joke.
+    #[test]
+    fn a_fart_never_makes_you_land_sooner() {
+        let a = Aim { gap: 1.0, speed: 9.0, puff: 5.0 };
+        let mut d = AIM_LOW;
+        while d <= AIM_HIGH {
+            assert!(a.reach_puffed(d) >= a.reach(d), "at {d} degrees the fart cost distance");
+            d += 1.0;
+        }
+    }
+
     /// A gap wider than the best throw has no window at all, and that is the
     /// case `well_formed` refuses to ship.
     #[test]
@@ -2870,6 +3054,7 @@ mod aiming {
     #[test]
     fn every_aiming_round_on_the_shelf_can_be_won_and_can_be_lost() {
         let mut seen = 0;
+        let mut puffed = 0;
         // A fixed 30-day window used to be enough, but it was brittle: adding a
         // grown lesson bumps `POOL`, which reshuffles the day->lesson map, and a
         // 30-day window then happens to miss the one aiming lesson
@@ -2884,6 +3069,32 @@ mod aiming {
                     for r in &l.rounds {
                         if let Some(a) = &r.aim {
                             seen += 1;
+                            if a.has_puff() {
+                                // A fart round promises the opposite about
+                                // aiming alone: it must NOT be enough.
+                                puffed += 1;
+                                assert!(
+                                    a.furthest() < a.gap,
+                                    "{}: a {:.2} m gap at {:.1} m/s can be crossed by aiming \
+                                     alone, so the fart is decoration",
+                                    l.slug,
+                                    a.gap,
+                                    a.speed
+                                );
+                                let best = a.best_puffed();
+                                assert!(
+                                    a.reach_puffed(best) > a.gap,
+                                    "{}: the fart does not get across either",
+                                    l.slug
+                                );
+                                assert!(
+                                    best < 44.0,
+                                    "{}: with the fart the best angle is {best:.1}, so there \
+                                     is nothing to discover",
+                                    l.slug
+                                );
+                                continue;
+                            }
                             assert!(
                                 a.gap <= a.furthest() * 0.85,
                                 "{}: nothing clears a {:.2} m gap at {:.1} m/s",
@@ -2902,5 +3113,6 @@ mod aiming {
             }
         }
         assert!(seen > 0, "no aiming round was served in a month of lessons");
+        assert!(puffed > 0, "no FART round was served in a month of lessons");
     }
 }

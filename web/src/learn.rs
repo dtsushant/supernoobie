@@ -206,7 +206,7 @@ mod the_lesson_agrees_with_the_engine {
         let f = Fall::vacuum(EARTH);
         let from = Cx::new(0.0, 0.0);
         for speed in [6.0, 8.0, 9.0, 11.0, 13.0] {
-            let aim = Aim { gap: 1.0, speed };
+            let aim = Aim { gap: 1.0, speed, puff: 0.0 };
             let mut d = AIM_LOW;
             while d <= AIM_HIGH {
                 let lesson = aim.reach(d);
@@ -231,7 +231,7 @@ mod the_lesson_agrees_with_the_engine {
         let from = Cx::new(0.0, 0.0);
         for speed in [7.0, 10.0, 12.0] {
             let (best, reach) = Hop::furthest(f, from, speed, 0.0);
-            let aim = Aim { gap: 1.0, speed };
+            let aim = Aim { gap: 1.0, speed, puff: 0.0 };
             assert!(
                 (best.to_degrees() - 45.0).abs() <= 1.0,
                 "the engine's best angle is {}",
@@ -245,6 +245,71 @@ mod the_lesson_agrees_with_the_engine {
         }
     }
 
+    /// ★ The fart, checked from both ends.
+    ///
+    /// `lessons` works the puffed throw out in closed form -- a puff at the
+    /// top adds `2 p v cos(theta) / g`, because at the top you are not moving
+    /// vertically and across the page nothing has happened at all. The engine
+    /// just flies it. If those disagree, a lesson promises a jump the game
+    /// will not make.
+    #[test]
+    fn the_puffed_formula_matches_a_fart_the_engine_actually_flies() {
+        let f = Fall::vacuum(EARTH);
+        let from = Cx::new(0.0, 0.0);
+        for speed in [7.0, 9.0, 12.0] {
+            for puff in [3.0, 5.0, 8.0] {
+                let aim = Aim { gap: 1.0, speed, puff };
+                let mut d = AIM_LOW;
+                while d <= AIM_HIGH {
+                    let plain = Hop::aimed(f, from, speed, d.to_radians());
+                    // The top of the arc is where the lesson says to spend it.
+                    let (apex_t, _) = plain.apex(0.0);
+                    let flown = plain
+                        .puff(apex_t, Cx::new(0.0, puff))
+                        .range(0.0)
+                        .expect("it has to land");
+                    let said = aim.reach_puffed(d);
+                    assert!(
+                        (said - flown).abs() < 5e-3,
+                        "at {speed} m/s, {d} degrees, a {puff} puff: the lesson says \
+                         {said:.4} and the engine flies {flown:.4}"
+                    );
+                    d += 1.0;
+                }
+            }
+        }
+    }
+
+    /// And both halves agree that a fart makes you want to be flatter, which
+    /// is the only thing the round actually claims.
+    #[test]
+    fn both_halves_agree_a_fart_wants_a_flatter_throw() {
+        let f = Fall::vacuum(EARTH);
+        let from = Cx::new(0.0, 0.0);
+        let speed = 9.0;
+        let puff = 5.0;
+        let aim = Aim { gap: 1.0, speed, puff };
+        // What the engine thinks, found by flying every angle.
+        let mut best = (0.0, f64::NEG_INFINITY);
+        let mut d = AIM_LOW;
+        while d <= AIM_HIGH {
+            let plain = Hop::aimed(f, from, speed, d.to_radians());
+            let (apex_t, _) = plain.apex(0.0);
+            let r = plain.puff(apex_t, Cx::new(0.0, puff)).range(0.0).unwrap();
+            if r > best.1 {
+                best = (d, r);
+            }
+            d += 0.25;
+        }
+        assert!(best.0 < 44.0, "the engine's best puffed angle is {}", best.0);
+        assert!(
+            (best.0 - aim.best_puffed()).abs() <= 1.0,
+            "the engine says {} and the lesson says {}",
+            best.0,
+            aim.best_puffed()
+        );
+    }
+
     /// A gap the lesson promises is clearable must be clearable in the game,
     /// which is the promise `well_formed` is actually making.
     #[test]
@@ -254,8 +319,9 @@ mod the_lesson_agrees_with_the_engine {
         for speed in [6.0, 9.0, 13.0] {
             let aim = Aim {
                 speed,
+                puff: 0.0,
                 // The widest `well_formed` will ever pass.
-                gap: Aim { gap: 0.0, speed }.furthest() * 0.85,
+                gap: Aim { gap: 0.0, speed, puff: 0.0 }.furthest() * 0.85,
             };
             let (lo, hi) = aim.window().expect("the lesson says this is crossable");
             let mid = (lo + hi) / 2.0;

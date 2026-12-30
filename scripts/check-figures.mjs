@@ -554,25 +554,54 @@ function verifyAim(round, where) {
   }
   if (a.gap <= 0 || a.speed <= 0) say(`a gap of ${a.gap} at a push of ${a.speed}`);
   const reach = (d) => (a.speed * a.speed * Math.sin((2 * d * Math.PI) / 180)) / a.g;
+  // The puffed throw, worked out here as well -- a third opinion on the one
+  // formula in this project that lives in two places.
+  const puffed = (d) => {
+    const t = (d * Math.PI) / 180;
+    const up = a.speed * Math.sin(t);
+    const across = a.speed * Math.cos(t);
+    const p = a.puff || 0;
+    return (across * (up + p + Math.sqrt(p * p + up * up))) / a.g;
+  };
+  const fly = a.puff > 0 ? puffed : reach;
 
-  // ONE: something in range gets across.
   let best = -Infinity;
   let bestAt = 0;
   for (let d = a.low; d <= a.high; d += 0.5) {
-    if (reach(d) > best) {
-      best = reach(d);
+    if (fly(d) > best) {
+      best = fly(d);
       bestAt = d;
     }
   }
+  // ONE: something in range gets across.
   if (!(best > a.gap)) {
     say(
       `asks for ${a.gap.toFixed(2)} m but the best angle in range (${bestAt}\u00b0) ` +
         `reaches only ${best.toFixed(2)} m, so nobody gets across`,
     );
   }
-  // TWO: something in range does not.
-  if (reach(a.low) > a.gap) {
+  // TWO: something in range does not. On a fart round BOTH ends must fail, so
+  // what wins is a band in the middle rather than a knob shoved to its stop.
+  if (fly(a.low) > a.gap) {
     say(`the shallowest angle allowed (${a.low}\u00b0) already clears it, so it needs no aiming`);
+  }
+  if (a.puff > 0) {
+    if (fly(a.high) > a.gap) {
+      say(`the steepest angle allowed (${a.high}\u00b0) also clears it`);
+    }
+    // THREE: the fart has to be NEEDED, or it is decoration.
+    let bestPlain = -Infinity;
+    for (let d = a.low; d <= a.high; d += 0.5) bestPlain = Math.max(bestPlain, reach(d));
+    if (bestPlain > a.gap) {
+      say(
+        `aiming alone reaches ${bestPlain.toFixed(2)} m against a ${a.gap.toFixed(2)} m gap, ` +
+          `so the fart is decoration`,
+      );
+    }
+    // FOUR: and the whole discovery -- with a fart, flatter beats 45.
+    if (bestAt >= 44) {
+      say(`with the fart the best angle is ${bestAt}\u00b0, so there is nothing to find`);
+    }
   }
   // And the choices really are absent -- an aiming round is crossed, not picked.
   if (round.choices && round.choices.length) {

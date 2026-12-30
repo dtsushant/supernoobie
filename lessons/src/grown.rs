@@ -1199,7 +1199,7 @@ fn adding_vectors(s: &mut Seed) -> Lesson {
                 "Across the gap. You are pushed off at {speed:.0} metres a second -- that part \
                  is fixed. All you choose is which way it points."
             ),
-            Aim { gap, speed },
+            Aim { gap, speed, puff: 0.0 },
             format!(
                 "The push is an arrow of fixed length, and aiming it only decides how much of \
                  it is ACROSS and how much is UP. Flat gives you speed with no time to use \
@@ -1212,6 +1212,51 @@ fn adding_vectors(s: &mut Seed) -> Lesson {
                 60.0
             ),
         ));
+    }
+
+    // THE SECOND GAP, and the reason the first one exists.
+    //
+    // Round 0 lets them find 45. This one is too wide for 45, or for any
+    // angle at all -- `well_formed` refuses it unless aiming alone fails --
+    // so there is nothing to do but use the fart. And a fart aimed downwards
+    // pushes you UP, which buys hang time and does not touch how fast you are
+    // already going across. So the best angle is no longer 45: a flatter
+    // throw keeps more speed across the page for the extra time to spend.
+    //
+    // That is the lesson's own claim -- the across-part and the up-part do
+    // not interfere -- turned into something that can only be found by doing
+    // it. BUT the gap got wider, THEREFORE you need the fart, AND BECAUSE the
+    // fart only buys time, flat is suddenly better than 45.
+    {
+        let speed = 8.0 + (s.between(0, 4) as f64);
+        // The fart scales with the push, which keeps every one of these rounds
+        // the same SHAPE however the day's numbers fall: with `p` a fixed
+        // fraction of `v`, the ratio of the puffed throw to the plain one does
+        // not depend on `v` at all.
+        let puff = speed * (0.50 + 0.03 * s.between(0, 3) as f64);
+        let plain = speed * speed / GRAVITY;
+        // Wide enough that aiming alone fails, AND that aiming flat-out fails
+        // even with the fart -- so what wins is a band in the middle rather
+        // than "go as flat as the dial allows".
+        let gap = plain * 1.28;
+        rounds.insert(
+            1,
+            Round::aiming(
+                "Wider. No angle gets you over this one -- but you have one fart, and a \
+                 fart pushes you UP. You cannot let it go on the way up, so tap at the top.",
+                Aim { gap, speed, puff },
+                "A fart aimed down pushes you up, and up buys TIME. It does not change how \
+                 fast you are going across the page -- nothing does, once you have left the \
+                 ledge -- so the extra distance is just your across-speed multiplied by the \
+                 extra hanging about. Two things follow. The best MOMENT is the very top: \
+                 what a puff buys depends on how fast you are still going up, so from the \
+                 top it is worth the most of any moment you are allowed. And the best ANGLE \
+                 is no longer 45 -- a flatter throw keeps more across-speed for that extra \
+                 time to spend, so you want to be flatter than you would without the fart. \
+                 The two directions never interfere, and this is what that actually buys \
+                 you.",
+            ),
+        );
     }
 
     Lesson {

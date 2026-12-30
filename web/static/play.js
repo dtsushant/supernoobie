@@ -14,6 +14,8 @@
 (function () {
   'use strict';
 
+  const PUFF = 5; // what one fart is worth, in metres a second, straight up
+
   let shot = null; // the last answer from Rust
   let angle = 45;
   let speed = 9;
@@ -42,6 +44,7 @@
   async function solve(extra) {
     const p = new URLSearchParams({ angle: angle, speed: speed, gap: gap });
     if (who) p.set('c', who);
+    p.set('p', PUFF);
     if (extra !== undefined && extra !== null) p.set('puff', extra);
     const r = await fetch('/play/hop.json?' + p.toString());
     if (!r.ok) throw new Error('hop.json said ' + r.status);
@@ -92,6 +95,13 @@
   async function puff() {
     if (!flying || puffed) return;
     const at = (performance.now() - flying.t0) / 1000;
+    // Not on the way up -- see the note in main.rs. The server enforces it
+    // too; this is only so an early tap says something instead of silently
+    // doing nothing, and it does not spend the fart.
+    if (at < shot.apexAt) {
+      say('not yet — wait until you stop going up', true);
+      return;
+    }
     puffed = true;
     try {
       shot = await solve(at);

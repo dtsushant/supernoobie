@@ -495,7 +495,12 @@ struct HopAsk {
     angle: Option<f64>,
     speed: Option<f64>,
     gap: Option<f64>,
+    /// When the puff is spent, in seconds after the launch.
     puff: Option<f64>,
+    /// How much it is worth, in metres a second. The lesson decides this, not
+    /// the page -- a bench that invented its own fart would be promising a
+    /// jump `well_formed` never checked.
+    p: Option<f64>,
 }
 
 /// One throw, solved. The page draws the answer; it never works one out.
@@ -521,26 +526,64 @@ async fn hop_json(Query(q): Query<HopAsk>) -> impl IntoResponse {
     let fall = Fall::vacuum(EARTH);
     let from = Cx::new(0.0, 0.0);
     let mut hop = Hop::aimed(fall, from, speed, angle.to_radians());
-    // One puff, mid-air, straight along the way they are already going --
-    // which is the moment velocity stops being a number.
-    if let Some(t) = q.puff {
-        if t > 0.0 {
-            let v = hop.velocity(t);
-            let push = if v.abs() > 1e-9 {
-                v * Cx::new(3.0 / v.abs(), 0.0)
-            } else {
-                Cx::new(3.0, 0.0)
-            };
-            hop = hop.puff(t, push);
+    // One puff, mid-air, straight UP -- because that is what a fart aimed
+    // downwards does, and because up is the direction that makes the round
+    // worth playing: it buys hang time and leaves your across-speed exactly
+    // as it was. Nothing changes how fast you are going across the page once
+    // you have left the ledge, which is the whole of the lesson this sits in.
+    let p = q.p.unwrap_or(0.0).clamp(0.0, 20.0);
+    // NOT BEFORE THE TOP. The hang time a puff buys is
+    //     [ p + sqrt( (v sin t)^2 + 2 u p + p^2 ) - v sin t ] / g
+    // which grows with `u`, the speed you are still going UP at. So if a puff
+    // could be spent at any moment the best moment would always be the first
+    // one -- tap instantly, every time, and "when" would not be a decision at
+    // all. On the way down `u` is at its largest exactly at the top, so
+    // forbidding it on the way up turns the apex into the right answer rather
+    // than a consolation. It is also the funnier rule.
+    //
+    // Enforced here and not only in the page, because the page is not where a
+    // guarantee can live.
+    let (apex_t, apex) = hop.apex(0.0);
+    let mut puffed_at = None;
+    if let (Some(t), true) = (q.puff, p > 0.0) {
+        if t >= apex_t {
+            hop = hop.puff(t, Cx::new(0.0, p));
+            puffed_at = Some(t);
         }
     }
     let lands = hop.lands(0.0).unwrap_or(0.0);
     let range = hop.at(lands).re;
-    let (apex_t, apex) = hop.apex(0.0);
-    // The gap is clamped to something this speed can actually beat, so the
-    // sandbox can never set one nobody can cross.
+    // The sandbox clamps the gap to something this push can beat, so /play can
+    // never set one nobody can cross. A LESSON may deliberately set a wider
+    // one -- the fart round's whole point is that aiming alone is not enough --
+    // so the clamp lifts once a puff is on the table. `well_formed` is what
+    // guarantees those, and it is stricter than this line could be.
     let (_, best) = Hop::furthest(fall, from, speed, 0.0);
-    let gap = q.gap.unwrap_or(4.0).clamp(1.0, best * 0.85);
+    let ceiling = if p > 0.0 { best * 4.0 } else { best * 0.85 };
+    let gap = q.gap.unwrap_or(4.0).clamp(1.0, ceiling);
+
+    // How far this push could POSSIBLY go, fart included. The page frames the
+    // picture by this, so it must cover the best puffed throw -- otherwise a
+    // good jump lands off the right-hand edge, which is what the first
+    // screenshot of the fart round showed. It depends only on the push and
+    // the fart, never on the angle actually chosen, so framing by it leaks
+    // nothing about whether this throw was any good.
+    let reachable = if p > 0.0 {
+        let mut most = best;
+        for d in 1..90 {
+            let a = (d as f64).to_radians();
+            let h = Hop::aimed(fall, from, speed, a);
+            let (apex_t, _) = h.apex(0.0);
+            if let Some(r) = h.puff(apex_t, Cx::new(0.0, p)).range(0.0) {
+                if r > most {
+                    most = r;
+                }
+            }
+        }
+        most
+    } else {
+        best
+    };
 
     let n = 96;
     let mut pts = String::new();
@@ -556,11 +599,16 @@ async fn hop_json(Query(q): Query<HopAsk>) -> impl IntoResponse {
         "{{\"who\":{},\"angle\":{angle:.1},\"speed\":{speed:.1},\
          \"gap\":{gap:.3},\"range\":{range:.3},\"lands\":{lands:.3},\
          \"clears\":{},\"apex\":[{:.3},{:.3}],\"apexAt\":{apex_t:.3},\
-         \"furthest\":{best:.3},\"path\":[{pts}]}}",
+         \"furthest\":{reachable:.3},\"puffWorth\":{p:.3},\
+         \"puffedAt\":{},\"path\":[{pts}]}}",
         who.json(),
         range > gap,
         apex.re,
-        apex.im
+        apex.im,
+        match puffed_at {
+            Some(t) => format!("{t:.3}"),
+            None => "null".into(),
+        }
     );
     (
         [

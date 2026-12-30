@@ -1195,8 +1195,9 @@ function aimBench(r, onDone, say) {
   let tries = 0;
   let flying = null;
   let shot = null;
+  let spent = false;
 
-  const stage = h('div', { class: 'stage aimstage' });
+  const stage = h('div', { class: 'stage aimstage', onclick: () => fart() });
   const reading = h('span', { class: 'reading' }, '45°');
   const note = h('p', { class: 'said' }, '');
 
@@ -1212,6 +1213,9 @@ function aimBench(r, onDone, say) {
   const ask = async (extra) => {
     const q = new URLSearchParams({ angle: angle, speed: a.speed, gap: a.gap });
     if (who) q.set('c', who);
+    // The fart's strength comes from the lesson, never from here. A bench that
+    // invented its own would be promising a jump `well_formed` never checked.
+    if (a.puff > 0) q.set('p', a.puff);
     if (extra !== undefined) q.set('puff', extra);
     const res = await fetch('/play/hop.json?' + q.toString());
     if (!res.ok) throw new Error('hop.json said ' + res.status);
@@ -1246,8 +1250,11 @@ function aimBench(r, onDone, say) {
         onDone(tries === 1);
       } else {
         // Not "wrong". Short.
+        const by = (shot.gap - shot.range).toFixed(1);
         note.textContent =
-          'short by ' + (shot.gap - shot.range).toFixed(1) + ' m. Try another angle.';
+          a.puff > 0 && !spent
+            ? 'short by ' + by + ' m — and you never used the fart.'
+            : 'short by ' + by + ' m. Try another angle.';
       }
       return;
     }
@@ -1258,9 +1265,36 @@ function aimBench(r, onDone, say) {
   const jump = () => {
     if (flying || !shot) return;
     tries += 1;
-    note.textContent = '';
+    spent = false;
+    note.textContent = a.puff > 0 ? 'tap the picture at the top to fart' : '';
     flying = performance.now();
     step();
+  };
+
+  // ONE fart per jump, spent whenever they tap. Rust is asked for the WHOLE
+  // throw again with the puff in it, and the flight carries on at the same
+  // moment -- so the arc that appears is the real one and not a patch over the
+  // one already drawn.
+  const fart = async () => {
+    if (!flying || spent || !(a.puff > 0)) return;
+    const at = (performance.now() - flying) / 1000;
+    // Not on the way up. A puff buys hang time in proportion to how fast you
+    // are STILL GOING UP, so if it worked at any moment the best moment would
+    // always be the first one and "when" would not be a decision. The fart is
+    // not spent on an early tap -- nothing is taken away, they are just told
+    // to wait, because rule 7 forbids punishing a try.
+    if (at < shot.apexAt) {
+      note.textContent = 'not yet — wait until you stop going up';
+      return;
+    }
+    spent = true;
+    try {
+      shot = await ask(at);
+      note.textContent = 'pfff';
+    } catch (e) {
+      // Keep flying on the old arc rather than dropping them mid-air.
+      spent = false;
+    }
   };
 
   const knob = h(
