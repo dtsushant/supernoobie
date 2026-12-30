@@ -251,10 +251,31 @@
 
   (async function start() {
     const who = localStorage.getItem('supernoobie.who') || '';
-    level = await (await fetch(`/flap/level.json?seed=${seed}&walls=30&c=${encodeURIComponent(who)}`)).json();
-    const bytes = await (await fetch('/engine.wasm')).arrayBuffer();
-    // No import object: the module asks the browser for nothing at all.
-    E = (await WebAssembly.instantiate(bytes)).instance.exports;
+    try {
+      level = await (await fetch(`/flap/level.json?seed=${seed}&walls=30&c=${encodeURIComponent(who)}`)).json();
+    } catch (e) {
+      saying.textContent = 'could not fetch the corridor. Reload?';
+      return;
+    }
+    try {
+      const bytes = await (await fetch('/engine.wasm')).arrayBuffer();
+      // No import object: the module asks the browser for nothing at all.
+      E = (await WebAssembly.instantiate(bytes)).instance.exports;
+    } catch (e) {
+      // Almost always one thing: a Content-Security-Policy whose `script-src`
+      // has no `'wasm-unsafe-eval'`. Compiling WebAssembly counts as eval to
+      // a browser, and the site this runs on sets a policy that the machine
+      // it was written on does not -- so it worked everywhere it was tested
+      // and nowhere it was served.
+      //
+      // Say so, on the page, rather than leaving an empty box. A blank frame
+      // and a silent console is the worst way for a page to be broken.
+      sky.remove();
+      saying.textContent =
+        'The engine could not start: this site\u2019s content policy blocks WebAssembly. ' +
+        'It needs \u2018wasm-unsafe-eval\u2019 in script-src. The gap at /play still works.';
+      return;
+    }
     E.flap_level(seed, level.walls.length);
     frame();
     draw(0);
