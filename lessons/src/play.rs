@@ -190,6 +190,26 @@ const PLAYS: &[(&str, Handle, &str, &str)] = &[
         "Fill past ten. A teen is a full ten and some more.",
         "{n}",
     ),
+    // Zero is "all gone": a frame emptied right down to none. Reaching the empty
+    // frame and finding it still has a number under it -- 0 -- is the whole
+    // lesson, and it is the one thing a picture that never empties cannot show.
+    (
+        "zero",
+        Handle::Frame { rows: 2, cols: 5, by: 1, pair: false },
+        "Take them out one at a time, right down to none.",
+        "{n}",
+    ),
+    // Below zero: the marker slides LEFT, past zero, where the line carries on.
+    // The lesson's whole claim is "zero is not the end of the line", and a
+    // handle that walks across zero into the minus numbers is that claim made
+    // movable -- and opens already a step to the left, so the first thing seen
+    // is the half of the line the lesson exists to reveal.
+    (
+        "below-zero",
+        Handle::Slide { from: -5, to: 5 },
+        "Slide it left, past zero. Left is lower, right is higher.",
+        "{n}",
+    ),
     // The grown-up track, because he said BOTH. A play is not a children's
     // feature: an adult reading about percentages has exactly the same
     // problem, which is that a paragraph defining one per cent is not the
