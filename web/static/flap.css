@@ -157,3 +157,29 @@ pre.numbers {
   overflow-x: auto;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---- the ear ------------------------------------------------------------- */
+
+svg.wave .harm {
+  fill: var(--other);
+  opacity: 0.75;
+}
+
+.dial.flat {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
+  grid-template-areas: 'word num';
+}
+
+button.keep.big {
+  display: block;
+  width: 100%;
+  padding: 1.1rem;
+  font-size: 1.05rem;
+  margin: 0.6rem 0 0.2rem;
+  touch-action: none;
+}
+
+p.sub.tight {
+  margin: 0.8rem 0 0.3rem;
+  color: var(--faint);
+}

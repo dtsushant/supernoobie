@@ -560,6 +560,58 @@ sheet a page happened to load last.
 Every jump over ~1.4 m had its head sliced off — the good ones. No test
 caught it and no number looked wrong. Only the picture did.
 
+### Taking a sound apart — 30 Dec
+
+He asked: *"is there a way where i can play a sound and its harmonics are
+captured so they can be played, i dont understand the mechanic behind the sound
+fully and am not able to replicate the fart sound exactly"*.
+
+`sound/src/listen.rs` is the answer, and `/listen` is the page. Record, and the
+numbers come back. The claim is held by `a_fart_can_be_heard_back_into_its_own_knobs`
+(build a fart from known numbers, play it, listen, get them back) and by
+`scripts/check-ear.mjs` over HTTP, which `deploy/daily.sh` now gates on.
+
+**Four traps, all of them hit, all of them now held by a test.** Each is a
+measurement that looked right and was measuring the ruler.
+
+1. **Autocorrelation reports an octave down.** A sound also looks like itself
+   after two periods, and for anything decaying that later match can score
+   *higher*. Taking the best answer gave 110 Hz for a 220 Hz note and a quarter
+   of every flap rate. Take the FIRST peak that clears a share of the best, not
+   the best — `first_strong_peak`.
+
+2. **A chopped envelope invents a flap out of the pitch.** Peak-per-window with
+   a window that is not a whole number of cycles rises and falls all by itself.
+   Three farts, one with flapping switched off entirely, all read "28 flaps a
+   second". Average `|x|` over exactly one cycle instead (`loudness`) — the mean
+   of one cycle of anything periodic is the same wherever it starts.
+
+3. **One cycle is still not exact, and the leftover is perfectly periodic.** At
+   22050 a 60 Hz cycle is 367.5 samples; the half sample left over leaves a
+   faint ripple at the pitch, which correlation adores. A steady note read as
+   flapping 59.9 times a second. Size tells them apart, not regularity: a real
+   flap shuts the sound most of the way, a rounding leftover is a fraction of a
+   percent.
+
+4. **A sliding sound has no spectrum.** Over the window worth looking at a fart
+   falls 160 → 70 Hz, so its fourth harmonic sweeps through where the second and
+   third live. Every bin is mush. The way round is `along_glide`: correlate
+   against `e^(-i·n·φ(t))` where `φ` is the crate's own phase formula —
+   **phase is the integral of frequency** — so the harmonic sits still in the
+   glide's own frame. The same Fourier question asked from a turning chair.
+
+And one textbook test that does **not** work here: *a harmonic stands above the
+gaps either side of it*. The flapping fills the gaps. Shaking loudness 25 times
+a second puts a copy of every harmonic 25 Hz either side, and at a 150 Hz
+fundamental those land a sixth of the way to the next one. Measured: past the
+third harmonic the peak-to-gap ratio sits at about 1.0 all the way up. What
+works instead is the roll-off, with the noise floor measured from the top of the
+range and subtracted — *what counts as a harmonic is what stands above the hiss*.
+
+**The habit this reinforces:** when a measurement surprises you, suspect the
+measurement before the thing measured. All four traps produced confident,
+stable, repeatable numbers that were about the instrument.
+
 #### Where the story plugs in, for whenever he brings one
 
 He is writing it and asked to be told when we are ready to integrate. The

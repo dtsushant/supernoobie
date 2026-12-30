@@ -58,6 +58,7 @@
 //! still a note.
 
 pub mod kit;
+pub mod listen;
 pub mod mixer;
 pub mod noise;
 pub mod pitch;

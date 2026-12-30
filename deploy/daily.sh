@@ -272,6 +272,19 @@ if command -v node >/dev/null 2>&1; then
 Nothing was deployed." >"$STUCK"
       die "the committed wasm disagrees with the physics -- see deploy/STUCK"
     fi
+    # And that the ear and the mouth agree: play a fart from known numbers,
+    # hand the samples back, and get the numbers. The unit tests cover the
+    # maths; this covers the serving -- a wrong sample rate or a body read as
+    # text would pass every Rust test and fail a person at the microphone.
+    if node scripts/check-ear.mjs >>"$LOG" 2>&1; then
+      say "the ear hears what the mouth says"
+    else
+      kill "$WEB" >/dev/null 2>&1 || true
+      taskkill //F //IM web.exe >/dev/null 2>&1 || true
+      echo "scripts/check-ear.mjs failed on $(date '+%Y-%m-%d'). The server cannot hear back
+the sound it just played. Nothing was deployed." >"$STUCK"
+      die "the sound analysis is wrong -- see deploy/STUCK"
+    fi
     kill "$WEB" >/dev/null 2>&1 || true
     taskkill //F //IM web.exe >/dev/null 2>&1 || true
   else

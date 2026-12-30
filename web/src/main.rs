@@ -268,6 +268,9 @@ async fn main() {
         .route("/noise", get(noise_page))
         .route("/noise.js", get(noise_js))
         .route("/noise/wave.json", get(wave_json))
+        .route("/listen", get(listen_page))
+        .route("/listen.js", get(listen_js))
+        .route("/listen/analyse", post(analyse))
         .route("/learn/day.json", get(learn::day_json))
         // Both absent unless `STUDIO_TRACE` is set -- see [`trace`].
         .route("/tell", post(tell))
@@ -355,6 +358,7 @@ fn assets_version() -> u64 {
             include_str!("../static/flap.js"),
             include_str!("../static/flap.css"),
             include_str!("../static/noise.js"),
+            include_str!("../static/listen.js"),
             include_str!("../static/play.js"),
             include_str!("../static/gap.js"),
         ] {
@@ -696,6 +700,96 @@ async fn wave_json(Query(q): Query<FartAsk>) -> impl IntoResponse {
             f.cut,
             f.gain
         ),
+    )
+}
+
+/// Take a recording apart.
+///
+/// The body is raw 16-bit mono samples, little-endian -- not a WAV, not an
+/// MP3, nothing to decode. The browser already has the numbers after
+/// `decodeAudioData`, so sending anything else would mean encoding them just
+/// to take them apart again at this end.
+///
+/// What comes back is a [`sound::kit::Fart`] that would make roughly this
+/// noise, plus the three pictures worth seeing: which harmonics are in it,
+/// where the pitch went, and how the loudness moved.
+async fn analyse(Query(q): Query<AnalyseAsk>, body: axum::body::Bytes) -> impl IntoResponse {
+    let rate = q.rate.unwrap_or(22_050.0).clamp(8_000.0, 48_000.0);
+    let samples: Vec<f64> =
+        body.chunks_exact(2).map(|b| f64::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0).collect();
+
+    if samples.len() < 512 {
+        return (
+            [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")],
+            "{\"heard\":false,\"why\":\"too short to take apart\"}".to_string(),
+        );
+    }
+
+    let shape = sound::listen::listen(&samples, rate);
+    let track = sound::listen::pitch_track(&samples, rate, 48);
+    let env = sound::listen::envelope(&samples, rate, 0.006);
+
+    // The harmonics, as a share of the biggest -- which is what a picture of a
+    // spectrum actually shows.
+    //
+    // Asked ALONG THE GLIDE, because this sound's pitch is moving and a
+    // standing-still spectrum of a moving pitch is mush. See
+    // `sound::listen::along_glide`.
+    let (from, to, tau) = sound::listen::glide_of(&samples, rate);
+    let look = &samples[..samples.len().min((rate * (tau * 3.0).clamp(0.08, 0.6)) as usize)];
+    let amps: Vec<f64> = (1..=24)
+        .map(|n| {
+            if shape.pitch * n as f64 >= rate / 2.0 {
+                0.0
+            } else {
+                sound::listen::along_glide(look, rate, from, to, tau, f64::from(n))
+            }
+        })
+        .collect();
+    let biggest = amps.iter().fold(0.0f64, |a, &b| a.max(b)).max(1e-12);
+
+    let f = &shape;
+    let json = format!(
+        "{{\"heard\":true,\"seconds\":{:.3},\"rate\":{rate:.0},\
+         \"harmonics\":[{}],\"pitchTrack\":[{}],\"envelope\":[{}],\
+         \"shape\":{{\"pitch\":{:.2},\"to\":{:.2},\"slide\":{:.4},\"harmonics\":{},\
+         \"decay\":{:.4},\"attack\":{:.4},\"flutter\":{:.2},\"depth\":{:.3},\
+         \"breath\":{:.3},\"cut\":{:.0},\"gain\":{:.3}}}}}",
+        samples.len() as f64 / rate,
+        amps.iter().map(|a| format!("{:.4}", a / biggest)).collect::<Vec<_>>().join(","),
+        track.iter().map(|p| format!("{p:.1}")).collect::<Vec<_>>().join(","),
+        env.iter().map(|v| format!("{v:.4}")).collect::<Vec<_>>().join(","),
+        f.pitch,
+        f.to,
+        f.slide,
+        f.harmonics,
+        f.decay,
+        f.attack,
+        f.flutter,
+        f.depth,
+        f.breath,
+        f.cut,
+        f.gain
+    );
+    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], json)
+}
+
+#[derive(Deserialize)]
+struct AnalyseAsk {
+    rate: Option<f64>,
+}
+
+async fn listen_page() -> impl IntoResponse {
+    served(include_str!("../static/listen.html"))
+}
+
+async fn listen_js() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/listen.js"),
     )
 }
 

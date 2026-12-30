@@ -178,10 +178,28 @@
     h(
       'div',
       { class: 'knobs' },
+      h('button', { type: 'button', onclick: () => (location.href = '/listen') }, 'make the noise yourself'),
       h('button', { type: 'button', onclick: () => (location.href = '/flap') }, 'the corridor'),
       h('button', { type: 'button', onclick: () => (location.href = '/learn') }, 'back'),
     ),
   );
 
-  reset(0.6);
+  // Arriving from `/listen` with a sound somebody actually made: start from
+  // those numbers rather than from the default, so "open on the desk" lands
+  // on what they just heard.
+  const asked = new URLSearchParams(location.search);
+  if (KNOBS.some(([k]) => asked.has(k))) {
+    fetch('/noise/wave.json?' + asked.toString())
+      .then((r) => r.json())
+      .then((d) => {
+        for (const [k] of KNOBS) {
+          value[k] = d.shape[k];
+          sliders[k].value = d.shape[k];
+          readout[k].textContent = d.shape[k];
+        }
+        redraw();
+      });
+  } else {
+    reset(0.6);
+  }
 })();
