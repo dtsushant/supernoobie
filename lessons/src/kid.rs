@@ -63,6 +63,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, number_track),
     (1, nearer),
     (1, count_the_lot),
+    (1, which_place),
     (2, bonds_to_ten),
     (2, fact_families),
     (2, doubles),
@@ -7455,6 +7456,96 @@ fn nearer(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Nearer means a shorter run of hops along the line -- a question about the gap, \
                    not about which number is bigger."
+            .into(),
+    }
+}
+
+/// Ordinal number -- first, second, third -- the one kind of number a child
+/// meets early and nobody writes a lesson for, because it hides inside
+/// counting. The gap it fills: every other counting lesson here asks HOW MANY
+/// (the size of a group); this one asks WHICH PLACE (the position of one thing
+/// in an order), and the two are muddled constantly because the move to answer
+/// both is the same -- counting.
+///
+/// The figure carries the whole question with no reading. A flag is the finish
+/// line, the dots behind it are runners lined up, and one runner wears a star.
+/// Counting the runners from the flag to the star gives its PLACE. A four-year-
+/// old does exactly that with a finger, which is the level-1 promise, and the
+/// tempting wrong answer is built in: the total number of runners. The star can
+/// be third while six runners stand in the line, and a child who answers "six"
+/// has given the size of the group instead of the position in it -- which is
+/// the one confusion this lesson exists to pull apart.
+///
+/// The star is never the last runner, so its place is never the total, which is
+/// what keeps the "how many" slip a genuinely wrong answer rather than an
+/// accidental right one. Each round stars a different runner, so no two figures
+/// are the same and no two answers agree -- the level-1 rule that a picture
+/// which is the whole question cannot have two answers.
+fn which_place(s: &mut Seed) -> Lesson {
+    let n: i64 = 6;
+    // A distinct place for each round, dealt from one shuffle so practise-more
+    // re-rolls the order and no two rounds star the same runner. Capped at
+    // `n - 1` so the star is never last and its place is never the total.
+    let places = s.spread(1, n - 1, 5);
+    let ordinal = |p: i64| match p {
+        1 => "first",
+        2 => "second",
+        3 => "third",
+        4 => "fourth",
+        _ => "fifth",
+    };
+    let mut rounds = Vec::new();
+    for &p in places.iter() {
+        // The flag (finish line) at 0, then the runners at 1..=n. The starred
+        // runner wears a star and is drawn in the subject tone; the rest are
+        // plain, unlabelled dots, so nothing but counting tells you the place.
+        let mut marks = vec![Mark { at: 0.0, label: "\u{1f6a9}".into(), tone: Tone::Key }];
+        for k in 1..=n {
+            let star = k == p;
+            marks.push(Mark {
+                at: k as f64,
+                label: if star { "\u{2b50}".into() } else { String::new() },
+                tone: if star { Tone::Subject } else { Tone::Quiet },
+            });
+        }
+        let ord = ordinal(p);
+        rounds.push(Round::numeric(
+            s,
+            "Which place did the star come?",
+            Some(Visual::Line { from: 0.0, to: (n + 1) as f64, step: 1.0, marks }),
+            p,
+            // The total -- "I counted all the runners" -- is the slip the whole
+            // lesson is about. `p + 1` is the ordinary one-place-out miscount.
+            &[n, p + 1],
+            format!(
+                "{ord} \u{2014} {p}. Start at the flag and count the runners up to the star, \
+                 and you land on {p}, so the star came {ord}. That is its PLACE, not how many \
+                 runners there are: {n} runners stand in the line, but the star is still only \
+                 {ord}. Place counts from the finish and stops at your runner; how many counts \
+                 every runner there is."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "which-place".into(),
+        title: "Which place?".into(),
+        hook: "First, second, third \u{2014} where in the line, not how many.".into(),
+        idea: vec![
+            "A flag is the finish line and the dots behind it are runners lined up, with one \
+             runner wearing a star. Count the runners from the flag until you reach the star: \
+             that number is the place it came \u{2014} first, second, third."
+                .into(),
+            "This is a new kind of number, and an easy one to muddle. \"How many\" counts a \
+             whole group and gives its size; \"which place\" points at one thing in an order \
+             and gives its position. The star can be third even when six runners stand in the \
+             line, so the two answers come apart \u{2014} and telling them apart is the start \
+             of ordinal numbers, of dates and floors and finishing places, and of reading a \
+             list by its order rather than by how long it is."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A place is where a thing sits in the line, counted from the start \u{2014} \
+                   not how many things there are."
             .into(),
     }
 }

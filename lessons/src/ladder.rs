@@ -81,6 +81,9 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("pieces", &["how-many"]),
     ("altogether", &["how-many"]),
     ("count-the-lot", &["how-many"]),
+    // A place in a line -- first, second, third -- is counting applied to
+    // order rather than to size, so it assumes only that you can count.
+    ("which-place", &["how-many"]),
     ("take-away", &["how-many"]),
     ("fill-the-frame", &["subitise", "how-many"]),
     ("partners", &["matching"]),
