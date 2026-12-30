@@ -267,6 +267,19 @@ const PLAYS: &[(&str, Handle, &str, &str)] = &[
         "Fill a whole ten each time, and watch the number fly up.",
         "{n}",
     ),
+    // Odd and even, as a thing the hand makes happen. A two-row `pair` frame
+    // filled ONE at a time (not two, as `count-in-twos` does) means each new dot
+    // either starts a fresh column standing alone or completes the pair above
+    // it -- so stepping the handle makes the leftover appear and vanish, odd,
+    // even, odd, even. That alternation IS the lesson `partners` asks about, and
+    // here a child can drive it before being asked to read it off a still
+    // picture.
+    (
+        "partners",
+        Handle::Frame { rows: 2, cols: 6, by: 1, pair: true },
+        "Add one at a time. Is anybody left standing alone?",
+        "{n}",
+    ),
 ];
 
 /// The play for a lesson, if it has one.
