@@ -612,6 +612,49 @@ range and subtracted — *what counts as a harmonic is what stands above the his
 measurement before the thing measured. All four traps produced confident,
 stable, repeatable numbers that were about the instrument.
 
+### The shelf is 85% four buttons — 30 Dec
+
+Counted, not guessed, with `Round::kind()`:
+
+| what the round asks | rounds on the kid shelf |
+|---|---|
+| one of four buttons | **565** |
+| find the place | 47 |
+| fill the gap | 27 |
+| count them | 13 |
+| join them up | 11 |
+| take aim / build it | **0** |
+
+Sixty-one of seventy-seven kid lessons are nothing but four buttons. Per level
+it is worse than the total suggests: **level 2 has exactly one lesson with
+anything to touch on it** (`patterns`), and level 3 has only `place`.
+
+`lessons/src/run.rs` works round this — `/learn?topic=mixed` assembles a lesson
+from touch rounds borrowed across the shelf — but a run can only hand out what
+exists. **The standing job is to give lessons touch rounds**, level 2 first.
+`a_run_cannot_offer_what_the_shelf_does_not_hold` fails the day a kid-track
+aiming or building round is written, which is the reminder to widen the run.
+
+The owner's phrase for this, 30 Dec: *"instead of same question repeating"*. He
+did not mean the numbers. He meant that his son taps one of four buttons
+whatever the lesson is.
+
+**When adding a kid round, prefer a gesture over a verdict.** `tally`, `place`,
+`fill`, `pairs` and `aim` all exist, all have renderers, all have benches in
+`learn.js`, and all are cheaper to write than another four-button round because
+the answer is read off the figure rather than invented alongside it.
+
+#### Two traps this turned up, both now held by a test
+
+- **`day.json` is assembled by pushing strings, and each caller owns the comma
+  in front of its own field.** Adding one without it emits valid-looking text
+  that `JSON.parse` refuses, and the page cannot start. No Rust test saw it:
+  they all inspect structures, never the text the browser parses.
+  `the_whole_day_is_json_that_parses` in `web/src/learn.rs` does.
+- **`practise()` dropped `&level=`**, so "practise more" quietly served level 1
+  to everybody. Invisible on an ordinary lesson (`by_slug` ignores the level)
+  and decisive on a run.
+
 #### Where the story plugs in, for whenever he brings one
 
 He is writing it and asked to be told when we are ready to integrate. The
