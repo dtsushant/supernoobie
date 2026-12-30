@@ -389,9 +389,30 @@ fn served(html: &'static str) -> impl IntoResponse {
             .replace("/make.js", &format!("/make.js?v={v}"))
             .replace("/make.css", &format!("/make.css?v={v}"))
             .replace("/play.js", &format!("/play.js?v={v}"))
-            .replace("/gap.js", &format!("/gap.js?v={v}")),
+            .replace("/gap.js", &format!("/gap.js?v={v}"))
+            // Pages that write `?v=ASSETS` themselves. **This line was
+            // missing and nothing said so**: the literal text shipped as the
+            // version, so /flap.js went out as `?v=ASSETS` with a year of
+            // immutable caching behind it -- a URL that can never change,
+            // which means a returning visitor pinned to yesterday's script
+            // for a year. It looked right in every browser that had never
+            // been there before, which is every browser in testing.
+            .replace("v=ASSETS", &format!("v={v}")),
     )
 }
+
+/// Every page this server serves, for the checks that have to see all of them.
+#[cfg(test)]
+const PAGES: &[(&str, &str)] = &[
+    ("home.html", include_str!("../static/home.html")),
+    ("index.html", include_str!("../static/index.html")),
+    ("learn.html", include_str!("../static/learn.html")),
+    ("make.html", include_str!("../static/make.html")),
+    ("play.html", include_str!("../static/play.html")),
+    ("flap.html", include_str!("../static/flap.html")),
+    ("noise.html", include_str!("../static/noise.html")),
+    ("listen.html", include_str!("../static/listen.html")),
+];
 
 async fn home() -> impl IntoResponse {
     served(include_str!("../static/home.html"))
@@ -2157,6 +2178,49 @@ fn verb(name: &str) -> Option<Action> {
 // ===========================================================================
 #[cfg(test)]
 mod tests {
+    /// No page may ship an asset without a version on it.
+    ///
+    /// Scripts and stylesheets go out with a year of immutable caching, so a
+    /// URL that does not change is a URL that can never be updated. Both ways
+    /// of getting that wrong have now happened: a file missing from the list
+    /// in `served` goes out bare, and a page writing `?v=ASSETS` when nothing
+    /// substitutes `ASSETS` goes out with the word itself as the version.
+    /// Neither shows up in a browser that has never visited before.
+    #[test]
+    fn every_page_versions_every_asset_it_asks_for() {
+        let v = super::assets_version();
+        for (name, html) in super::PAGES {
+            let out = html
+                .replace("/app.js", &format!("/app.js?v={v}"))
+                .replace("/app.css", &format!("/app.css?v={v}"))
+                .replace("/learn.js", &format!("/learn.js?v={v}"))
+                .replace("/learn.css", &format!("/learn.css?v={v}"))
+                .replace("/home.css", &format!("/home.css?v={v}"))
+                .replace("/figure.js", &format!("/figure.js?v={v}"))
+                .replace("/cutout.js", &format!("/cutout.js?v={v}"))
+                .replace("/make.js", &format!("/make.js?v={v}"))
+                .replace("/make.css", &format!("/make.css?v={v}"))
+                .replace("/play.js", &format!("/play.js?v={v}"))
+                .replace("/gap.js", &format!("/gap.js?v={v}"))
+                .replace("v=ASSETS", &format!("v={v}"));
+            assert!(
+                !out.contains("ASSETS"),
+                "{name} still says ASSETS after being served -- the version was never put in"
+            );
+            for piece in out.split(&['"', '\''][..]) {
+                let is_asset = piece.starts_with('/')
+                    && (piece.contains(".js") || piece.contains(".css"))
+                    && !piece.starts_with("//");
+                if is_asset {
+                    assert!(
+                        piece.contains("?v="),
+                        "{name} asks for {piece} with no version, and it is cached for a year"
+                    );
+                }
+            }
+        }
+    }
+
     use super::*;
 
     /// ★ Every verb the browser can name is one the studio knows. A button
