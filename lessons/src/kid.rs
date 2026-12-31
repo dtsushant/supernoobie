@@ -1092,10 +1092,18 @@ fn tens_and_ones(s: &mut Seed) -> Lesson {
             ));
         } else if i == 4 {
             let add = s.between(2, 9);
-            rounds.push(Round::numeric(
+            // A FILL round (2026-12-31): the sum is the bright `?` gap already
+            // drawn on the line, so the child drops the tile that belongs there
+            // rather than picking a button -- the same gesture `number_track` and
+            // `multiples` use. The two other tiles are the next stones up the
+            // line (the answer plus one or two), the slip of counting the start
+            // stone or over-hopping, and both sit on ticks the figure really
+            // draws. Level 3 had only `negatives` with anything to touch; this
+            // gives it a second.
+            rounds.push(Round::fill(
                 s,
                 format!("What is {n} + {add}?"),
-                Some(Visual::Line {
+                Visual::Line {
                     from: (n - 2) as f64,
                     to: (n + add + 2) as f64,
                     step: 1.0,
@@ -1103,9 +1111,8 @@ fn tens_and_ones(s: &mut Seed) -> Lesson {
                         Mark { at: n as f64, label: n.to_string(), tone: Tone::Subject },
                         Mark { at: (n + add) as f64, label: "?".into(), tone: Tone::Key },
                     ],
-                }),
-                n + add,
-                &[n + add + 10, n + add + 1, n + add + 2],
+                },
+                &[n + add, n + add + 1, n + add + 2],
                 format!(
                     "{}. Only the ones changed: {ones} + {add} = {}. {}",
                     n + add,
