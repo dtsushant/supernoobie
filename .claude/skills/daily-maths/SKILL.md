@@ -655,6 +655,56 @@ the answer is read off the figure rather than invented alongside it.
   to everybody. Invisible on an ordinary lesson (`by_slug` ignores the level)
   and decisive on a run.
 
+### Walking to a panel is still clicking a button -- 31 Dec
+
+The walkable world shipped, and the owner's next note was: *"its better looks
+right, now needs the mechanic correct, instead of clicking it maybe moves
+around to get collect the number from the surroundings."*
+
+**The second miss is subtler than the first, and it is the one worth
+remembering.** Replacing the console with a world fixed the *framing* and left
+the *interaction* alone: you still walked up to a thing, a panel opened, and
+you tapped a number in it. The world had become a corridor between five
+worksheets. A theme is not a mechanic, and neither is a camera.
+
+The test for whether an interaction is real: **can the number be wrong in a way
+that is physical?** Tapping "5" of four options cannot. Arriving at a thing
+carrying five stars when it wanted six can -- it does not take them, and you
+walk back.
+
+Rules that came out of rebuilding it as gather-and-deliver:
+
+- **Make the quantity be the object, and let the arithmetic fall out of what
+  objects are worth.** One verb -- walk -- gives counting (stars worth one),
+  addition (cards worth their face), difference (spare fins against sockets
+  already filled) and constrained sums (scoops of 2 / 1 / 3) with no second
+  mechanic anywhere.
+- **Check that the world cannot force a mistake.** The cards lie across the
+  only path to the place that wants them; swept up on contact, every route
+  arrives over the target and there is no winning move. Anything with spares
+  has to be taken deliberately. `you_cannot_be_forced_to_pick_up_too_much`
+  adds up what is unavoidable and compares it to what is asked -- it found a
+  trap I would have shipped.
+- **Let the count set the size of the world, not the other way round.** The
+  first layout fixed the gaps and squeezed however many things were wanted
+  into them, so the more there were to count the harder they were to count one
+  at a time. Backwards. Now a world wanting nine stars is a longer walk than
+  one wanting three.
+- **Draw every quantity one way: pips in rows of five, numeral alongside.**
+  Pips alone teach no digits; a digit alone means nothing to a non-reader.
+  Together the digit is labelled by the amount it names. Size the block to
+  whatever it sits on -- laying pips out rightwards from an origin ran a card
+  worth five off its own edge and dropped the numeral into the night sky.
+- **Hang a label off the thing's own height, never a fixed one.** A constant
+  put the gas chamber's pips behind the gas chamber's pipe.
+- **Repaint, then flash.** `paintProps` replaces the node a flash animation
+  sits on, so flashing first throws it away in the same tick -- the same bug
+  the console had with its explanations.
+
+**Failure has to be a mess, not a verdict.** Too many handed back onto the
+ground where they were; too much in the tank fizzes it to nothing. Both cost a
+stroll and neither says anybody was wrong.
+
 ### A theme painted on a worksheet is still a worksheet — 31 Dec
 
 Built the owner's rocket mission as a ten-sheet console with a fuel gauge. He

@@ -20,13 +20,26 @@ NET="${LUDO_NET:-web}"
 # certificates, nothing else on the box. The default is the other case: sharing
 # a host, where something else already holds 80 and 443.
 COMPOSE="${COMPOSE:-deploy/docker-compose.yml}"
-SSH=(ssh -i "$KEY" -o ConnectTimeout=20)
+# **Keep the channel alive while the server is quiet.**
+#
+# The remote step compiles the whole workspace and sends nothing back for
+# several minutes. A silent TCP connection is exactly what an intermediate
+# firewall or NAT reaps, and on 2026-12-31 one did: thirteen minutes into the
+# build, "Connection reset by peer", and the deploy stopped with the previous
+# version still serving. Nothing was wrong with the code or the server; the
+# link had simply been quiet too long.
+#
+# A keepalive every 20 seconds gives the connection something to say, and
+# tolerating 15 missed replies means a genuinely busy box has five minutes to
+# answer before we give up on it.
+SSH=(ssh -i "$KEY" -o ConnectTimeout=20 -o ServerAliveInterval=20 -o ServerAliveCountMax=15)
+SCP_KEEPALIVE=(-o ServerAliveInterval=20 -o ServerAliveCountMax=15)
 
 echo "packing"
 tar --exclude=target --exclude=.git --exclude='*.png' -czf /tmp/ludo_src.tgz .
 
 echo "shipping to $HOST"
-scp -i "$KEY" -q /tmp/ludo_src.tgz "$HOST:/tmp/ludo_src.tgz"
+scp -i "$KEY" "${SCP_KEEPALIVE[@]}" -q /tmp/ludo_src.tgz "$HOST:/tmp/ludo_src.tgz"
 
 # The build takes a few minutes -- it compiles the workspace on the server --
 # so anything wrapping this needs a longer patience than a shell's default.
