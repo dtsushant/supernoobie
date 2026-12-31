@@ -8518,11 +8518,36 @@ fn near_doubles(s: &mut Seed) -> Lesson {
     // Five distinct doubles-bases, so no two rounds lean on the same double and
     // every sum is different. 4..=9 keeps both rows inside a drawable frame. See
     // `Seed::spread`.
-    let bases = s.spread(4, 9, 5);
+    let mut bases = s.spread(4, 9, 5);
+    // The opening round is a COUNTING one (added 2026-12-31): before a child is
+    // asked to STEP from a double they build one with a finger, touching every
+    // dot in a two-row block, so the fact they are about to lean on starts as
+    // something counted rather than recalled -- which is the whole move of the
+    // lesson. The smallest base is pulled to the front so that count is the
+    // gentlest (two rows of four is eight dots); the rest keep their order, so
+    // the anchor at position 2 and the disguise at position 4 are untouched and
+    // every sum stays distinct (one even count-double, two even doubles, two odd
+    // near-doubles -- evens and odds never collide). Level 2 gains another lesson
+    // with something to touch, after `multiples`, `doubles`, `arrays` and
+    // `double-to-multiply`.
+    let smallest = (0..5).min_by_key(|&k| bases[k]).unwrap();
+    bases.swap(0, smallest);
     let mut rounds = Vec::new();
     for (i, &n) in bases.iter().enumerate() {
         let dbl = 2 * n;
         match i {
+            // Count the double out, finger on every dot. The number landed on IS
+            // the double the rest of the lesson leans on.
+            0 => rounds.push(Round::count(
+                format!("Touch every dot. Two rows of {n}."),
+                Visual::Dots { rows: 2, cols: n as u32, lit: dbl as u32, pair: false, struck: 0 },
+                format!(
+                    "{dbl}. Two equal rows of {n}, counted out: {n} and {n} again is {dbl}. That is \
+                     a DOUBLE, and doubles are the sums worth knowing on sight, because so many \
+                     others sit right beside one. You built this one by hand; the rounds below take \
+                     a double like it and nudge it by one."
+                ),
+            )),
             // The anchor: the plain double, named as the fact to lean on.
             2 => rounds.push(Round::numeric(
                 s,
