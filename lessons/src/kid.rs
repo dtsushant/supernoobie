@@ -4068,15 +4068,20 @@ fn multiples(s: &mut Seed) -> Lesson {
                 }
             }))
             .collect();
-        rounds.push(Round::numeric(
+        // A FILL round since 2026-12-31: the hidden multiple is the bright `?`
+        // gap already drawn on the line, so instead of picking one of four
+        // buttons the child drops the tile that belongs onto the empty stone.
+        // The owner watched his four-year-old tap buttons whatever the lesson
+        // was and asked for the gesture he actually likes -- "fil in the missing
+        // part" -- and this figure was already built for it. Step n, so every
+        // tick is a step and the lit multiples sit on them; the two distractor
+        // tiles (answer +/- 1) are numbers you never land on counting in n, which
+        // is exactly what the `why` sends the child back to the line to see.
+        rounds.push(Round::fill(
             s,
             format!("These are the multiples of {n}. Which number is hidden?"),
-            // Step n, so every tick is a step and the lit dots sit on them; the
-            // two distractors (answer +/- 1) fall between ticks, visibly off the
-            // count.
-            Some(Visual::Line { from: 0.0, to: (6 * n) as f64, step: n as f64, marks }),
-            answer,
-            &[answer - 1, answer + 1],
+            Visual::Line { from: 0.0, to: (6 * n) as f64, step: n as f64, marks },
+            &[answer, answer - 1, answer + 1],
             format!(
                 "{answer}. Read the lit numbers as a chant -- {n}, {}, {} -- and the hidden one \
                  keeps the step of {n} going, so it is {answer} ({k} lots of {n}). The numbers \
