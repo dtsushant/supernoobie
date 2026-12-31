@@ -655,6 +655,52 @@ the answer is read off the figure rather than invented alongside it.
   to everybody. Invisible on an ordinary lesson (`by_slug` ignores the level)
   and decisive on a run.
 
+### Play it, do not read it — 31 Dec
+
+`/mission` is ten steps with state carried between them, done on the owner's
+floor with a paper rocket. Three of its bugs were invisible to inspection and
+fell straight out of *simulating a player*, which is now the standing way to
+check anything with a flow through it.
+
+**Write the simulation before you trust the design.** `scripts/check-mission.mjs`
+flies every mission two ways:
+
+- **sensibly** — always the biggest burn that does not overshoot. If this
+  cannot land, the design is broken.
+- **recklessly** — fill the cup to the brim, never learn. This does **not**
+  assert a landing: a pure brim-filler provably cannot land on most missions,
+  because from a checkpoint it just overshoots to the same checkpoint. Asserting
+  it lands is testing a strawman. It asserts *nothing breaks* — no negative
+  resource, nothing off the board, never a state with no legal move.
+- and a **random child**, seeded. This one must land, because a mission a child
+  cannot stumble into is too fiddly for the person it was built for.
+
+**The flaw only the simulation could find.** The first rule was that an
+overshoot cost the fuel *and* sent the rocket back. Reading it, that is
+obviously fine. Flying it: 141 scoops spent to travel 15 spaces, 94 wasted,
+five trips to the kitchen — a child sitting on a checkpoint overshooting over
+and over, punished twice for one mistake. **Print the trace, do not just assert
+on the outcome**; the pattern in the log is what names the problem.
+
+Two traps either side of it:
+
+- **Bound a generated number on both sides.** The cup was picked from its upper
+  bound only (`2*cup < moon`, so three burns are needed) and the lower bound
+  was never written, so a Moon at 18 could draw a cup of 3 and nine spaces of
+  reach. Every generated quantity needs both the thing that makes it
+  interesting *and* the thing that makes it possible.
+- **A page that re-renders after an answer throws the answer away.** The
+  console called `render()` from its `done()` so the gauges would move;
+  `render()` rebuilt the sheet, which built a fresh `why`, so the explanation
+  was appended and discarded in the same tick. Keep handles on the few things
+  that change and refresh those in place.
+
+**And drive the real browser.** Chrome headless over CDP (`--remote-debugging-port`
+plus node's global `WebSocket`) clicks through all ten steps and screenshots
+them. That is what caught `shot.across` — the field `/play/hop.json` returns is
+`clears`, and a silently-undefined property renders as nothing rather than as
+an error.
+
 #### Where the story plugs in, for whenever he brings one
 
 He is writing it and asked to be told when we are ready to integrate. The
