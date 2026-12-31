@@ -133,6 +133,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, still_the_same),
     (1, count_on_in_twos),
     (1, count_in_fours),
+    (1, count_back_in_twos),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4089,6 +4090,89 @@ fn count_on_in_twos(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Counting in twos hops two along the line each time, landing only on the even \
                    numbers and skipping the odd ones between."
+            .into(),
+    }
+}
+
+/// Counting BACK in twos, laid out on the number line (new 2026-12-31). The
+/// downward twin of `count-on-in-twos`, and a separate skill rather than the same
+/// one read right-to-left: nearly every child can sing the twos going up long
+/// before they can say them coming down, exactly as `count-back` is its own
+/// lesson beside counting on by ones. This is the pair of that pair -- twos, not
+/// ones -- and it is the counting that every "take two away" and every even
+/// subtraction is really made of.
+///
+/// The known stops are the three HIGHEST numbers and the gap is the next one
+/// DOWN, so the figure reads as a descent (unlike `count-on-in-twos`, whose gap
+/// floats anywhere in the window). Each hop down is two, so the count lands only
+/// on the even numbers and steps over the odd ones -- which is why `next + 1`,
+/// the odd number just above the gap, is offered as a tile that does not fit.
+///
+/// A fill round, not four buttons: the gesture the owner's four-year-old actually
+/// reaches for. Same machinery `number-track`, `count-back` and `count-on-in-twos`
+/// use, so no new figure kind and the tiles are sized for a small finger. The
+/// level-1 promise holds -- a child who does not trust the pattern can count the
+/// stops along the line and land on the empty one.
+fn count_back_in_twos(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct step-counts `k`, so every top `2k` -- and so every figure and
+    // every answer -- is different. `k` starts at 4 so the gap (`2k - 6`) never
+    // falls below 2: a four-year-old meets no negative here, that waits for
+    // `below_zero` at level 3. See `Seed::spread`.
+    let steps = s.spread(4, 9, 5);
+    for &k in steps.iter() {
+        let top = 2 * k;
+        let next = top - 6; // three hops of two below the top -- the bright gap
+        // The three highest stops written in, the next one down left blank, so
+        // the eye runs downward into the gap.
+        let marks = vec![
+            Mark { at: top as f64, label: top.to_string(), tone: Tone::Quiet },
+            Mark { at: (top - 2) as f64, label: (top - 2).to_string(), tone: Tone::Subject },
+            Mark { at: (top - 4) as f64, label: (top - 4).to_string(), tone: Tone::Subject },
+            Mark { at: next as f64, label: "?".into(), tone: Tone::Key },
+        ];
+        rounds.push(Round::fill(
+            s,
+            "Count back in twos. Next?",
+            // A line stepping by two, one stop below the gap and one above the top
+            // so the row is not cut off at its ends. The hidden stop is the `?`
+            // mark, so `Round::fill` reads the answer straight off the figure.
+            Visual::Line { from: (next - 2) as f64, to: (top + 2) as f64, step: 2.0, marks },
+            // `next + 1` is the odd number the twos count hops over on the way
+            // down; `next - 2` took one hop too many. Both are the real slips, and
+            // both stay clear of the answer.
+            &[next, next + 1, next - 2],
+            format!(
+                "{next}. Going down, each hop takes away two, so after {} the count lands on \
+                 {next}, never on {} -- that odd number is one the twos jump straight over. If \
+                 you lose your place, put a finger on {} and hop two stones to the left; where it \
+                 lands is the answer. Counting down in twos is what taking two away again and \
+                 again really is.",
+                top - 4,
+                next + 1,
+                top - 4
+            ),
+        ));
+    }
+    Lesson {
+        slug: "count-back-in-twos".into(),
+        title: "The twos, going down".into(),
+        hook: "Eight, six, four... which stop comes next going down?".into(),
+        idea: vec![
+            "The numbers on this line go DOWN in twos: 8, 6, 4. One stop is covered up. Say the \
+             twos backwards along the line and the missing one is the next number you reach."
+                .into(),
+            "Counting down in twos is its own skill, and a harder one than counting up -- the \
+             up-song is the one every child learns first. It is worth practising out loud, \
+             because every 'take two away' and every even number counted backwards is made of \
+             it. Each hop is two, so the count only ever lands on the even numbers and skips the \
+             odd ones in between, just as counting UP in twos did; this is the same ladder, \
+             climbed down instead of up."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Going down in twos, each hop takes away two and lands on the next even number \
+                   -- one hop of two to the left on the line."
             .into(),
     }
 }

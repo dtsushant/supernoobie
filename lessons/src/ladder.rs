@@ -101,6 +101,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("hops", &["how-many"]),
     ("count-in-twos", &["how-many"]),
     ("count-on-in-twos", &["count-in-twos", "number-track"]),
+    ("count-back-in-twos", &["count-on-in-twos", "count-back"]),
     ("count-in-threes", &["how-many"]),
     ("number-track", &["one-more-one-less"]),
     ("count-back", &["one-more-one-less"]),
