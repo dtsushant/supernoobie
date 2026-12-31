@@ -566,11 +566,45 @@ fn arrays(s: &mut Seed) -> Lesson {
     // Every rectangle worth drawing, shuffled once and dealt from. Drawing the
     // sides independently each round gave "3 rows of 2" twice in one lesson.
     let cases: Vec<(i64, i64)> = (2..=6).flat_map(|r| (2..=7).map(move |c| (r, c))).collect();
-    let deal = s.order(cases.len());
+    let mut deal = s.order(cases.len());
+    // The opening round is a COUNTING one (added 2026-12-31): before a child is
+    // asked to KNOW `r` × `c` they touch the whole rectangle out, dot by dot, so
+    // the product starts as something done with a finger rather than a button
+    // guessed -- which is exactly the move this lesson's own `why` already tells
+    // them to make ("count one row, then count it `r` times"). The smallest of
+    // the six dealt rectangles is pulled to the front so the count is the
+    // gentlest on offer; the other five keep their dealt order, so every figure
+    // and answer stays distinct and the commutative round at position 4 is
+    // untouched. Level 2 had only `patterns`, then `multiples` (fill) and
+    // `doubles` (count) before this made a fourth with something to touch.
+    let smallest = (0..6)
+        .min_by_key(|&k| {
+            let (r, c) = cases[deal[k]];
+            r * c
+        })
+        .unwrap();
+    deal.swap(0, smallest);
     for i in 0..6 {
         let (r, c) = cases[deal[i]];
         let right = r * c;
-        if i == 4 {
+        if i == 0 {
+            rounds.push(Round::count(
+                format!("Touch every dot. {r} rows of {c}."),
+                Visual::Dots {
+                    rows: r as u32,
+                    cols: c as u32,
+                    lit: right as u32,
+                    pair: false, struck: 0,
+                },
+                format!(
+                    "{right}. You counted it rather than knowing it, and that is the whole \
+                     point: {r} rows of {c} is {r} × {c} = {right}. A times table is just a \
+                     rectangle of dots you can always count if you forget the answer. Count \
+                     one row -- that is {c} -- then count it {r} times and you land on the \
+                     same {right}."
+                ),
+            ));
+        } else if i == 4 {
             // The commutative round. The point of drawing it as a rectangle is
             // that turning the page is the proof.
             rounds.push(Round::numeric(
