@@ -1,65 +1,65 @@
 // ===========================================================================
-// quest.js -- a world you walk about in, gathering the numbers off the ground.
+// quest.js -- a world with height and depth, gathered by jumping about in it.
 //
-// ## Two corrections, both from the owner, both on 2026-12-31
+// ## Three corrections, all from the owner, all worth keeping
 //
-// The first version was a launch console: ten sheets of paper and a number to
-// click on each. *"its a list of reading long paragraph and clicking on no. on
-// several screen."* So it became a world with a character you walk about.
+// 1. A launch console: *"its a list of reading long paragraph and clicking on
+//    no. on several screen."* So it became a world you walk about.
+// 2. *"instead of clicking it maybe moves around to get collect the number
+//    from the surroundings."* Walking up to a thing and having a panel open
+//    is still clicking a number, so the panels went and everything became
+//    something you gather by walking over it.
+// 3. *"The game needs up down arrow or wasd to move around space to fart and
+//    jump, the current is a 2d layout, lets try to bring the 3d aspect, for
+//    now jump across multiple platform to collect items."*
 //
-// He looked at that and said: *"its better looks right, now needs the mechanic
-// correct, instead of clicking it maybe moves around to get collect the number
-// from the surroundings."* Right again -- walking up to a thing and having a
-// panel open **is still clicking a number**. The world had quietly become a
-// corridor between five worksheets.
+// So the world now has two axes it did not have.
 //
-// ## So: there are no panels in this file.
+// **Height.** The cards and the spare fins sit on ledges, and getting to one
+// is a jump. That is a better question than it sounds: choosing which two
+// cards make seven is now choosing which two platforms to jump to, so the
+// arithmetic is the route rather than a thing you answer about the route.
 //
-// There is one verb. You walk. Everything else follows from where you are:
+// **Depth.** Three lanes, changed with up and down. Not free movement in two
+// dimensions -- a four-year-old steering in a plane while also jumping is a
+// child wedged in a corner -- but three is enough for a world to have a front
+// and a behind.
 //
-//   * walk over a loose thing  -> it goes in your pocket
-//   * walk into a place        -> it takes your pocket, if your pocket is right
-//   * walk into the pad ready  -> the rocket goes
+// ## The perspective is real
 //
-// Nothing is asked and nothing is marked. A place that wants six and is
-// offered four does not take them, and says so by not taking them. A place
-// offered nine spits all nine back onto the ground where they came from, which
-// is a mess rather than a verdict, and costs a stroll.
-//
-// ## Numerals are always shown beside the quantity they name
-//
-// Every count in this world is drawn as PIPS -- in rows of five, because five
-// is what a small person can see without counting -- with the numeral next to
-// them. Pips alone teach no digits; a digit alone means nothing to someone who
-// cannot read. Together, the digit is labelled by the thing itself.
+// Each lane is drawn through an actual pinhole divide, `D / (D + z)`, about
+// the camera's eye: the same division as `render3.rs`, which is the whole of
+// perspective and the thing every other awkwardness in 3-D follows from.
+// Lanes are painted far to near, which is the painter's algorithm. It is one
+// multiply per lane and it is not a fake.
 //
 // ## What this file is allowed to decide
 //
-// Walking, drawing and animating. `lessons::quest` owns how wide the world is,
-// where every single thing lies, what each is worth, what each place accepts,
-// and the guarantee that what is lying about can make what is asked for.
+// Drawing, and which key does what. **Not the physics**: `g`, the jump, what
+// a fart adds and how many you get all arrive in the JSON from
+// `lessons::quest`, which used them to prove every ledge can be reached --
+// and `web` cross-checks that arithmetic against `physics::hop::Hop`. The
+// update below is `y += v dt - g dt^2 / 2` and `v -= g dt`, which is *exact*
+// for constant acceleration, so this is the same physics and not a lookalike.
 // ===========================================================================
 (function () {
   'use strict';
 
   const NS = 'http://www.w3.org/2000/svg';
-  // **The ground is y = 0 and up is negative, everywhere.**
-  //
-  // The first draft put the ground part-way down a fixed box and converted
-  // through a `Y()` helper. Two shapes were then written with up as positive
-  // and came out pointing through the floor. Anchoring on the ground means
-  // every shape is written with negative y for up and there is nothing to
-  // convert.
-  const DIRT = 2.6; // metres of ground showing under the horizon
+  // The ground is y = 0 and up is NEGATIVE on screen, positive in the world.
+  // Screen y is `-worldY` and the conversion happens only where a transform
+  // is written, never inside the physics.
+  // How much ground shows below the floor line. It is what lifts the world
+  // clear of the thumb pad: the player's feet must never be under your thumb.
+  const DIRT = 3.0;
   let VIEW_W = 10;
-  let VIEW_H = 9; // recomputed from the element's shape
-  const WALK = 5.2; // metres a second
-  // How close you have to be to pick a thing up. Rust keeps everything of one
-  // pocket at least 0.9m apart (`loose_things_stay_a_stride_apart`), so this
-  // has room to be generous without ever sweeping up two at once.
-  const GRAB = 0.45;
-  // How close you have to be for a place to notice you.
-  const NEAR = 1.4;
+  let VIEW_H = 9;
+  // How close to pick a thing up arrives in `move.grab` from Rust, because
+  // it is the number that decides whether a ledge carrying a card still has
+  // somewhere clear to land on the way past.
+  const NEAR = 1.4; // how close for a place to notice you
+  const EYE = 2.4; // camera eye height, metres
+  const DEPTH = 15.0; // how far the camera stands back from the middle lane
 
   const s = (name, attrs, ...kids) => {
     const n = document.createElementNS(NS, name);
@@ -84,73 +84,94 @@
   };
   const txt = (t) => document.createTextNode(String(t));
 
-  // -- the noise ------------------------------------------------------------
-  // Lifted wholesale from flap.js: decoded once and replayed from memory,
-  // because a fart that arrives after the fart is not a sound effect.
+  // -- noises ---------------------------------------------------------------
+  //
+  // Every one of these is SYNTHESISED by `sound::kit` from a strength, not
+  // recorded: "a ball dropped from a table and one nudged off a step make the
+  // same event and must not make the same noise, or the ear learns to ignore
+  // both." Fetched once, decoded once, replayed from memory -- a sound that
+  // arrives after the thing that caused it is not a sound effect.
   let audio = null;
-  let farts = [];
+  const heard = new Map();
+  const WANTED = [
+    ['fart', '/fart.wav?push=0.45'],
+    ['fart2', '/fart.wav?push=0.75'],
+    ['fart3', '/fart.wav?push=1.0'],
+    ['land', '/sfx/bounce.wav?strength=0.45'],
+    ['thud', '/sfx/bounce.wav?strength=0.9'],
+    ['take', '/sfx/tap.wav'],
+    ['gave', '/sfx/home.wav'],
+    ['nope', '/sfx/cut.wav'],
+    ['step', '/sfx/step.wav'],
+  ];
   async function loadNoises() {
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
       audio = new Ctx();
-      farts = await Promise.all(
-        [0.4, 0.7, 1.0].map(async (p) => audio.decodeAudioData(await (await fetch('/fart.wav?push=' + p)).arrayBuffer()))
+      await Promise.all(
+        WANTED.map(async ([name, url]) => {
+          try {
+            const buf = await (await fetch(url)).arrayBuffer();
+            heard.set(name, await audio.decodeAudioData(buf));
+          } catch (e) {
+            /* one missing noise is not a broken game */
+          }
+        })
       );
     } catch (e) {
-      farts = []; // a silent game is still a game
+      /* a silent game is still a game */
     }
   }
-  function parp(n) {
-    if (!audio || !farts.length) return;
+  function noise(name, gain) {
+    if (!audio || st.muted || !heard.has(name)) return;
     if (audio.state === 'suspended') audio.resume();
     const src = audio.createBufferSource();
-    src.buffer = farts[Math.min(farts.length - 1, n | 0)];
-    src.connect(audio.destination);
+    src.buffer = heard.get(name);
+    const g = audio.createGain();
+    g.gain.value = gain === undefined ? 1 : gain;
+    src.connect(g);
+    g.connect(audio.destination);
     src.start();
   }
 
   // -- state ----------------------------------------------------------------
   const app = document.getElementById('quest');
   let Q = null;
+  let P = null; // the movement constants, from Rust
   const st = {
-    at: 0, // where the character is standing
-    going: null, // where they are walking to
+    at: 0,
+    y: 0, // height above the floor
+    vy: 0,
+    lane: 1,
     face: 1,
-    got: {}, // which places are finished, by index
-    pocket: {}, // what is being carried, by pocket name: array of worths
-    items: [], // the loose things, with a `gone` flag
-    on: null, // the pile currently being stood on, so a scoop is one scoop
-    tank: 0, // what is in the gas chamber
+    footing: null, // the ledge underfoot, null for the floor, false for air
+    farts: 0, // farts left before the feet are down again
+    going: null, // a tapped destination, for touch
+    got: {},
+    pocket: {},
+    items: [],
+    on: null,
+    tank: 0,
     flying: false,
+    muted: false,
+    music: false,
   };
-  let svg, world, person, rocket, things, camX = 0, camY = 0, last = 0;
+  const keys = Object.create(null);
+  let svg, world, laneG = [], person, rocket, camX = 0, camY = 0, last = 0;
 
   const held = (k) => (st.pocket[k] || []).reduce((a, b) => a + b, 0);
   const partsOn = () => Q.props.filter((p, i) => p.part && st.got[i]).length;
   const fuelled = () => Q.props.some((p, i) => p.fills && st.got[i]);
   const ready = () => partsOn() === 3 && fuelled();
+  const grounded = () => st.footing !== false;
+  const walking = () => !!(keys.ArrowLeft || keys.ArrowRight || keys.KeyA || keys.KeyD || st.going !== null);
 
-  // -- pips -----------------------------------------------------------------
-  //
-  // **The one way a quantity is ever drawn.** Rows of five, because five is
-  // what a small person can see at a glance without counting one-two-three,
-  // and the numeral beside them so the digit is labelled by the quantity it
-  // names rather than standing on its own meaning nothing.
-  // A quantity, drawn the one way a quantity is ever drawn here: the numeral on
-  // top, the pips under it in rows of at most `per`, the whole block CENTRED on
-  // the origin so a caller only has to say where the middle goes.
-  //
-  // Centring is not fussiness. The first version laid pips out rightwards from
-  // the origin and hung the numeral off the end, so a card worth five ran its
-  // pips off the edge of the card and dropped the numeral into the night where
-  // it was dark text on a dark sky. Anything drawn on a thing has to be sized
-  // by the thing.
+  // -- a quantity, the one way one is ever drawn ---------------------------
   function tally(n, lit, cls, per) {
     per = per || 5;
     const g = s('g', { class: 'tally ' + (cls || '') });
     const gap = 0.24;
-    const rows = Math.ceil(n / per);
     g.append(s('text', { x: 0, y: -0.3, class: 'numeral' }, txt(n)));
     for (let i = 0; i < n; i += 1) {
       const row = Math.floor(i / per);
@@ -163,42 +184,6 @@
           class: 'pip' + (i < lit ? ' lit' : ''),
         })
       );
-    }
-    // How far below the origin the block reaches, so a caller can clear it.
-    g.setAttribute('data-drop', (0.12 + (rows - 1) * gap + 0.1).toFixed(3));
-    return g;
-  }
-
-  // -- the loose things -----------------------------------------------------
-  function itemShape(it) {
-    const g = s('g', { class: 'item ' + it.look, transform: `translate(${it.at},${-it.up})` });
-    if (it.look === 'star') {
-      g.append(s('polygon', { points: starPoints(0.3), class: 'starshape' }));
-    } else if (it.look === 'card') {
-      // on a little post, at hand height. Three pips to a row, so nine still
-      // fits inside the face instead of running off the side of it.
-      g.append(s('line', { x1: 0, y1: 0, x2: 0, y2: it.up, class: 'post' }));
-      g.append(s('rect', { x: -0.52, y: -0.8, width: 1.04, height: 1.6, rx: 0.12, class: 'cardface' }));
-      const t = tally(it.worth, it.worth, 'oncard', 3);
-      t.setAttribute('transform', 'translate(0,-0.22) scale(0.86)');
-      g.append(t);
-    } else if (it.look === 'fin') {
-      g.append(s('polygon', { points: '-0.45,0 0.45,0 0.2,-0.5', class: 'finshape' }));
-    } else {
-      // A pile in the kitchen: a mound, and how much ONE scoop of it is worth,
-      // floating clear above it. The first version drew a mound nearly two
-      // metres across with its tally at head height, so the soda swallowed the
-      // character's legs and the numeral sat behind his skull.
-      const wide = 0.5 + it.worth * 0.06;
-      const high = wide * 1.1;
-      g.append(s('path', { d: `M${-wide},0 Q0,${-high * 2} ${wide},0 Z`, class: 'mound ' + it.look }));
-      if (it.look === 'vinegar') g.append(s('rect', { x: -0.14, y: -high - 0.5, width: 0.28, height: 0.5, rx: 0.07, class: 'bottle' }));
-      if (it.look === 'fart') g.append(s('circle', { cx: 0, cy: -high - 0.3, r: 0.22, class: 'puffmark' }));
-      const t = tally(it.worth, it.worth, 'onpile');
-      // Clear of a 1.8m head: you stand ON a pile to scoop it, so anything
-      // drawn at head height is drawn behind the person doing the scooping.
-      t.setAttribute('transform', `translate(0,${-high - 2.1})`);
-      g.append(t);
     }
     return g;
   }
@@ -213,14 +198,47 @@
     return p.join(' ');
   }
 
-  function paintThings() {
-    things.replaceChildren(...st.items.filter((it) => !it.gone).map(itemShape));
+  // -- the loose things -----------------------------------------------------
+  function itemShape(it) {
+    const g = s('g', { class: 'item ' + it.look, transform: `translate(${it.at},${-it.up})` });
+    if (it.look === 'star') {
+      g.append(s('polygon', { points: starPoints(0.3), class: 'starshape' }));
+    } else if (it.look === 'card') {
+      g.append(s('rect', { x: -0.52, y: -1.0, width: 1.04, height: 1.6, rx: 0.12, class: 'cardface' }));
+      const t = tally(it.worth, it.worth, 'oncard', 3);
+      t.setAttribute('transform', 'translate(0,-0.42) scale(0.86)');
+      g.append(t);
+    } else if (it.look === 'fin') {
+      g.append(s('polygon', { points: '-0.45,0 0.45,0 0.2,-0.5', class: 'finshape' }));
+    } else {
+      const wide = 0.5 + it.worth * 0.06;
+      const high = wide * 1.1;
+      g.append(s('path', { d: `M${-wide},0 Q0,${-high * 2} ${wide},0 Z`, class: 'mound ' + it.look }));
+      if (it.look === 'vinegar') g.append(s('rect', { x: -0.14, y: -high - 0.5, width: 0.28, height: 0.5, rx: 0.07, class: 'bottle' }));
+      if (it.look === 'fart') g.append(s('circle', { cx: 0, cy: -high - 0.3, r: 0.22, class: 'puffmark' }));
+      const t = tally(it.worth, it.worth, 'onpile');
+      t.setAttribute('transform', `translate(0,${-high - 2.1})`);
+      g.append(t);
+    }
+    return g;
+  }
+
+  function ledgeShape(l) {
+    const g = s('g', { class: 'ledge', transform: `translate(${l.at},${-l.top})` });
+    // Stubs, not posts to the ground. Legs drawn all the way down turn a
+    // world with eight ledges in it into a thicket of dashed lines with the
+    // player somewhere behind them.
+    const legs = Math.max(2, Math.round(l.wide / 1.4));
+    const deep = Math.min(0.9, l.top * 0.45);
+    for (let k = 0; k < legs; k += 1) {
+      const x = 0.25 + (k * (l.wide - 0.5)) / Math.max(1, legs - 1);
+      g.append(s('line', { x1: x, y1: 0, x2: x, y2: deep, class: 'ledgeleg' }));
+    }
+    g.append(s('rect', { x: 0, y: -0.26, width: l.wide, height: 0.26, rx: 0.08, class: 'ledgetop' }));
+    return g;
   }
 
   // -- the places -----------------------------------------------------------
-  //
-  // How tall each place's own artwork stands, in metres, so that what it wants
-  // and what it is called are hung above it rather than through it.
   const TOP = { nose: 1.5, body: 1.6, fins: 1.0, chamber: 3.4, pad: 3.5 };
 
   function propShape(p, i) {
@@ -246,21 +264,10 @@
       g.append(rocket);
       paintRocket();
     }
-
-    // **What it wants, as pips, lit by what you are carrying.**
-    //
-    // This is the whole instruction, and there is not a word in it. Nine dents
-    // on the nose cone; four of them light up as you walk towards it with four
-    // stars. The numeral rides alongside so the digit gets learnt by being
-    // next to the amount it means.
     if (!got && p.wants > 0) {
       const lit = p.fills ? st.tank : held(p.takes);
       const y = -(TOP[p.kind] + 0.95);
       if (p.fitted > 0) {
-        // The fins come part-fitted, so the question is how many MORE. The two
-        // counts sit side by side -- what is on in blue, what to bring in gold
-        // -- because that pair IS the subtraction, and putting one above the
-        // other would read as a total.
         const f = tally(p.fitted, p.fitted, 'already');
         f.setAttribute('transform', `translate(-0.95,${y}) scale(0.82)`);
         g.append(f);
@@ -274,21 +281,11 @@
       }
     }
     if (!got || p.kind === 'pad') {
-      // Clear of this thing's own head. A fixed height put the gas chamber's
-      // pips behind its own pipe, where they could not be counted at all.
       g.append(s('text', { x: 0, y: -(TOP[p.kind] + 1.95), class: 'tag' }, txt(p.name)));
     }
     return g;
   }
 
-  function paintProps() {
-    for (const old of world.querySelectorAll('.prop')) old.remove();
-    for (let i = 0; i < Q.props.length; i += 1) world.insertBefore(propShape(Q.props[i], i), person);
-  }
-
-  // The rocket, which gains a part each time one is finished. Missing parts are
-  // faint dashed outlines, so what is left to do is visible from across the
-  // world rather than written down anywhere.
   function paintRocket() {
     if (!rocket) return;
     const have = (k) => Q.props.some((p, i) => p.kind === k && st.got[i]);
@@ -303,6 +300,22 @@
     );
   }
 
+  // Everything that lives in a lane, repainted. Far lanes first, so nearer
+  // ones draw over them -- the painter's algorithm, which is all the depth
+  // sorting a world of three flat lanes needs.
+  function paintLanes() {
+    for (let n = 0; n < P.lanes; n += 1) {
+      const g = laneG[n];
+      g.replaceChildren();
+      g.append(s('rect', { x: -40, y: 0, width: Q.width + 120, height: 90, class: 'dirt' }));
+      g.append(s('line', { x1: -40, y1: 0, x2: Q.width + 80, y2: 0, class: 'floor' }));
+      for (const l of Q.ledges) if (l.lane === n) g.append(ledgeShape(l));
+      for (let i = 0; i < Q.props.length; i += 1) if (Q.props[i].lane === n) g.append(propShape(Q.props[i], i));
+      for (const it of st.items) if (!it.gone && it.lane === n) g.append(itemShape(it));
+      if (n === st.lane) g.append(person);
+    }
+  }
+
   // -- the pocket -----------------------------------------------------------
   const hud = h('div', { class: 'hud' });
 
@@ -313,22 +326,25 @@
       h('span', { class: 'chip' + (partsOn() >= 3 ? ' on' : '') }, '🔻'),
       h('span', { class: 'chip' + (fuelled() ? ' on' : '') }, '⛽'),
     ];
-    // Everything being carried, as the things themselves and their total. Tap
-    // it to put the lot back where it came from -- the way out of carrying too
-    // much, so no pocket is ever a dead end.
     const faces = { star: '⭐', card: '🔢', fin: '🔻', fuel: '🧪' };
     for (const k of ['star', 'card', 'fin', 'fuel']) {
       const n = held(k);
       if (!n) continue;
       kids.push(
-        h(
-          'button',
-          { class: 'pocket', type: 'button', title: 'put it all back', onclick: () => dropAll() },
-          faces[k],
-          h('b', null, n)
-        )
+        h('button', { class: 'pocket', type: 'button', title: 'put it all back', onclick: () => dropAll() }, faces[k], h('b', null, n))
       );
     }
+    // How many farts are left before the feet are down. Shown as the things
+    // themselves, because a number of farts is a number.
+    const puffs = h('span', { class: 'puffs' });
+    for (let i = 0; i < P.farts; i += 1) puffs.append(h('i', { class: 'puff' + (i < st.farts ? ' on' : '') }, '💨'));
+    kids.push(puffs);
+    kids.push(
+      h('button', { class: 'knob' + (st.muted ? '' : ' on'), type: 'button', title: 'sound', onclick: () => toggleSound() }, st.muted ? '🔇' : '🔊')
+    );
+    kids.push(
+      h('button', { class: 'knob' + (st.music ? ' on' : ''), type: 'button', title: 'music', onclick: () => toggleMusic() }, '🎵')
+    );
     hud.replaceChildren(...kids);
   }
 
@@ -342,67 +358,131 @@
     }
     st.pocket = {};
     st.on = null;
-    if (any) paintThings();
+    if (any) paintLanes();
     paintHud();
-    paintProps();
   }
 
-  // -- walking, which is the only verb --------------------------------------
-  function walkTo(x) {
-    if (st.flying) return;
-    st.going = Math.max(0.5, Math.min(Q.width - 1, x));
-    st.face = st.going < st.at ? -1 : 1;
-  }
+  // -- moving ---------------------------------------------------------------
+  //
+  // The update is exact, not approximate. For a constant acceleration,
+  //
+  //     y(t + dt) = y + v dt - g dt^2 / 2        v(t + dt) = v - g dt
+  //
+  // are both exactly right, which is why this agrees with the closed form
+  // `lessons::quest` used to prove the ledges reachable and with
+  // `physics::hop::Hop` that `web` checks it against. Plain Euler would drift
+  // from both and the game would be subtly harder than the level it promised.
+  function physics(dt) {
+    const wantLeft = keys.ArrowLeft || keys.KeyA;
+    const wantRight = keys.ArrowRight || keys.KeyD;
+    let dir = (wantRight ? 1 : 0) - (wantLeft ? 1 : 0);
 
-  function step(now) {
-    const dt = Math.min(0.05, (now - last) / 1000 || 0);
-    last = now;
+    // Touch: a tapped destination walks itself, and any key cancels it.
+    if (dir !== 0) st.going = null;
     if (st.going !== null) {
       const d = st.going - st.at;
-      const move = WALK * dt;
-      if (Math.abs(d) <= move) {
-        st.at = st.going;
-        st.going = null;
-      } else {
-        st.at += Math.sign(d) * move;
+      if (Math.abs(d) < 0.08) st.going = null;
+      else dir = Math.sign(d);
+    }
+    if (dir !== 0) {
+      st.at = Math.max(0.5, Math.min(Q.width - 1, st.at + dir * P.walk * dt));
+      st.face = dir;
+    }
+
+    const wasY = st.y;
+    st.y += st.vy * dt - 0.5 * P.g * dt * dt;
+    st.vy -= P.g * dt;
+
+    // Landing. Only while descending, and only down THROUGH the top of a
+    // ledge -- so you can jump up past one from underneath, which is what
+    // makes a stack of them a route rather than a ceiling.
+    let landed = null;
+    if (st.vy <= 0) {
+      for (const l of Q.ledges) {
+        if (l.lane !== st.lane) continue;
+        if (st.at < l.at - 0.25 || st.at > l.at + l.wide + 0.25) continue;
+        if (wasY >= l.top - 1e-9 && st.y <= l.top) {
+          if (!landed || l.top > landed.top) landed = l;
+        }
       }
     }
-    if (!st.flying) {
-      gather();
-      offer();
+    if (landed) {
+      st.y = landed.top;
+      st.vy = 0;
+      touchdown(landed);
+    } else if (st.y <= 0) {
+      st.y = 0;
+      st.vy = 0;
+      touchdown(null);
+    } else if (st.footing !== false && !overFooting()) {
+      // Walked off the end of whatever you were standing on.
+      st.footing = false;
     }
-    place();
-    if (st.going !== null) {
-      person.setAttribute(
-        'transform',
-        person.getAttribute('transform') + ` translate(0,${Math.abs(Math.sin(st.at * 3)) * -0.09})`
-      );
-    }
-    requestAnimationFrame(step);
   }
 
-  // Walk over a thing and it is yours -- unless Rust marks it `stop`, in which
-  // case you have to come to a halt on it.
-  //
-  // **That distinction is the difference between a game and a trap.** The
-  // cards lie directly across the only path to the body; swept up on contact,
-  // every route would arrive over the target with no winning move. So
-  // anything there are spares of is taken by standing on it, and only things
-  // you want all of come to you. `you_cannot_be_forced_to_pick_up_too_much`
-  // proves the sums work out; this is the half that honours them.
-  //
-  // A pile gives one scoop per arrival and not one per frame, so filling the
-  // tank is a series of trips to the kitchen, not a button held down.
+  function overFooting() {
+    if (st.footing === null) return st.y <= 0.0001;
+    const l = st.footing;
+    return l.lane === st.lane && st.at >= l.at - 0.25 && st.at <= l.at + l.wide + 0.25 && Math.abs(st.y - l.top) < 0.02;
+  }
+
+  function touchdown(l) {
+    if (st.footing === false) {
+      const hard = Math.min(1, Math.abs(st.vy) / 12);
+      noise(hard > 0.55 ? 'thud' : 'land', 0.5 + hard * 0.5);
+      paintHud();
+    }
+    st.footing = l;
+    st.farts = P.farts;
+  }
+
+  function leap() {
+    if (st.flying) return;
+    if (grounded()) {
+      st.vy = P.jump;
+      st.footing = false;
+      st.farts = P.farts;
+      noise('fart', 0.7);
+    } else if (st.farts > 0) {
+      // **A fart ADDS to your velocity**, which is why one on the way up is
+      // worth more than one at the top, and why mashing the button at the
+      // launch gets you highest. Nobody is told that.
+      st.vy += P.fart;
+      st.farts -= 1;
+      noise(st.farts === 0 ? 'fart3' : 'fart2', 0.9);
+    }
+    paintHud();
+  }
+
+  function shift(by) {
+    if (st.flying || !grounded()) return;
+    const want = Math.max(0, Math.min(P.lanes - 1, st.lane + by));
+    if (want === st.lane) return;
+    st.lane = want;
+    // Stepping across leaves whatever you were standing on behind, so you
+    // fall unless there is something under you in the new lane.
+    st.footing = false;
+    noise('step', 0.6);
+    paintLanes();
+  }
+
+  // -- gathering and giving -------------------------------------------------
   function gather() {
     let took = false;
     for (const it of st.items) {
-      if (it.gone) continue;
-      const near = Math.abs(it.at - st.at) <= GRAB;
+      if (it.gone || it.lane !== st.lane) continue;
+      // **How far up you can reach comes from Rust**, because `quest::REACH`
+      // is what `nothing_is_hung_where_it_cannot_be_got` used to decide where
+      // things could be hung. The page had its own `tall + 0.45`, which came
+      // to 2.25m against Rust's 2.7m -- so anything placed between the two was
+      // declared reachable by the proof and could not actually be taken. Two
+      // numbers meaning one thing is one number too many.
+      const near = Math.abs(it.at - st.at) <= P.grab && it.up >= st.y - 0.35 && it.up <= st.y + Q.reach;
       if (!near) {
         if (st.on === it) st.on = null;
         continue;
       }
-      if (it.stop && st.going !== null) continue; // still walking: not yours yet
+      if (it.stop && walking()) continue;
       if (it.pile) {
         if (st.on === it) continue;
         st.on = it;
@@ -410,23 +490,20 @@
         it.gone = true;
       }
       (st.pocket[it.pocket] = st.pocket[it.pocket] || []).push(it.worth);
-      if (it.look === 'fart') parp(1);
+      noise(it.look === 'fart' ? 'fart' : 'take', 0.8);
       took = true;
     }
     if (took) {
-      paintThings();
+      paintLanes();
       paintHud();
-      paintProps(); // the pips on the place ahead light up as you carry more
     }
   }
 
-  // Walk into a place and it takes what you are carrying, if what you are
-  // carrying is what it wants.
   function offer() {
     for (let i = 0; i < Q.props.length; i += 1) {
       const p = Q.props[i];
-      if (st.got[i]) continue;
-      if (Math.abs(p.at - st.at) > NEAR) continue;
+      if (st.got[i] || p.lane !== st.lane) continue;
+      if (Math.abs(p.at - st.at) > NEAR || st.y > 1.2) continue;
       give(i, p);
     }
   }
@@ -440,10 +517,6 @@
     if (bring === 0) return;
 
     if (p.fills) {
-      // The chamber ACCUMULATES: every delivery goes in, and going over the
-      // line fizzes the lot back to nothing. That is the one place where a
-      // partial delivery means anything, and the vinegar being worth one is
-      // what guarantees the line can always be hit from below.
       st.tank += bring;
       st.pocket.fuel = [];
       const over = st.tank > p.wants;
@@ -452,25 +525,17 @@
         finish(i, p);
         return;
       }
-      paintThings();
+      paintLanes();
       paintHud();
-      paintProps();
-      // After the repaint, never before: `paintProps` replaces the very node
-      // the flash is put on, so flashing first threw the animation away in the
-      // same tick -- the same bug the old console had with its explanations.
       if (over) fizz(p);
       return;
     }
 
-    if (bring === p.wants) {
-      finish(i, p);
-    } else if (bring > p.wants) {
-      // Too many. It does not take them and it does not say anything: it puts
-      // every one back exactly where it was lying. A mess, not a verdict.
+    if (bring === p.wants) finish(i, p);
+    else if (bring > p.wants) {
       dropAll();
       spit(p);
     }
-    // Too few is not an event. The pips show how far short, and you walk back.
   }
 
   function finish(i, p) {
@@ -478,24 +543,22 @@
     st.pocket = {};
     st.on = null;
     if (p.fills) st.tank = p.wants;
-    parp(0);
-    paintThings();
+    noise('gave', 1);
+    paintLanes();
     paintHud();
-    paintProps();
     paintRocket();
     flash(p, 'took');
   }
 
   function fizz(p) {
-    parp(2);
+    noise('nope', 1);
     flash(p, 'fizz');
   }
-
   function spit(p) {
+    noise('nope', 1);
     flash(p, 'fizz');
   }
 
-  // A thing that happens, rather than a thing that is said.
   function flash(p, cls) {
     const g = world.querySelector(`.prop[data-prop="${Q.props.indexOf(p)}"]`);
     if (!g) return;
@@ -505,12 +568,20 @@
 
   // -- the world ------------------------------------------------------------
   function build() {
-    svg = s('svg', {
-      viewBox: `0 0 ${VIEW_W} ${VIEW_H}`,
-      class: 'world',
-      role: 'img',
-      'aria-label': 'a world with a rocket to build in it',
-    });
+    svg = s('svg', { viewBox: `0 0 ${VIEW_W} ${VIEW_H}`, class: 'world', role: 'img', 'aria-label': 'a world with a rocket to build in it' });
+    // The gradient the sky is painted with. `quest.css` has asked for
+    // `url(#skygrad)` since the day the page was written and nothing has ever
+    // defined it -- an unresolvable paint falls back to none, silently, so the
+    // sky rect has been invisible the whole time and the page background was
+    // standing in for it. A Rust test now refuses to ship a colour that is not
+    // one, which is how this surfaced.
+    const defs = s('defs');
+    const grad = s('linearGradient', { id: 'skygrad', x1: 0, y1: 0, x2: 0, y2: 1 });
+    grad.append(s('stop', { offset: '0%', 'stop-color': '#05060f' }));
+    grad.append(s('stop', { offset: '55%', 'stop-color': '#121a3e' }));
+    grad.append(s('stop', { offset: '100%', 'stop-color': '#2a2550' }));
+    defs.append(grad);
+    svg.append(defs);
     const sky = s('g', { class: 'sky' });
     sky.append(s('rect', { x: -500, y: -200, width: 2000, height: 900, class: 'night' }));
     svg.append(sky);
@@ -521,33 +592,29 @@
     world = s('g', { class: 'ground-and-things' });
     svg.append(world);
 
-    world.append(s('rect', { x: -40, y: 0, width: Q.width + 120, height: 90, class: 'dirt' }));
-    world.append(s('line', { x1: -40, y1: 0, x2: Q.width + 80, y2: 0, class: 'floor' }));
-    things = s('g', { class: 'things' });
-    world.append(things);
-
     person = window.cutoutGroup(Q.who);
-    world.append(person);
-    paintProps();
-    paintThings();
+    // Far lanes first: the painter's algorithm.
+    laneG = [];
+    for (let n = P.lanes - 1; n >= 0; n -= 1) {
+      const g = s('g', { class: 'lane lane' + n });
+      laneG[n] = g;
+      world.append(g);
+    }
+    paintLanes();
 
     for (let i = 0; i < 70; i += 1) {
       const a = Math.sin(i * 12.9898) * 43758.5453;
       const b = Math.sin(i * 78.233) * 12345.678;
-      stars.append(
-        s('circle', {
-          cx: (a - Math.floor(a)) * 60,
-          cy: -(b - Math.floor(b)) * 40,
-          r: 0.03 + (a - Math.floor(a)) * 0.04,
-          class: 'star',
-        })
-      );
+      stars.append(s('circle', { cx: (a - Math.floor(a)) * 60, cy: -(b - Math.floor(b)) * 40, r: 0.03 + (a - Math.floor(a)) * 0.04, class: 'star' }));
     }
-    const mr = Q.moon.r * 14;
+    // Smaller than it was. The Moon is where you are going, not something to
+    // read the platforms through.
+    const mr = Q.moon.r * 9;
     moon.append(s('circle', { cx: 0, cy: 0, r: mr, class: 'moon' }));
     moon.append(s('circle', { cx: -mr * 0.3, cy: -mr * 0.25, r: mr * 0.22, class: 'crater' }));
     moon.append(s('circle', { cx: mr * 0.35, cy: mr * 0.3, r: mr * 0.15, class: 'crater' }));
-    app.replaceChildren(svg, winHost, hud);
+
+    app.replaceChildren(svg, winHost, hud, pad());
     measure();
     place();
     addEventListener('resize', () => {
@@ -556,29 +623,169 @@
     });
   }
 
-  // **How big a metre is, in pixels.**
+  // **How much world to show.**
   //
-  // Holding the width fixed ballooned the sky on a tall phone; holding the
-  // height fixed zoomed in until you could see one place and nothing else. So
-  // neither is held: the SCALE is.
+  // Sized from the jump rather than from the screen. The highest a player can
+  // ever get is `move.ceiling` -- Rust worked it out and proved the ledges
+  // against it -- so showing much more than that is a screen of empty sky,
+  // which is what the first build did: twenty metres of view for a seven-metre
+  // jump, with the character a thumbnail at the bottom.
+  //
+  // On a tall phone the two wants fight (a 1:2 screen cannot be both 10m wide
+  // and 12m tall), and height wins, because a platformer is read vertically.
   function measure() {
     const r = svg.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) return;
-    const px = Math.max(34, Math.min(72, Math.min(r.width / 8, r.height / 15)));
+    const wantH = (P.ceiling || 7) + DIRT + 3.2;
+    const px = Math.max(26, Math.min(r.height / wantH, r.width / 7.5));
     VIEW_W = r.width / px;
     VIEW_H = r.height / px;
   }
 
+  // **The perspective divide, once per lane.**
+  //
+  // A point at depth `z` is drawn at `eye + (p - eye) * D / (D + z)`. That is
+  // the whole of perspective -- things far away look small because you divide
+  // by how far away they are -- and it is the same division `render3.rs` does
+  // per vertex. Here `z` takes three values, so it is three transforms rather
+  // than a loop over every point, but it is not a different idea.
   function place() {
     camX = Math.max(0, Math.min(Math.max(0, Q.width - VIEW_W), st.at - VIEW_W / 3));
     const top = -(VIEW_H - DIRT) + camY;
     svg.setAttribute('viewBox', `${camX} ${top} ${VIEW_W} ${VIEW_H}`);
-    const k = Q.tall / (Q.who.height || 2.0);
-    person.setAttribute('transform', `translate(${st.at},0) scale(${st.face * k},${k})`);
+
+    const ex = camX + VIEW_W / 3; // the eye looks along the character
+    const ey = -EYE;
+    for (let n = 0; n < P.lanes; n += 1) {
+      const z = (n - 1) * P.laneDepth;
+      const k = DEPTH / (DEPTH + z);
+      laneG[n].setAttribute('transform', `translate(${ex * (1 - k)},${ey * (1 - k)}) scale(${k})`);
+      // The lane you are in is the sharp one. Perspective alone is too
+      // subtle on a phone to say which of three overlapping rows of cards is
+      // the one you can actually reach.
+      laneG[n].setAttribute('opacity', n === st.lane ? '1' : '0.32');
+    }
+
+    // **And the lane you are in is drawn last, whatever its depth.**
+    //
+    // Strict painter's order is the honest thing and it plays badly: the
+    // front lane is nearer the camera, so it is scaled *up*, and a card you
+    // cannot reach looms over the ledge you are standing on. Correct
+    // perspective, unreadable game. The depth cues -- size, dimming, the
+    // divide -- all stay; only the stacking is overruled, and only for the
+    // one lane the player is actually in.
+    if (laneG[st.lane] && laneG[st.lane].parentNode === world) {
+      world.append(laneG[st.lane]);
+    }
+
+    const scale = Q.tall / (Q.who.height || 2.0);
+    const bob = grounded() && walking() ? Math.abs(Math.sin(st.at * 3)) * -0.09 : 0;
+    person.setAttribute('transform', `translate(${st.at},${-st.y + bob}) scale(${st.face * scale},${scale})`);
     svg.querySelector('.stars').setAttribute('transform', `translate(${camX * 0.85},${top * 0.12})`);
-    svg
-      .querySelector('.moonbox')
-      .setAttribute('transform', `translate(${camX + Q.moon.x * VIEW_W},${top + Q.moon.y * VIEW_H})`);
+    svg.querySelector('.moonbox').setAttribute('transform', `translate(${camX + Q.moon.x * VIEW_W},${top + Q.moon.y * VIEW_H})`);
+  }
+
+  function step(now) {
+    const dt = Math.min(0.033, (now - last) / 1000 || 0);
+    last = now;
+    if (!st.flying) {
+      physics(dt);
+      gather();
+      offer();
+    }
+    place();
+    requestAnimationFrame(step);
+  }
+
+  // -- controls -------------------------------------------------------------
+  //
+  // Keys for a laptop, a thumb pad for a phone. The phone is not an
+  // afterthought: it is what a four-year-old actually holds.
+  function pad() {
+    const hit = (fn) => ({
+      onpointerdown: (e) => {
+        e.preventDefault();
+        fn(true);
+      },
+      onpointerup: () => fn(false),
+      onpointercancel: () => fn(false),
+      onpointerleave: () => fn(false),
+    });
+    const hold = (code) =>
+      hit((down) => {
+        keys[code] = down;
+        if (down) st.going = null;
+      });
+    return h(
+      'div',
+      { class: 'pad' },
+      h(
+        'div',
+        { class: 'dpad' },
+        h('button', Object.assign({ class: 'key up', type: 'button', 'aria-label': 'step back' }, hit((d) => d && shift(1))), '▲'),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', Object.assign({ class: 'key', type: 'button', 'aria-label': 'left' }, hold('ArrowLeft')), '◀'),
+          h('button', Object.assign({ class: 'key', type: 'button', 'aria-label': 'right' }, hold('ArrowRight')), '▶')
+        ),
+        h('button', Object.assign({ class: 'key down', type: 'button', 'aria-label': 'step forward' }, hit((d) => d && shift(-1))), '▼')
+      ),
+      h('button', Object.assign({ class: 'jump', type: 'button', 'aria-label': 'jump and fart' }, hit((d) => d && leap())), '💨')
+    );
+  }
+
+  function toggleSound() {
+    st.muted = !st.muted;
+    if (st.muted) stopMusic();
+    else if (st.music) startMusic();
+    try {
+      localStorage.setItem('supernoobie.muted', st.muted ? '1' : '');
+    } catch (e) {}
+    paintHud();
+  }
+
+  function toggleMusic() {
+    st.music = !st.music;
+    if (st.music && !st.muted) startMusic();
+    else stopMusic();
+    try {
+      localStorage.setItem('supernoobie.music', st.music ? '1' : '');
+    } catch (e) {}
+    paintHud();
+  }
+
+  // Background music, off by default and remembered. One looping buffer, so
+  // turning it on costs one fetch and turning it off costs nothing.
+  let musicNode = null;
+  let musicBuf = null;
+  async function startMusic() {
+    if (!audio || musicNode) return;
+    try {
+      if (!musicBuf) {
+        const day = new URLSearchParams(location.search).get('day');
+        const buf = await (await fetch('/sfx/music.wav' + (day ? '?day=' + day : ''))).arrayBuffer();
+        musicBuf = await audio.decodeAudioData(buf);
+      }
+      if (audio.state === 'suspended') audio.resume();
+      musicNode = audio.createBufferSource();
+      musicNode.buffer = musicBuf;
+      musicNode.loop = true;
+      const g = audio.createGain();
+      g.gain.value = 0.28;
+      musicNode.connect(g);
+      g.connect(audio.destination);
+      musicNode.start();
+    } catch (e) {
+      musicNode = null; // no tune is not a broken game
+    }
+  }
+  function stopMusic() {
+    if (!musicNode) return;
+    try {
+      musicNode.stop();
+    } catch (e) {}
+    musicNode = null;
   }
 
   // -- liftoff --------------------------------------------------------------
@@ -587,14 +794,15 @@
   function liftoff() {
     st.flying = true;
     st.going = null;
-    parp(2);
-    const pad = Q.props[Q.props.length - 1].at;
-    st.at = pad - 3.2;
+    noise('fart3', 1);
+    const padAt = Q.props[Q.props.length - 1].at;
+    st.at = padAt - 3.2;
+    st.y = 0;
     place();
     const began = performance.now();
     const climb = (now) => {
       const t = (now - began) / 1000;
-      const up = 2.2 * t * t; // metres up, accelerating, because rockets do
+      const up = 2.2 * t * t;
       rocket.setAttribute('transform', `translate(0,${-up})`);
       camY = -Math.max(0, up - 3);
       place();
@@ -605,6 +813,7 @@
   }
 
   function arrive() {
+    stopMusic();
     winHost.replaceChildren(
       h(
         'div',
@@ -613,11 +822,7 @@
         h(
           'div',
           { class: 'bigrow' },
-          h(
-            'button',
-            { class: 'bigred', type: 'button', onclick: () => (location.href = '/mission?attempt=' + (attemptOf() + 1)) },
-            'again'
-          ),
+          h('button', { class: 'bigred', type: 'button', onclick: () => (location.href = '/mission?attempt=' + (attemptOf() + 1)) }, 'again'),
           h('button', { class: 'tap', type: 'button', onclick: () => (location.href = '/make') }, 'change who'),
           h('button', { class: 'tap', type: 'button', onclick: () => (location.href = '/learn') }, 'lessons')
         )
@@ -630,47 +835,83 @@
   // -- go -------------------------------------------------------------------
   async function start() {
     const q = new URLSearchParams();
-    // **Pass the date through.** Every other page takes `?day=` and serves that
-    // morning's world. Leaving it out meant `/mission?day=2027-08-21` quietly
-    // served today -- invisible in a browser, and it made the play-through gate
-    // walk to coordinates from another world.
     const here = new URLSearchParams(location.search);
     for (const k of ['day', 'attempt']) if (here.get(k)) q.set(k, here.get(k));
     try {
       const who = localStorage.getItem('supernoobie.who') || '';
       if (who) q.set('c', who);
-    } catch (e) {
-      /* a locked-down browser just gets the starter character */
-    }
+      st.muted = !!localStorage.getItem('supernoobie.muted');
+      st.music = !!localStorage.getItem('supernoobie.music');
+    } catch (e) {}
     try {
       const res = await fetch('/mission/world.json' + (q.toString() ? '?' + q : ''));
       if (!res.ok) throw new Error('world.json said ' + res.status);
       Q = await res.json();
+      P = Q.move;
     } catch (e) {
       app.replaceChildren(h('div', { class: 'panel' }, h('p', { class: 'ask' }, 'No world today: ' + (e.message || e))));
       return;
     }
     st.at = Q.start;
+    st.lane = 1;
+    st.farts = P.farts;
     st.items = Q.items.map((it) => Object.assign({}, it, { gone: false }));
     build();
     paintHud();
-    loadNoises();
-    // Tap the world to walk there. One control, and it is the whole game.
+    loadNoises().then(() => {
+      if (st.music && !st.muted) startMusic();
+    });
+
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) leap();
+        return;
+      }
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        if (!e.repeat) shift(1);
+        return;
+      }
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        if (!e.repeat) shift(-1);
+        return;
+      }
+      keys[e.code] = true;
+    });
+    addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+    addEventListener('blur', () => {
+      for (const k in keys) keys[k] = false;
+    });
+
+    // Tapping the world still walks there, for a finger with no keyboard.
     svg.addEventListener('click', (e) => {
+      if (e.target.closest && e.target.closest('button')) return;
       const pt = svg.createSVGPoint();
       pt.x = e.clientX;
       pt.y = e.clientY;
       const w = pt.matrixTransform(svg.getScreenCTM().inverse());
-      walkTo(w.x);
+      st.going = Math.max(0.5, Math.min(Q.width - 1, w.x));
     });
     requestAnimationFrame(step);
   }
 
-  // Let the play-through gate drive the character without synthesising taps
-  // through an SVG transform it would have to invert itself.
+  // What the play-through gate drives, so it presses the same things a thumb
+  // does rather than reaching inside the physics.
   window.__quest = {
-    walkTo,
-    where: () => st.at,
+    hold: (code, down) => {
+      keys[code] = !!down;
+      if (down) st.going = null;
+    },
+    leap,
+    shift,
+    walkTo: (x) => {
+      st.going = Math.max(0.5, Math.min(Q.width - 1, x));
+    },
+    where: () => ({ at: st.at, y: st.y, lane: st.lane, vy: st.vy, grounded: grounded(), farts: st.farts }),
     state: () => ({ got: Object.keys(st.got).length, tank: st.tank, pocket: Object.assign({}, st.pocket), flying: st.flying }),
     world: () => Q,
   };

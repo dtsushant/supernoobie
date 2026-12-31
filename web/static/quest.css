@@ -245,6 +245,117 @@ svg.world .prop.fizz .part { fill: var(--hot); }
 }
 .tap:active { transform: translateY(2px); }
 
+
+/* ---- the ledges ------------------------------------------------------- */
+svg.world .ledgetop {
+  fill: #4e5a8c;
+  stroke: #7c8ac4;
+  stroke-width: 0.05;
+}
+svg.world .ledgeleg { stroke: #39406a; stroke-width: 0.09; stroke-dasharray: 0.3 0.22; }
+
+/* ---- depth -----------------------------------------------------------
+   The lane you are standing in is the sharp one. The others are a shade
+   back, which is the cheapest depth cue there is and the one that works
+   when perspective alone is too subtle on a small screen. */
+svg.world .lane { transition: opacity 0.18s linear; }
+
+/* ---- the thumb pad ----------------------------------------------------
+   A phone is what a four-year-old actually holds, so this is not an
+   afterthought bolted on under the keyboard controls -- it is the control
+   scheme, and the keys are the alternative. */
+.pad {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0.7rem 0.9rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+  gap: 1rem;
+}
+.pad .dpad { display: grid; justify-items: center; gap: 0.3rem; }
+.pad .row { display: flex; gap: 0.5rem; }
+.pad .key,
+.pad .jump {
+  pointer-events: auto;
+  font: inherit;
+  border: 0;
+  color: var(--paper);
+  background: rgba(32, 40, 82, 0.72);
+  border: 2px solid #4a5590;
+  border-radius: 1rem;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pad .key {
+  width: 3.4rem;
+  height: 3.1rem;
+  font-size: 1.2rem;
+}
+.pad .key.up, .pad .key.down { width: 3.1rem; height: 2.6rem; font-size: 1rem; opacity: 0.85; }
+.pad .key:active { background: rgba(70, 86, 160, 0.95); transform: translateY(2px); }
+.pad .jump {
+  width: 5.4rem;
+  height: 5.4rem;
+  border-radius: 50%;
+  font-size: 2.2rem;
+  background: rgba(176, 140, 42, 0.5);
+  border-color: var(--gold);
+  box-shadow: 0 5px 0 rgba(120, 92, 20, 0.8);
+}
+.pad .jump:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(120, 92, 20, 0.8); }
+
+/* ---- how many farts are left ------------------------------------------
+   Shown as the things themselves and not as a number, for the same reason
+   everything else in this world is: a count of farts is a count. */
+.hud .puffs { display: inline-flex; gap: 0.1rem; align-items: center; }
+.hud .puffs .puff {
+  font-style: normal;
+  font-size: 1.15rem;
+  filter: grayscale(1) opacity(0.25);
+  transition: filter 0.15s;
+}
+.hud .puffs .puff.on { filter: none; }
+
+.hud .knob {
+  pointer-events: auto;
+  font: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0.35rem 0.5rem;
+  border: 2px solid #3b4575;
+  border-radius: 0.7rem;
+  background: rgba(12, 18, 44, 0.6);
+  color: var(--paper);
+  cursor: pointer;
+  filter: grayscale(1) opacity(0.45);
+}
+.hud .knob.on { filter: none; border-color: var(--gold); }
+
+
+/* The pocket row stays one row. Wrapped onto two it covered a third of the
+   sky, and what it covered was the part you jump into. */
+.hud {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.hud::-webkit-scrollbar { display: none; }
+.hud > * { flex: 0 0 auto; }
+.hud .pocket { padding: 0.2rem 0.45rem; font-size: 0.95rem; }
+.hud .chip { font-size: 1rem; }
+.hud .knob { padding: 0.25rem 0.4rem; font-size: 0.95rem; }
+.hud .puffs .puff { font-size: 1rem; }
+
+/* The pad sits over the dirt, never over the player. */
+.pad { opacity: 0.92; }
+
 @media (prefers-reduced-motion: reduce) {
   svg.world .prop:not(.got) .part,
   svg.world .starshape,

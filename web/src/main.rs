@@ -265,6 +265,7 @@ async fn main() {
         // The engine itself, for the one page that cannot wait for an answer.
         .route("/engine.wasm", get(engine_wasm))
         .route("/fart.wav", get(fart_wav))
+        .route("/sfx/{name}", get(sfx_wav))
         .route("/noise", get(noise_page))
         .route("/noise.js", get(noise_js))
         .route("/noise/wave.json", get(wave_json))
@@ -688,6 +689,149 @@ fn render_fart(shape: &sound::kit::Fart, rate: u32) -> Vec<f64> {
         }
     }
     samples
+}
+
+/// Every other noise the game makes.
+///
+/// **None of these is a recording.** `sound::kit` builds each one out of the
+/// same Fourier series and the same `e^{-t/tau}` as the pictures -- "if you
+/// can read the maths you can predict the sound, which is the entire point"
+/// -- so the whole sound design of the game is a few dozen numbers and costs
+/// nothing to serve. Rendered here rather than synthesised in the page for
+/// the same reason the shapes are: the formula lives in one place and that
+/// place is tested.
+async fn sfx_wav(
+    axum::extract::Path(name): axum::extract::Path<String>,
+    Query(q): Query<SfxAsk>,
+) -> axum::response::Response {
+    const RATE: u32 = 22_050;
+    let strength = q.strength.unwrap_or(0.6).clamp(0.0, 1.0);
+    let samples = match name.trim_end_matches(".wav") {
+        // A landing. Louder, brighter and shorter the harder it was.
+        "bounce" => from_voices(vec![sound::kit::bounce(strength)], RATE),
+        // Picking something up.
+        "tap" => from_voices(vec![sound::kit::tap()], RATE),
+        "step" => sound::noise::render(&sound::kit::step(), RATE),
+        // A place refusing an armful.
+        "cut" => sound::noise::render(&sound::kit::cut(), RATE),
+        // A place taking one.
+        "home" => sound::noise::render(&sound::kit::home(), RATE),
+        "music" => sound::noise::render(&tune(q.day.as_deref()), RATE),
+        _ => return (axum::http::StatusCode::NOT_FOUND, "no such noise").into_response(),
+    };
+    let samples: Vec<f64> = samples.iter().map(|&s| f64::from(s)).collect();
+    (
+        [
+            (header::CONTENT_TYPE, "audio/wav"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        sound::wav::chunks(&samples, RATE).concat(),
+    )
+        .into_response()
+}
+
+/// What a `/sfx/` request may ask for.
+#[derive(Deserialize)]
+struct SfxAsk {
+    /// How hard it happened, 0 to 1. Ignored by the noises that have no
+    /// strength -- a footstep is a footstep.
+    strength: Option<f64>,
+    /// Which day's tune, so the music changes with the world.
+    day: Option<String>,
+}
+
+/// Strike some voices and render what comes out.
+fn from_voices(voices: Vec<sound::mixer::Voice>, rate: u32) -> Vec<f32> {
+    let mut mixer = sound::Mixer::new();
+    // Long enough for the slowest thing in the kit to die away on its own.
+    // Trimming to where it actually went quiet happens below, so an over-
+    // estimate here costs nothing and an under-estimate clips the tail.
+    let mut longest: f64 = 0.4;
+    for v in voices {
+        if let sound::mixer::Source::Note(t) = &v.source {
+            longest = longest.max(t.decay * 6.0 + t.attack);
+        }
+        mixer.strike(v);
+    }
+    let mut buf = vec![0.0f32; ((longest + 0.1) * f64::from(rate)) as usize];
+    mixer.fill(&mut buf, 1, rate);
+    // Cut it where it stopped being audible, so a short knock is not padded
+    // out with half a second of silence down somebody's phone.
+    let loudest = buf.iter().fold(0.0f32, |a, s| a.max(s.abs())).max(1e-9);
+    let heard = buf.iter().rposition(|s| s.abs() > loudest / 200.0).map_or(1, |i| i + 1);
+    buf.truncate(heard);
+    fade_out(&mut buf, rate);
+    buf
+}
+
+/// Ease the last 20ms to nothing. Stopping a wave mid-cycle is a step, and a
+/// step clicks -- the same reason `render_fart` does it.
+fn fade_out(buf: &mut [f32], rate: u32) {
+    let fade = ((0.02 * f64::from(rate)) as usize).min(buf.len());
+    let n = buf.len();
+    if fade == 0 {
+        return;
+    }
+    for (i, v) in buf[n - fade..].iter_mut().enumerate() {
+        *v *= 1.0 - i as f32 / fade as f32;
+    }
+}
+
+/// **A tune to leave playing, if you want one.**
+///
+/// Eight seconds, and it loops because it begins and ends in silence rather
+/// than because anything was crossfaded: the last note is struck at 6.6s with
+/// a short decay, so there is nothing still sounding when the buffer wraps.
+/// A seam you can hear is a seam, however cleverly it was hidden.
+///
+/// Every note comes from a **minor pentatonic** scale, which is the cheapest
+/// trick in music: no two notes in it clash, so a tune picked at random out
+/// of one cannot come out wrong. That is what makes it safe to let the date
+/// choose the notes.
+fn tune(day: Option<&str>) -> Vec<sound::noise::Grain> {
+    // The scale, in semitones above the root.
+    const STEPS: [i32; 5] = [0, 3, 5, 7, 10];
+    const BEAT: f64 = 0.4;
+    const BEATS: usize = 20;
+
+    let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+    for b in day.unwrap_or("today").bytes() {
+        seed = (seed ^ u64::from(b)).wrapping_mul(0x100_0000_01B3);
+    }
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+
+    let root = -24.0; // two octaves below A440, a comfortable low A
+    let mut out = Vec::new();
+    for b in 0..BEATS {
+        let at = b as f64 * BEAT;
+        // A low note on every fourth beat: the floor the rest sits on.
+        if b % 4 == 0 {
+            let k = STEPS[(next() % 2) as usize];
+            out.push(sound::noise::Grain::note(
+                at,
+                sound::pitch::from_a(root + f64::from(k)),
+                0.5,
+                0.22,
+            ));
+        }
+        // And a melody note on most of them. A rest is part of a tune.
+        if next() % 5 != 0 {
+            let k = STEPS[(next() % 5) as usize];
+            let octave = if next() % 4 == 0 { 12.0 } else { 0.0 };
+            out.push(sound::noise::Grain::note(
+                at,
+                sound::pitch::from_a(root + 24.0 + f64::from(k) + octave),
+                0.26,
+                0.13,
+            ));
+        }
+    }
+    out
 }
 
 /// The sound as a picture: the loudest and quietest sample in each of 420

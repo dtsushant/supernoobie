@@ -117,20 +117,255 @@ const tapWorld = (x) => ev(`(()=>{
 const where = () => ev('window.__quest.where()');
 const state = () => ev('window.__quest.state()');
 
+// -- the controls ----------------------------------------------------------
+//
+// The page is driven by the same three things a thumb drives: hold a
+// direction, press jump, step a lane. Nothing here reaches into the physics
+// and nothing here sets a position -- if the keys are not wired, the gate
+// cannot move, which is the point.
+const hold = (code, down) => ev(`window.__quest.hold('${code}',${down});'ok'`);
+const leap = () => ev(`window.__quest.leap();'ok'`);
+const shift = (by) => ev(`window.__quest.shift(${by});'ok'`);
+
+// Step across until standing in the lane asked for. A lane change only
+// happens with your feet down, so this waits for them.
+async function toLane(want) {
+  return drive(`
+    for (let i = 0; i < 40; i += 1) {
+      const w = q.where();
+      if (w.lane === ${want}) return true;
+      if (!w.grounded) { await s(60); continue; }
+      q.shift(Math.sign(${want} - w.lane));
+      await s(120);
+    }
+    return false;`);
+}
+
+// **Jump straight up onto a ledge.** Standing directly under its middle and
+// going up with everything you have is the one route that always works: the
+// feet pass up THROUGH the top -- a ledge only catches you on the way down --
+// and come back onto it at the same x. `lessons::quest` has already proved the
+// top is under the ceiling, so no cleverness about timing is needed.
+async function hopOnto(ledge, farts, from) {
+  // Straight up from where we already stand -- the caller has walked to a
+  // clear spot, so coming down at the same x lands clear too.
+  const back = from ? from.top + 0.3 : 0.1;
+  return drive(`
+    q.leap();
+    for (let i = 0; i < ${farts}; i += 1) { await s(70); q.leap(); }
+    for (let i = 0; i < 160; i += 1) {
+      await s(25);
+      const w = q.where();
+      if (w.grounded && i > 4) {
+        if (Math.abs(w.y - ${ledge.top}) < 0.3) return true;
+        if (w.y < ${back}) return false;   // came back down onto what we left
+      }
+    }
+    return false;`);
+}
+
+// **Jump from one ledge to another**, which is the actual platformer move:
+// off the near edge, up with the farts, steering until over the target and
+// then letting go so you drop onto it rather than sail past.
+//
+// The steering matters and is not a detail. Holding the direction for the
+// whole flight overshoots a two-metre ledge by six metres, which is exactly
+// the mistake a person makes the first time, and letting go at the right
+// moment is the skill the level is asking for.
+async function jumpAcross(world, from, to, farts, want) {
+  // Aim for the stretch of the target that is clear of anything we are not
+  // here for, so arriving does not cost us an unwanted armful.
+  const spot = clearSpot(world, to, want);
+
+  // **A ledge directly above has no edge to launch from.** A stack is built as
+  // a step with a higher shelf right over it, so the two spans overlap and
+  // there is nothing to jump *across* -- you stand underneath and go straight
+  // up, passing through its underside (a ledge only catches you on the way
+  // down) and landing on top. Steering off the near edge here walks you
+  // straight past the thing you are aiming at, which is how the gate first
+  // reported "could not climb to ledge 3".
+  const lapLo = Math.max(from.at + 0.3, to.at + 0.3);
+  const lapHi = Math.min(from.at + from.wide - 0.3, to.at + to.wide - 0.3);
+  if (lapHi > lapLo) {
+    await goTo(Math.min(lapHi, Math.max(lapLo, spot)));
+    return hopOnto(to, farts, from);
+  }
+
+  const dir = to.at > from.at ? 1 : -1;
+  const key = dir > 0 ? 'ArrowRight' : 'ArrowLeft';
+  await goTo(dir > 0 ? from.at + from.wide - 0.35 : from.at + 0.35);
+  const lo = Math.max(to.at + 0.25, spot - 0.5);
+  const hi = Math.min(to.at + to.wide - 0.25, spot + 0.5);
+  const floor = Math.min(from.top, to.top) - 0.3;
+  return drive(`
+    q.leap();
+    for (let k = 0; k < ${farts}; k += 1) { await s(55); q.leap(); }
+    for (let i = 0; i < 200; i += 1) {
+      const w = q.where();
+      if (w.grounded && i > 4) {
+        if (Math.abs(w.y - ${to.top}) < 0.3) { q.hold('${key}', false); return true; }
+        if (w.y < ${floor}) { q.hold('${key}', false); return false; }  // fell between them
+      }
+      // Steer until over the clear stretch, then let go so we drop onto it
+      // rather than sail past. Letting go at the right moment is the skill
+      // the level is actually asking for.
+      q.hold('${key}', !(w.at >= ${lo} && w.at <= ${hi}));
+      await s(20);
+    }
+    q.hold('${key}', false);
+    return false;`);
+}
+
+// Follow the route Rust worked out: up onto the first ledge from the floor,
+// then ledge to ledge. The gate does not decide what can be jumped to --
+// `from` comes down in the JSON from `lessons::quest::routes`, the same
+// breadth-first search the Rust tests check, so there is exactly one copy of
+// the rule and the gate cannot agree with a wrong one.
+async function climbTo(world, index, want) {
+  const chain = [];
+  for (let i = index; i >= 0; ) {
+    chain.unshift(i);
+    const f = world.ledges[i].from;
+    if (f === undefined) throw new Error('the world does not say how to get up to a ledge');
+    if (chain.length > world.ledges.length + 1) throw new Error('the route goes round in a circle');
+    i = f;
+  }
+  const farts = world.move.farts;
+  for (let k = 0; k < chain.length; k += 1) {
+    const l = world.ledges[chain[k]];
+    const w = await where();
+    // Already standing on it, from a previous errand.
+    if (w.lane === l.lane && Math.abs(w.y - l.top) < 0.25 && w.at > l.at - 0.3 && w.at < l.at + l.wide + 0.3) {
+      continue;
+    }
+    // Only the ledge at the end of the chain is one we came for; the rest
+    // are crossed, so land clear of everything on them.
+    const here = k === chain.length - 1 ? want : null;
+    if (k === 0) {
+      if (!(await toLane(l.lane))) return false;
+      await goTo(clearSpot(world, l, here));
+      if (!(await hopOnto(l, farts))) return false;
+    } else {
+      const prev = world.ledges[chain[k - 1]];
+      // A lane change needs feet down, so it happens on the ledge below.
+      if (l.lane !== prev.lane && !(await toLane(l.lane))) return false;
+      if (!(await jumpAcross(world, prev, l, farts, here))) return false;
+    }
+  }
+  return true;
+}
+
+// **Somewhere clear to put your feet on a ledge you are only crossing.**
+//
+// This is the bug the first run with height in the world found. The route to
+// the high card goes over a lower ledge, that ledge has a card lying on it,
+// and landing in the middle of it picks the card up -- so you arrive at the
+// body with three cards when it wanted two and it hands the lot back. The
+// level was provably finishable and was not finishable, because the proof was
+// about where things are and the problem was about where you have to stand to
+// get past them.
+//
+// Rust now guarantees the clear stretch exists
+// (`every_step_has_somewhere_clear_to_land`); this finds it. `want` is the one
+// thing on the ledge we are actually here for, if any.
+function clearSpot(world, ledge, want) {
+  const foot = 0.35;
+  const on = world.items.filter(
+    (it) =>
+      it !== want &&
+      it.onLedge &&
+      it.lane === ledge.lane &&
+      it.at >= ledge.at - 0.3 &&
+      it.at <= ledge.at + ledge.wide + 0.3 &&
+      Math.abs(it.up - ledge.top) < 1.0
+  );
+  const mid = ledge.at + ledge.wide / 2;
+  let best = null;
+  for (let x = ledge.at + foot; x <= ledge.at + ledge.wide - foot; x += 0.05) {
+    if (!on.every((it) => Math.abs(it.at - x) > world.move.grab + 0.15)) continue;
+    if (best === null || Math.abs(x - mid) < Math.abs(best - mid)) best = x;
+  }
+  return best === null ? mid : best;
+}
+
+// The ledge an item is sitting on: the one in its lane whose top is just
+// under it and whose span it is over.
+function ledgeUnder(world, it) {
+  let best = -1;
+  for (let i = 0; i < world.ledges.length; i += 1) {
+    const l = world.ledges[i];
+    if (l.lane !== it.lane) continue;
+    if (it.at < l.at - 0.3 || it.at > l.at + l.wide + 0.3) continue;
+    if (l.top > it.up + 0.1) continue;
+    if (best < 0 || l.top > world.ledges[best].top) best = i;
+  }
+  return best;
+}
+
+// Go and get one loose thing, wherever it is: the right lane, up the right
+// ledges, then walk onto it.
+async function fetchItem(world, it) {
+  if (it.onLedge) {
+    const i = ledgeUnder(world, it);
+    if (i < 0) {
+      fail(`a ${it.look} at ${it.at.toFixed(1)}m says it is on a ledge and no ledge is under it`);
+      return false;
+    }
+    if (!(await climbTo(world, i, it))) {
+      note(`could not climb to ledge ${i} (top ${world.ledges[i].top.toFixed(2)}m, lane ${world.ledges[i].lane}, from ${world.ledges[i].from})`);
+      return false;
+    }
+    await goTo(it.at);
+    return true;
+  }
+  if (!(await toLane(it.lane))) {
+    note(`could not step into lane ${it.lane}`);
+    return false;
+  }
+  await goTo(it.at);
+  // Above standing reach but under the ceiling: jump for it.
+  if (it.up > world.reach) {
+    await drive(`
+      q.leap();
+      for (let k = 0; k < ${world.move.farts}; k += 1) { await s(70); q.leap(); }
+      for (let i = 0; i < 160; i += 1) { await s(25); if (q.where().grounded && i > 4) return true; }
+      return false;`);
+  }
+  return true;
+}
+
 // Walk there and wait until the character has actually arrived, rather than
 // guessing at a duration -- a fixed sleep is how a slow machine turns into a
 // flaky gate.
+// **The control loops run inside the page, not across the wire.**
+//
+// Steering is a thing you do forty times a second. Done from here, each
+// decision is a CDP round trip, every loop reads a hundred-millisecond-old
+// position, and a play-through takes five minutes -- the first run with height
+// in the world got through two days before the clock ran out. The loop itself
+// is the same loop either way, so it belongs where the state is.
+//
+// What it is NOT allowed to do is set a position. Everything below goes
+// through `hold`, `leap` and `shift` -- the same three things a thumb drives.
+// If the keyboard handler breaks, none of this arrives anywhere.
+const drive = (body) =>
+  ev(`(async()=>{const q=window.__quest,s=ms=>new Promise(r=>setTimeout(r,ms));${body}})()`);
+
 async function goTo(x) {
-  await ev(`window.__quest.walkTo(${x});'ok'`);
-  for (let i = 0; i < 80; i += 1) {
-    await wait(100);
-    const at = await where();
-    if (Math.abs(at - x) < 0.08) {
-      await wait(180); // a beat for the pickup and the repaint
-      return true;
+  return drive(`
+    for (let i = 0; i < 400; i += 1) {
+      const w = q.where(), d = ${x} - w.at;
+      if (Math.abs(d) < 0.12) {
+        q.hold('ArrowLeft', false); q.hold('ArrowRight', false);
+        await s(200);               // a beat for the pickup and the repaint
+        return true;
+      }
+      q.hold(d > 0 ? 'ArrowRight' : 'ArrowLeft', true);
+      q.hold(d > 0 ? 'ArrowLeft' : 'ArrowRight', false);
+      await s(16);
     }
-  }
-  return false;
+    q.hold('ArrowLeft', false); q.hold('ArrowRight', false);
+    return false;`);
 }
 
 // Standing on a pile gives one scoop per arrival, so a second scoop of the
@@ -189,13 +424,85 @@ async function playWorld(day, beWrong) {
   }
 
   // One real tap, to prove the finger works at all.
-  const before = await where();
+  const before = (await where()).at;
   await tapWorld(before + 4);
   await wait(900);
-  if ((await where()) <= before + 0.3) {
+  if ((await where()).at <= before + 0.3) {
     fail(tag + ': tapping the world did not move anybody');
     return;
   }
+
+  // **The controls, before anything is gathered.** Four claims, each of which
+  // would otherwise fail silently as "the gate cannot finish the level".
+  if (!beWrong) {
+    // 1. A held key walks.
+    const from = (await where()).at;
+    await hold('ArrowRight', true);
+    await wait(500);
+    await hold('ArrowRight', false);
+    const moved = (await where()).at - from;
+    if (moved < 1.0) {
+      fail(`${tag}: holding right for half a second moved ${moved.toFixed(2)}m`);
+      return;
+    }
+    await wait(400);
+
+    // 2. A jump leaves the ground and comes back to it.
+    await leap();
+    await wait(140);
+    if ((await where()).grounded) {
+      fail(tag + ': pressing jump did not leave the ground');
+      return;
+    }
+    let back = false;
+    for (let i = 0; i < 30 && !back; i += 1) {
+      await wait(100);
+      back = (await where()).grounded;
+    }
+    if (!back) {
+      fail(tag + ': the jump never came down');
+      return;
+    }
+
+    // 3. **A fart adds to the climb.** A plain jump against one with the
+    //    farts spent must differ, or the fart is decoration -- which is
+    //    exactly the thing the owner said was wrong with the last version.
+    const apex = (farts) =>
+      drive(`
+        q.leap();
+        for (let k = 0; k < ${farts}; k += 1) { await s(55); q.leap(); }
+        let high = 0;
+        for (let i = 0; i < 200; i += 1) {
+          await s(20);
+          const w = q.where();
+          high = Math.max(high, w.y);
+          if (w.grounded && i > 6) break;
+        }
+        return high;`);
+    const plain = await apex(0);
+    await wait(300);
+    const blown = await apex(world.move.farts);
+    if (blown < plain + 0.8) {
+      fail(`${tag}: a jump reached ${plain.toFixed(2)}m and ${world.move.farts} farts reached ${blown.toFixed(2)}m -- the fart does nothing`);
+      return;
+    }
+
+    // 4. Up and down change lane.
+    const lane0 = (await where()).lane;
+    await shift(1);
+    await wait(300);
+    const lane1 = (await where()).lane;
+    if (lane1 === lane0) {
+      fail(tag + ': stepping back did not change lane');
+      return;
+    }
+    if (!(await toLane(lane0))) {
+      fail(tag + ': could not step back to the lane we started in');
+      return;
+    }
+  }
+
+  await toLane(1);
   await goTo(world.start);
 
   const items = (pocket) => world.items.filter((it) => it.pocket === pocket);
@@ -206,6 +513,18 @@ async function playWorld(day, beWrong) {
     if (p.takes === 'star') {
       // Swept up on the way, so this is one walk and the count has to come out
       // right by itself.
+      await toLane(p.lane);
+      // The stars are swept up on the way, so this is still one walk -- but
+      // some of them float above standing reach, so the walk now has hops in
+      // it and the count still has to come out right by itself.
+      for (const star of items('star')) {
+        if (star.up <= world.reach) continue;
+        if (!(await fetchItem(world, star))) {
+          fail(`${tag}: could not reach the star floating at ${star.up.toFixed(2)}m`);
+          return;
+        }
+      }
+      await toLane(p.lane);
       await goTo(p.at - 2.4);
       const carried = (await state()).pocket.star || [];
       if (carried.length !== p.wants) {
@@ -225,13 +544,19 @@ async function playWorld(day, beWrong) {
       }
       if (beWrong) {
         // Take the lot, which must overshoot, and check it is handed back.
-        for (const c of items('card')) await goTo(c.at);
+        for (const c of items('card')) {
+          if (!(await fetchItem(world, c))) {
+            fail(`${tag}: could not get to the ${c.worth} card at ${c.at.toFixed(1)}m`);
+            return;
+          }
+        }
         const over = (await state()).pocket.card || [];
         const sum = over.reduce((a, b) => a + b, 0);
         if (sum <= p.wants) {
           fail(`${tag}: picking up every card came to ${sum}, which is not over ${p.wants}`);
           return;
         }
+        await toLane(p.lane);
         await goTo(p.at);
         const after = await state();
         if ((after.pocket.card || []).length) {
@@ -244,10 +569,20 @@ async function playWorld(day, beWrong) {
           return;
         }
       }
-      for (const c of pick) await goTo(c.at);
+      for (const c of pick) {
+        if (!(await fetchItem(world, c))) {
+          fail(`${tag}: could not get to the ${c.worth} card at ${c.at.toFixed(1)}m (lane ${c.lane}, ${c.up.toFixed(2)}m up, onLedge ${c.onLedge})`);
+          return;
+        }
+      }
     } else if (p.takes === 'fin') {
       const fins = items('fin');
-      for (let k = 0; k < p.wants; k += 1) await goTo(fins[k].at);
+      for (let k = 0; k < p.wants; k += 1) {
+        if (!(await fetchItem(world, fins[k]))) {
+          fail(`${tag}: could not get to the fin at ${fins[k].at.toFixed(1)}m (lane ${fins[k].lane}, ${fins[k].up.toFixed(2)}m up)`);
+          return;
+        }
+      }
     } else if (p.takes === 'fuel') {
       const piles = items('fuel');
       const plan = planScoops(world.fuel, piles);
@@ -260,6 +595,7 @@ async function playWorld(day, beWrong) {
         // and leave it fillable.
         const big = piles.reduce((a, b) => (b.worth > a.worth ? b : a));
         for (let k = 0; k <= Math.ceil(world.fuel.target / big.worth); k += 1) await scoop(big.at);
+        await toLane(p.lane);
         await goTo(p.at);
         await wait(900);
         const t = (await state()).tank;
@@ -276,6 +612,7 @@ async function playWorld(day, beWrong) {
       }
     }
 
+    await toLane(p.lane);
     await goTo(p.at);
     await wait(500);
 
@@ -296,13 +633,33 @@ async function playWorld(day, beWrong) {
     fail(tag + ': the rocket never reached the Moon');
     return;
   }
+  // Every `url(#name)` in the stylesheet must point at something the page
+  // actually drew. An unresolvable paint falls back to none in silence --
+  // that is how the night sky shipped invisible for a fortnight.
+  const dangling = await ev(`(()=>{
+    const css=[...document.styleSheets].flatMap(s=>{try{return [...s.cssRules]}catch(e){return []}})
+      .map(r=>r.cssText||'').join(' ');
+    const want=[...css.matchAll(/url\\(#([^)"']+)\\)/g)].map(m=>m[1]);
+    return want.filter(id=>!document.getElementById(id));})()`);
+  if (dangling && dangling.length) {
+    fail(tag + ': the stylesheet paints with ' + JSON.stringify(dangling) + ', which the page never defines');
+    return;
+  }
+
   const errs = await ev('window.__errs');
   if (errs && errs.length) {
     fail(tag + ': the page threw -- ' + JSON.stringify(errs));
     return;
   }
+  played += 1;
   console.log('  ok    ' + tag + ': gathered it all off the ground and landed on the Moon');
 }
+
+// How many play-throughs actually finished, checked against how many were
+// asked for -- so a day that quietly gives up cannot be reported as a pass.
+let played = 0;
+const trail = [];
+const note = (why) => trail.push(why);
 
 console.log('playing the world at ' + BASE);
 try {
@@ -335,7 +692,12 @@ try {
   }
 }
 
+const wanted = DAYS.length + 1;
+if (played !== wanted && !failures) {
+  fail(`${played} of ${wanted} play-throughs finished and none of them reported a problem`);
+}
 if (failures) {
+  if (trail.length) console.error('  trail: ' + trail.join('; '));
   console.error('\n' + failures + ' problem(s) playing the world');
   process.exit(1);
 }

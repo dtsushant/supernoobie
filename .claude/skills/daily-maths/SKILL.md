@@ -655,6 +655,72 @@ the answer is read off the figure rather than invented alongside it.
   to everybody. Invisible on an ordinary lesson (`by_slug` ignores the level)
   and decisive on a run.
 
+### Two numbers meaning one thing is one number too many -- 31 Dec
+
+Adding height to the mission world put the same quantity in two places, twice,
+and both cost a play-through.
+
+`lessons::quest::REACH` is 2.7m -- how far up a child can reach -- and
+`nothing_is_hung_where_it_cannot_be_got` uses it to decide what may be placed
+where. `quest.js` had its own `tall + 0.45`, which comes to 2.25m. Everything
+placed between the two was **proved reachable and was not reachable**. The page
+now reads `reach` out of the JSON. Same story for the pickup radius: the page's
+`GRAB = 0.55` is now `move.grab`, because it is the number that decides whether
+a ledge carrying a card still has room to land beside it, and that is a claim
+Rust makes.
+
+The rule: **if a Rust test's conclusion depends on a number, the page may not
+hold its own copy of that number.** Send it. A proof about a world the page is
+not actually drawing is worth nothing, and nothing in either language will tell
+you the two have drifted.
+
+### Height is only a decision when it is higher than your arms -- 31 Dec
+
+`you_cannot_be_forced_to_pick_up_too_much` exempted anything on a ledge, with
+the comment *"a jump is a decision"*. It is not, when the ledge is two metres up
+and a child reaches 2.7 -- you take what is on it by walking along the floor
+underneath. The exemption had to be about **reach**, not about ledges, and the
+cards had to become `stop: true` so a number is only ever taken on purpose.
+
+The general shape of this mistake: a test whose exemption is phrased in terms of
+*how a thing was built* ("it is on a ledge") rather than *what the player can
+do* ("it is above their hands"). Write the second kind. The first kind stops
+being true the day the world changes and says nothing when it does.
+
+### Whoever owns the rule owns the route -- 31 Dec
+
+The play-through gate has to get onto every platform, and which platform you
+jump from to reach which is decided by `can_reach`. The obvious move is to let
+the gate work that out. **Don't.** Then the rules of jumping live in two places,
+the gate agrees with its own copy, and the day they drift the gate reports a
+pass.
+
+`lessons::quest::routes` returns the breadth-first predecessor of every ledge
+and the JSON carries it as `from` (-1 for the floor). The gate follows it. The
+gate is now incapable of disagreeing with the level, which is the only honest
+arrangement -- and the route is also a hint the page could draw.
+
+### A colour that is not a colour fails in silence -- 31 Dec
+
+Twice now a stylesheet has shipped with `#3b4striking` -- a word landing inside
+a hex colour. A browser does exactly what the standard says: it throws the whole
+declaration away and says nothing. No build step complains. The only symptom is
+that one border is invisible against a dark background, which is a bug you find
+by noticing *nothing*.
+
+`web::learn::every_colour_is_a_colour` now reads every stylesheet at compile
+time and refuses anything in value position that is not 3, 4, 6 or 8 hex digits.
+Writing it immediately found a second one: `fill: url(#skygrad)` pointing at a
+gradient **no version of the page has ever defined**, so the night sky had been
+invisible since the day it was written and the page background was standing in
+for it. `check-quest.mjs` now also checks that every `url(#name)` in the live
+stylesheet resolves to an element the page actually drew.
+
+Worth generalising: **a silent fallback is worse than an error.** CSS has
+several, SVG paint references are another, and `undefined` rendering as nothing
+is a third. Each deserves a check, because none of them will ever fail a test
+you did not write.
+
 ### Walking to a panel is still clicking a button -- 31 Dec
 
 The walkable world shipped, and the owner's next note was: *"its better looks

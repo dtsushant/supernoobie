@@ -184,6 +184,15 @@ pub struct Item {
     /// the kitchen. A loose thing is gone once it is picked up -- until a
     /// place refuses a pocket, which puts every one of them back.
     pub pile: bool,
+    /// Which lane of depth it lies in.
+    pub lane: usize,
+    /// Whether it sits on a ledge rather than on the floor.
+    ///
+    /// A thing on a ledge needs no `stop` flag: **landing on a platform is
+    /// already a deliberate act**, so the choice of which card to take became
+    /// the choice of which platform to jump to, which is a far better
+    /// question than standing still on the right one.
+    pub on_ledge: bool,
     /// Whether you have to **stop** on it to take it, rather than sweeping it
     /// up by walking over it.
     ///
@@ -200,6 +209,183 @@ pub struct Item {
     /// [`you_cannot_be_forced_to_pick_up_too_much`] is the proof.
     pub stop: bool,
 }
+
+// ---------------------------------------------------------------------------
+// The ground, which is no longer flat
+// ---------------------------------------------------------------------------
+//
+// *"The game needs up down arrow or wasd to move around space to fart and
+// jump, the current is a 2d layout, lets try to bring the 3d aspect, for now
+// jump across multiple platform to collect items"* -- the owner, 2026-12-31.
+//
+// So the world gains two axes it did not have. **Height**: things to collect
+// sit on ledges you have to jump to. **Depth**: three lanes, changed with up
+// and down, drawn in real perspective rather than faked with a shadow.
+//
+// Three lanes and not free movement, because a four-year-old steering in two
+// dimensions while also jumping is a child who gets stuck in a corner. Three
+// is enough for a world to have a behind and a front, and few enough that
+// up-and-down is a choice rather than aiming.
+
+/// How many lanes of depth the world has.
+pub const LANES: usize = 3;
+
+/// How far apart the lanes are, in metres of depth.
+pub const LANE_DEPTH: f64 = 3.2;
+
+/// Gravity here. Not Earth's: a real `g` with a child-sized jump gives a
+/// floaty, slow hang that feels like the Moon before you have got to it.
+/// Twenty makes a jump quick and definite.
+pub const GRAVITY: f64 = 20.0;
+
+/// How fast you leave the ground.
+pub const JUMP: f64 = 7.4;
+
+/// What one fart adds to your velocity, straight up.
+///
+/// **Adds to**, not sets -- which is the whole of [`physics::hop`] and the
+/// reason a fart on the way up is worth more than one at the top.
+pub const FART_PUSH: f64 = 4.6;
+
+/// How many farts you get before your feet are on something again.
+pub const FARTS: u32 = 2;
+
+/// How fast you walk, in metres a second.
+pub const WALK: f64 = 5.4;
+
+/// The highest you can get above whatever you jumped from.
+///
+/// All the farts at the launch, because a push adds to velocity: letting them
+/// all off at once while already moving fastest buys `(v0 + p)^2` of height
+/// where saving one for the top buys only `v0^2 + p^2`. A child discovers
+/// that by mashing the button, which is the right way to find it.
+pub fn ceiling() -> f64 {
+    let v = JUMP + FARTS as f64 * FART_PUSH;
+    v * v / (2.0 * GRAVITY)
+}
+
+/// Somewhere to stand that is not the floor.
+#[derive(Clone, Copy, Debug)]
+pub struct Ledge {
+    /// Left edge, in metres along the world.
+    pub at: f64,
+    pub wide: f64,
+    /// Height of the surface you stand on.
+    pub top: f64,
+    pub lane: usize,
+}
+
+impl Ledge {
+    pub fn right(&self) -> f64 {
+        self.at + self.wide
+    }
+    /// A good spot to stand, for working out whether you could jump from here.
+    pub fn middle(&self) -> f64 {
+        self.at + self.wide * 0.5
+    }
+}
+
+/// Could somebody standing on `from` land on `to`?
+///
+/// Closed form, no simulation and no dependencies -- `lessons` has none and
+/// never will. Vacuum ballistics, so the page's per-frame arithmetic and this
+/// are the same two lines, and `web` cross-checks both against
+/// [`physics::hop::Hop`], which is a completely separate implementation.
+///
+/// Rise to a height `dy` and come back down to it: with every fart spent at
+/// the launch the upward speed is `v`, and the airtime to be back at `dy`
+/// descending is the larger root of `v t - g t^2 / 2 = dy`. Multiply by
+/// walking speed for how far along you got.
+///
+/// `None` from the floor means the floor, which runs the length of the world.
+pub fn can_reach(from: Option<&Ledge>, to: &Ledge) -> bool {
+    let (base, lane, left, right) = match from {
+        Some(l) => (l.top, l.lane, l.at, l.right()),
+        None => (0.0, to.lane, f64::NEG_INFINITY, f64::INFINITY),
+    };
+    // Lanes are changed by standing and stepping back, never mid-air, so a
+    // jump stays in its own lane.
+    if lane != to.lane {
+        return false;
+    }
+    let dy = to.top - base;
+    let v = JUMP + FARTS as f64 * FART_PUSH;
+    let under = v * v - 2.0 * GRAVITY * dy;
+    if under < 0.0 {
+        return false; // not enough jump in the world to get that high
+    }
+    let airtime = (v + under.sqrt()) / GRAVITY;
+    let span = WALK * airtime;
+    // The nearest horizontal gap between the two, which is zero when one is
+    // above the other.
+    let gap = if to.at > right {
+        to.at - right
+    } else if to.right() < left {
+        left - to.right()
+    } else {
+        0.0
+    };
+    gap <= span
+}
+
+/// Which ledges can actually be got to, starting from the floor.
+///
+/// A breadth-first walk over "can you jump from here to there", which is the
+/// only honest way to ask the question once ledges can be stepping stones to
+/// other ledges. Returns one flag per ledge, in the order given.
+pub fn reachable(ledges: &[Ledge]) -> Vec<bool> {
+    routes(ledges).iter().map(Option::is_some).collect()
+}
+
+/// **The way up to each ledge, not merely whether there is one.**
+///
+/// The same breadth-first search as [`reachable`], keeping the step it came
+/// from instead of throwing it away. `Some(None)` means *from the floor*;
+/// `Some(Some(i))` means *by standing on ledge `i` first*; `None` means there
+/// is no way up at all, which the tests forbid.
+///
+/// This exists because the alternative is worse. The play-through gate has to
+/// get a child's hands onto every card, and the cards are on ledges -- so
+/// something has to know which ledge to stand on to reach which. If that
+/// something is the gate, then the rules of jumping live in two places, the
+/// gate agrees with its own copy of them, and the day they drift the gate
+/// reports a pass. **Whoever owns the rule owns the route.**
+///
+/// Breadth-first rather than depth-first on purpose: the route it finds is the
+/// one with the fewest jumps, which is also the one a person would take.
+pub fn routes(ledges: &[Ledge]) -> Vec<Option<Option<usize>>> {
+    let mut from: Vec<Option<Option<usize>>> = vec![None; ledges.len()];
+    let mut queue: Vec<usize> = Vec::new();
+    for (i, l) in ledges.iter().enumerate() {
+        if can_reach(None, l) {
+            from[i] = Some(None);
+            queue.push(i);
+        }
+    }
+    let mut head = 0;
+    while head < queue.len() {
+        let i = queue[head];
+        head += 1;
+        for j in 0..ledges.len() {
+            if from[j].is_none() && can_reach(Some(&ledges[i]), &ledges[j]) {
+                from[j] = Some(Some(i));
+                queue.push(j);
+            }
+        }
+    }
+    from
+}
+
+/// How close you have to be to pick a thing up, in metres.
+///
+/// **This belongs here and not in the page**, because it is the number that
+/// decides whether a landing spot is clear: a ledge used as a stepping stone
+/// to another must have somewhere to stand further than this from anything
+/// lying on it, or the route to the high card forces you to take the low one
+/// and a level that was proved finishable is not.
+/// [`every_step_has_somewhere_clear_to_land`] is that claim, and it is made
+/// with this number.
+pub const GRAB: f64 = 0.55;
 
 /// How far up a child can reach, in metres.
 ///
@@ -297,6 +483,11 @@ pub struct Prop {
     /// The total it accepts. Not "at least": exactly, because arriving with
     /// too many is the moment worth having.
     pub wants: u32,
+    /// Which lane it stands in. Every place is in the middle lane, so the
+    /// spine of the quest is a straight walk and the depth is where the
+    /// gathering happens -- a child who never presses up or down can still
+    /// see every place there is.
+    pub lane: usize,
     /// How many are already fitted, for a place that shows its own progress.
     /// The fins come with some on, so the question is *how many more*.
     pub fitted: u32,
@@ -336,6 +527,8 @@ pub struct Quest {
     pub props: Vec<Prop>,
     /// Everything loose, in the order it lies along the world.
     pub items: Vec<Item>,
+    /// Somewhere to stand that is not the floor.
+    pub ledges: Vec<Ledge>,
     pub fuel: Recipe,
     /// The character, ready for `cutoutGroup`. Theirs if they have made one.
     pub who: String,
@@ -432,43 +625,124 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
     // the way there.
 
     let mut items: Vec<Item> = Vec::new();
+    let mut ledges: Vec<Ledge> = Vec::new();
+    let roof = ceiling();
 
+    // **The stars teach the jump.** They float in the middle lane along the
+    // opening walk, at heights that climb past standing reach, so the first
+    // one out of arm's way asks for a hop and nothing worse happens than
+    // missing it. There are exactly as many as the nose cone wants, so they
+    // are swept up on contact and no amount of flailing collects the wrong
+    // number.
     for (i, x) in strew(&mut s, start + CLEAR, at[0] - CLEAR, stars as usize)
         .into_iter()
         .enumerate()
     {
-        // Low enough for a small person, high enough to be reached up for,
-        // and not the same height along the whole row.
-        let up = 1.1 + (i % 4) as f64 * 0.4 + s.between(0, 20) as f64 / 100.0;
-        // Swept up on contact: there are exactly as many as are wanted, so
-        // there is no wrong number of them to end up with.
-        items.push(Item { at: x, up, look: Look::Star, worth: 1, pile: false, stop: false });
+        let up = 1.1 + (i % 5) as f64 * 0.75 + s.between(0, 25) as f64 / 100.0;
+        items.push(Item {
+            at: x,
+            up,
+            lane: 1,
+            on_ledge: false,
+            look: Look::Star,
+            worth: 1,
+            pile: false,
+            stop: false,
+        });
     }
 
-    for (x, face) in strew(&mut s, at[0] + CLEAR, at[1] - CLEAR, faces.len())
+    // **A card on a ledge is a better question than a card on a post.**
+    //
+    // Standing still on the right one was the old way of choosing, and it was
+    // a tap with extra steps. Put each card on its own platform and choosing
+    // which two make seven becomes choosing which two platforms to jump to --
+    // the arithmetic is the route. Nothing needs a `stop` flag up here,
+    // because landing somewhere is already deliberate.
+    let card_spots = strew(&mut s, at[0] + CLEAR, at[1] - CLEAR, faces.len());
+    for (i, (x, face)) in card_spots.into_iter().zip(faces.iter()).enumerate() {
+        let lane = [1usize, 0, 1, 2, 1][i % 5];
+        // Every third one is stacked above its neighbour and out of reach of
+        // the floor, so getting to it means using the lower one as a step.
+        // That is the case `reachable` exists to check, and the only reason a
+        // breadth-first search is worth writing.
+        let high = i % 3 == 2;
+        let top = if high {
+            roof + 1.0 + s.between(0, 15) as f64 / 10.0
+        } else {
+            1.9 + s.between(0, 28) as f64 / 10.0
+        };
+        if high {
+            // The step up to it, directly below and inside the jump.
+            ledges.push(Ledge { at: x - 1.5, wide: 3.0, top: top - roof * 0.62, lane });
+        }
+        ledges.push(Ledge { at: x - 1.1, wide: 2.2, top, lane });
+        items.push(Item {
+            at: x,
+            up: top + 0.42,
+            lane,
+            on_ledge: true,
+            look: Look::Card,
+            worth: *face,
+            pile: false,
+            // **Taken on purpose, never swept up.** A card is a number you
+            // are choosing, and a number that lands in your arms because you
+            // walked underneath it is not a choice. The lowest ledges sit
+            // around two metres, well inside the 2.7m a child can reach, so
+            // without this a walk down the world collects half the deck --
+            // which is what the play-through gate found.
+            stop: true,
+        });
+    }
+
+    // The spare fins lie on ledges too, spread across the lanes, so "how many
+    // more" is answered by deciding how many platforms to visit.
+    for (i, x) in strew(&mut s, at[1] + CLEAR, at[2] - CLEAR, fins_about as usize)
         .into_iter()
-        .zip(faces.iter())
+        .enumerate()
     {
-        items.push(Item { at: x, up: 0.95, look: Look::Card, worth: *face, pile: false, stop: true });
+        let lane = [0usize, 1, 2, 1, 0, 2, 1][i % 7];
+        let top = 1.8 + (i % 3) as f64 * 1.1 + s.between(0, 20) as f64 / 10.0;
+        ledges.push(Ledge { at: x - 1.0, wide: 2.0, top, lane });
+        items.push(Item {
+            at: x,
+            up: top + 0.22,
+            lane,
+            on_ledge: true,
+            look: Look::Fin,
+            worth: 1,
+            pile: false,
+            // Taken on purpose, never swept up, for the same reason as the
+            // cards. The lowest fin shelves sit around 2.5m and a child
+            // reaches [`REACH`] = 2.7m, so without this, walking to the fins
+            // to hand over two collects a third on the way and the fins refuse
+            // the armful. The play-through gate found exactly that.
+            stop: true,
+        });
     }
 
-    for x in strew(&mut s, at[1] + CLEAR, at[2] - CLEAR, fins_about as usize) {
-        items.push(Item { at: x, up: 0.18, look: Look::Fin, worth: 1, pile: false, stop: true });
-    }
-
-    // The three piles stand together, just before the chamber: a kitchen, not
-    // a scavenger hunt. Walking over one takes a scoop, as many times as you
-    // like, which is what makes going over possible and recoverable.
+    // The kitchen stays on the floor, in the middle lane. Filling a tank is
+    // already a matter of counting trips; making each trip a jump as well
+    // would turn arithmetic into an obstacle course.
     let kitchen = strew(&mut s, at[2] + CLEAR, at[3] - CLEAR, 3);
     for (x, (look, worth)) in kitchen.into_iter().zip([
         (Look::Soda, fuel.soda),
         (Look::Vinegar, fuel.vinegar),
         (Look::Fart, fuel.fart),
     ]) {
-        items.push(Item { at: x, up: 0.0, look, worth, pile: true, stop: true });
+        items.push(Item {
+            at: x,
+            up: 0.0,
+            lane: 1,
+            on_ledge: false,
+            look,
+            worth,
+            pile: true,
+            stop: true,
+        });
     }
 
     items.sort_by(|p, q| p.at.partial_cmp(&q.at).unwrap());
+    ledges.sort_by(|p, q| p.at.partial_cmp(&q.at).unwrap());
 
     let props = vec![
         Prop {
@@ -477,6 +751,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             name: "the nose cone".into(),
             say: format!("Bring me {stars} stars!"),
             takes: Carry::Star,
+            lane: 1,
             wants: stars,
             fitted: 0,
             fills: false,
@@ -487,6 +762,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             name: "the body".into(),
             say: format!("Bring me cards that make {target}!"),
             takes: Carry::Card,
+            lane: 1,
             wants: target,
             fitted: 0,
             fills: false,
@@ -497,6 +773,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             name: "the fins".into(),
             say: format!("{fitted} on \u{2014} bring {more} more!"),
             takes: Carry::Fin,
+            lane: 1,
             wants: more,
             fitted,
             fills: false,
@@ -507,6 +784,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             name: "the gas chamber".into(),
             say: format!("Fill me to {} \u{2014} do not go over!", fuel.target),
             takes: Carry::Fuel,
+            lane: 1,
             wants: fuel.target,
             fitted: 0,
             fills: true,
@@ -517,6 +795,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             name: "the launch pad".into(),
             say: "Everything on \u{2014} press me!".into(),
             takes: Carry::Nothing,
+            lane: 1,
             wants: 0,
             fitted: 0,
             fills: false,
@@ -531,6 +810,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
         moon: Moon { x: 0.80, y: 0.17, r: 0.075 },
         props,
         items,
+        ledges,
         fuel,
         who,
     }
@@ -554,6 +834,14 @@ impl Quest {
         out.push_str(&format!(
             ",\"width\":{:.3},\"start\":{:.3},\"tall\":{TALL:.3},\"reach\":{REACH:.3}",
             self.width, self.start
+        ));
+        // The constants the page moves by. Sent rather than copied into the
+        // script, because a jump the page computes differently from the jump
+        // Rust proved the level against is a level that is provably playable
+        // and actually is not.
+        out.push_str(&format!(
+            ",\"move\":{{\"g\":{GRAVITY:.4},\"jump\":{JUMP:.4},\"fart\":{FART_PUSH:.4},\"farts\":{FARTS},\"walk\":{WALK:.4},\"lanes\":{LANES},\"laneDepth\":{LANE_DEPTH:.4},\"grab\":{GRAB:.4},\"ceiling\":{:.4}}}",
+            ceiling()
         ));
         out.push_str(&format!(
             ",\"moon\":{{\"x\":{:.4},\"y\":{:.4},\"r\":{:.4}}}",
@@ -585,8 +873,8 @@ impl Quest {
             out.push(':');
             crate::quote(p.takes.key(), &mut out);
             out.push_str(&format!(
-                ",\"at\":{:.3},\"wants\":{},\"fitted\":{},\"fills\":{},\"part\":",
-                p.at, p.wants, p.fitted, p.fills
+                ",\"at\":{:.3},\"lane\":{},\"wants\":{},\"fitted\":{},\"fills\":{},\"part\":",
+                p.at, p.lane, p.wants, p.fitted, p.fills
             ));
             out.push_str(if p.kind.is_part() { "true" } else { "false" });
             out.push('}');
@@ -605,11 +893,29 @@ impl Quest {
             out.push(':');
             crate::quote(it.look.carry().key(), &mut out);
             out.push_str(&format!(
-                ",\"at\":{:.3},\"up\":{:.3},\"worth\":{},\"pile\":{},\"stop\":",
-                it.at, it.up, it.worth, it.pile
+                ",\"at\":{:.3},\"up\":{:.3},\"lane\":{},\"worth\":{},\"pile\":{},\"onLedge\":{},\"stop\":",
+                it.at, it.up, it.lane, it.worth, it.pile, it.on_ledge
             ));
             out.push_str(if it.stop { "true" } else { "false" });
             out.push('}');
+        }
+        out.push_str("],\"ledges\":[");
+        // `from` is the route up: -1 for the floor, else the ledge to stand on
+        // first. Computed here rather than in the page, because the rule that
+        // decides it is here. See [`routes`].
+        let from = routes(&self.ledges);
+        for (i, l) in self.ledges.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let step: i64 = match from[i] {
+                Some(Some(j)) => j as i64,
+                _ => -1,
+            };
+            out.push_str(&format!(
+                "{{\"at\":{:.3},\"wide\":{:.3},\"top\":{:.3},\"lane\":{},\"from\":{step}}}",
+                l.at, l.wide, l.top, l.lane
+            ));
         }
         out.push_str("],\"who\":");
         out.push_str(&self.who);
@@ -776,9 +1082,23 @@ mod tests {
                 if p.takes == Carry::Nothing {
                     continue;
                 }
+                // **What can be swept up against your will.**
+                //
+                // This test used to exempt anything on a ledge, on the
+                // reasoning that "a jump is a decision". That reasoning was
+                // wrong and the gate proved it: the lowest ledges sit around
+                // two metres and a child reaches [`REACH`] = 2.7m, so walking
+                // along the floor underneath a low ledge takes what is on it
+                // without jumping at all. Height is only a decision when it is
+                // higher than your arms.
+                //
+                // So the exemption is now about reach rather than about
+                // ledges, which is what it should have said all along.
                 let forced: u32 = of(&q, p.takes)
                     .iter()
-                    .filter(|i| !i.stop && i.at < p.at)
+                    .filter(|i| {
+                        !i.stop && i.lane == p.lane && i.at < p.at && i.up <= REACH
+                    })
                     .map(|i| i.worth)
                     .sum();
                 assert!(
@@ -791,22 +1111,314 @@ mod tests {
         }
     }
 
-    /// A star you can see and cannot have is the cruellest thing in a
-    /// children's game.
+    /// **What a place wants can actually be brought to it.**
+    ///
+    /// [`you_cannot_be_forced_to_pick_up_too_much`] says the unavoidable sweep
+    /// does not by itself overshoot. That is necessary and it is not enough:
+    /// what matters is whether the sweep can be *topped up* to exactly what is
+    /// wanted out of the things you are free to leave alone.
+    ///
+    /// The distinction is not academic. The fins once wanted two, four lay
+    /// about, and one of those four sat at 2.52m -- inside a child's 2.7m
+    /// reach -- directly on the path. One forced fin against two wanted passes
+    /// the older test. It is still a level you can fail by walking in a
+    /// straight line, and whether it is a level you can *win* depends on
+    /// whether 2 - 1 = 1 can be made from the remaining three. Here it can;
+    /// the point is that nothing was checking.
+    ///
+    /// Piles are left out: a pile is scooped as many times as you like, so
+    /// "which subset" is the wrong question for fuel.
+    /// [`the_tank_is_worth_filling_and_can_always_be_closed`] asks the right
+    /// one.
     #[test]
-    fn nothing_is_hung_out_of_reach() {
+    fn what_a_place_wants_can_be_brought_exactly() {
         for q in every_quest() {
-            for it in &q.items {
+            for p in &q.props {
+                if p.takes == Carry::Nothing || p.fills {
+                    continue;
+                }
+                let here = of(&q, p.takes);
+                // Swept up whether you like it or not: loose, within reach,
+                // in the lane you walk down, before you get there.
+                let forced: u32 = here
+                    .iter()
+                    .filter(|i| !i.stop && !i.pile && i.lane == p.lane && i.at < p.at && i.up <= REACH)
+                    .map(|i| i.worth)
+                    .sum();
                 assert!(
-                    it.up >= 0.0 && it.up <= REACH,
-                    "a {} hangs at {:.2}m, and a child reaches {REACH}m",
-                    it.look.key(),
-                    it.up
+                    forced <= p.wants,
+                    "{} wants {} and {forced} arrive unasked",
+                    p.name,
+                    p.wants
                 );
-                assert!(it.at > 0.0 && it.at < q.width, "a {} is off the world", it.look.key());
-                assert!(it.worth >= 1, "a worthless {} is litter", it.look.key());
+                let short = p.wants - forced;
+                if short == 0 {
+                    continue;
+                }
+                // Everything you could choose to add.
+                let free: Vec<u32> = here
+                    .iter()
+                    .filter(|i| !(!i.stop && !i.pile && i.lane == p.lane && i.at < p.at && i.up <= REACH))
+                    .filter(|i| !i.pile)
+                    .map(|i| i.worth)
+                    .collect();
+                let mut can = vec![false; (short + 1) as usize];
+                can[0] = true;
+                for w in &free {
+                    for t in (*w..=short).rev() {
+                        if can[(t - w) as usize] {
+                            can[t as usize] = true;
+                        }
+                    }
+                }
+                assert!(
+                    can[short as usize],
+                    "{} wants {}, {forced} arrive unasked, and no choice of {free:?} makes up \\
+                     the remaining {short}",
+                    p.name,
+                    p.wants
+                );
             }
         }
+    }
+
+    /// **Every stepping stone has somewhere clear to land on it.**
+    ///
+    /// This is the bug the play-through gate found on its first run with
+    /// height in the world, and it is a good one. The route up to the high
+    /// card goes via a lower ledge -- and that lower ledge has a card lying on
+    /// it. Land in the middle of it and you pick up a card you did not want,
+    /// carry it to the body along with the two you did, and the body refuses
+    /// the armful. **The level was provably finishable and was not finishable**,
+    /// because the proof was about where things are and the problem was about
+    /// where you have to stand to get past them.
+    ///
+    /// The fix is not to move the card; it is to insist there is room beside
+    /// it. A ledge you have to cross must have a stretch of at least
+    /// [`GRAB`] clear of everything lying on it, so a player -- and the gate --
+    /// can land to one side and walk on.
+    ///
+    /// Note what this does *not* say: it does not say the clear spot is
+    /// obvious, or that a child will find it first time. Landing on the card
+    /// and watching the body refuse the armful is a perfectly good way to
+    /// learn what went wrong. It says only that the game is winnable by
+    /// somebody who has worked that out.
+    #[test]
+    fn every_step_has_somewhere_clear_to_land() {
+        for q in every_quest() {
+            let from = routes(&q.ledges);
+            // Which ledges are crossed on the way to somewhere else.
+            let mut stepped = vec![false; q.ledges.len()];
+            for r in from.iter().flatten().flatten() {
+                stepped[*r] = true;
+            }
+            for (i, l) in q.ledges.iter().enumerate() {
+                if !stepped[i] {
+                    continue;
+                }
+                // Everything sitting on this ledge, by where it is along it.
+                let mut on: Vec<f64> = q
+                    .items
+                    .iter()
+                    .filter(|it| {
+                        it.on_ledge
+                            && it.lane == l.lane
+                            && it.at >= l.at - 0.3
+                            && it.at <= l.right() + 0.3
+                            && (it.up - l.top).abs() < 1.0
+                    })
+                    .map(|it| it.at)
+                    .collect();
+                if on.is_empty() {
+                    continue;
+                }
+                on.sort_by(|a, b| a.partial_cmp(b).unwrap());
+
+                // A spot to stand: on the ledge, far enough in not to fall
+                // off, and at least GRAB from every one of them.
+                let foot = 0.3;
+                let mut clear = false;
+                let mut x = l.at + foot;
+                while x <= l.right() - foot {
+                    if on.iter().all(|&o| (o - x).abs() > GRAB + 0.05) {
+                        clear = true;
+                        break;
+                    }
+                    x += 0.05;
+                }
+                assert!(
+                    clear,
+                    "ledge {i} at {:.2}m is {:.2}m wide, is crossed on the way up, and carries \
+                     {} thing(s) at {on:?} with nowhere clear to put your feet",
+                    l.at,
+                    l.wide,
+                    on.len()
+                );
+            }
+        }
+    }
+
+    /// **The way up is a way up, and it ends at the floor.**
+    ///
+    /// [`routes`] is believed by the page and by the play-through gate, so a
+    /// route that loops would hang both of them, and one that claims a step
+    /// you cannot actually make would send the gate jumping at a wall forever
+    /// while reporting nothing. So the chain is walked: every step must be a
+    /// jump `can_reach` agrees with, and following it far enough must land you
+    /// on the floor.
+    #[test]
+    fn the_way_up_ends_at_the_floor() {
+        for q in every_quest() {
+            let from = routes(&q.ledges);
+            for (i, step) in from.iter().enumerate() {
+                let mut here = i;
+                let mut seen = 0;
+                assert!(step.is_some(), "ledge {i} at {:.2}m has no way up to it", q.ledges[i].at);
+                loop {
+                    seen += 1;
+                    assert!(
+                        seen <= q.ledges.len() + 1,
+                        "the way up to ledge {i} goes round in a circle"
+                    );
+                    match from[here] {
+                        Some(None) => {
+                            // The last step is from the floor, and really is
+                            // one.
+                            assert!(
+                                can_reach(None, &q.ledges[here]),
+                                "ledge {here} claims the floor and the floor cannot reach it"
+                            );
+                            break;
+                        }
+                        Some(Some(j)) => {
+                            assert!(
+                                can_reach(Some(&q.ledges[j]), &q.ledges[here]),
+                                "the way up says jump from ledge {j} to {here}, and you cannot"
+                            );
+                            here = j;
+                        }
+                        None => panic!("the way up to ledge {i} runs out at {here}"),
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every ledge carrying something is on a route of its own, so the page's
+    /// `from` can be followed without the gate guessing.
+    #[test]
+    fn the_world_json_says_how_to_get_up_to_every_ledge() {
+        for q in every_quest() {
+            let text = q.json();
+            let n = text.matches("\"from\":").count();
+            assert_eq!(n, q.ledges.len(), "{n} routes for {} ledges", q.ledges.len());
+            assert!(
+                !text.contains("\"from\":-1,") || text.contains("\"from\":-1}"),
+                "a route field landed in the wrong place"
+            );
+            // At least one ledge is got to by standing on another, or the
+            // route field is decoration.
+            assert!(
+                text.contains("\"from\":0}")
+                    || routes(&q.ledges).iter().any(|r| matches!(r, Some(Some(_)))),
+                "no ledge is reached from another -- the world is one hop deep"
+            );
+        }
+    }
+
+    /// **A thing you can see and cannot have is the cruellest thing in a
+    /// children's game**, and adding height is how a game acquires them.
+    ///
+    /// Everything loose is either within standing reach of the floor, or on a
+    /// ledge that can actually be got to, or close enough above one to touch
+    /// from standing on it. Nothing is merely scenery.
+    #[test]
+    fn nothing_is_hung_where_it_cannot_be_got() {
+        for q in every_quest() {
+            let got = reachable(&q.ledges);
+            for it in &q.items {
+                assert!(it.at > 0.0 && it.at < q.width, "a {} is off the world", it.look.key());
+                assert!(it.worth >= 1, "a worthless {} is litter", it.look.key());
+                assert!(it.lane < LANES, "a {} is in lane {}", it.look.key(), it.lane);
+                assert!(it.up >= 0.0, "a {} is underground", it.look.key());
+
+                if !it.on_ledge {
+                    // Floating free: reachable from the floor by jumping.
+                    assert!(
+                        it.up <= REACH || it.up <= ceiling() - 0.3,
+                        "a {} floats at {:.2}m and the jump tops out at {:.2}m",
+                        it.look.key(),
+                        it.up,
+                        ceiling()
+                    );
+                    continue;
+                }
+                // On a ledge: find the one it is standing on, and insist that
+                // ledge can be got to.
+                let under = q
+                    .ledges
+                    .iter()
+                    .enumerate()
+                    .find(|(_, l)| {
+                        l.lane == it.lane
+                            && it.at >= l.at - 0.05
+                            && it.at <= l.right() + 0.05
+                            && (it.up - l.top).abs() < 1.2
+                    })
+                    .map(|(i, _)| i);
+                let under = under.unwrap_or_else(|| {
+                    panic!("a {} at {:.1} sits on no ledge at all", it.look.key(), it.at)
+                });
+                assert!(
+                    got[under],
+                    "a {} sits on a ledge at {:.2}m that nothing can jump to",
+                    it.look.key(),
+                    q.ledges[under].top
+                );
+            }
+        }
+    }
+
+    /// ★ **Every ledge in the world can actually be stood on.**
+    ///
+    /// This is the one the platforms exist for. A level generator that places
+    /// a platform out of jumping range has not made a hard level, it has made
+    /// a broken one, and the only way to be sure is to ask -- which is what
+    /// [`reachable`] does, breadth-first from the floor, because a ledge may
+    /// be a step to another ledge rather than a destination.
+    #[test]
+    fn every_ledge_can_be_jumped_to() {
+        let mut stacked = 0usize;
+        for q in every_quest() {
+            let got = reachable(&q.ledges);
+            for (i, l) in q.ledges.iter().enumerate() {
+                assert!(l.lane < LANES, "a ledge is in lane {}", l.lane);
+                assert!(l.wide >= 1.2, "a ledge {:.2}m wide is a tightrope", l.wide);
+                assert!(l.top > 0.6, "a ledge at {:.2}m is the floor", l.top);
+                assert!(l.at > 0.0 && l.right() < q.width, "a ledge is off the world");
+                assert!(got[i], "a ledge at {:.1}m, {:.2}m up, cannot be reached", l.at, l.top);
+                if !can_reach(None, l) {
+                    stacked += 1;
+                }
+            }
+        }
+        // And some of them really are out of reach of the floor, or the
+        // breadth-first search is proving nothing a one-line check would not.
+        assert!(stacked > 0, "no ledge in any world needs another ledge to reach it");
+    }
+
+    /// The jump has to be worth having: high enough to be fun, not so high
+    /// that the whole world is in range from a standing start.
+    #[test]
+    fn the_jump_is_a_jump_and_not_a_flight() {
+        let roof = ceiling();
+        assert!(roof > 4.0, "a {roof:.2}m jump cannot clear anything");
+        assert!(roof < 9.0, "a {roof:.2}m jump makes platforms pointless");
+        // A fart has to be worth letting off.
+        let plain = JUMP * JUMP / (2.0 * GRAVITY);
+        assert!(roof > plain * 2.0, "farting barely beats jumping: {plain:.2} to {roof:.2}");
+        // And the floor is always reachable from anywhere, because you fall.
+        assert!(GRAVITY > 0.0);
     }
 
     /// **What makes counting countable.**
@@ -827,13 +1439,26 @@ mod tests {
             for c in [Carry::Star, Carry::Card, Carry::Fin, Carry::Fuel] {
                 let have = of(&q, c);
                 let least = if c == Carry::Fuel { 1.6 } else { STRIDE };
-                for w in have.windows(2) {
-                    let d = w[1].at - w[0].at;
-                    assert!(
-                        d >= least,
-                        "two {} are {d:.2}m apart, inside one stride",
-                        w[0].look.key()
-                    );
+                // **Measured in two dimensions now that there is a second
+                // one.** Two cards on stacked platforms share an `at` almost
+                // exactly and are four metres apart vertically: not remotely
+                // confusable, and a test that only looked along the ground
+                // would have refused a perfectly good world.
+                for i in 0..have.len() {
+                    for j in (i + 1)..have.len() {
+                        let d = ((have[j].at - have[i].at).powi(2)
+                            + (have[j].up - have[i].up).powi(2))
+                        .sqrt();
+                        // Different lanes are a long way apart by definition.
+                        if have[i].lane != have[j].lane {
+                            continue;
+                        }
+                        assert!(
+                            d >= least,
+                            "two {} are {d:.2}m apart, inside one stride",
+                            have[i].look.key()
+                        );
+                    }
                 }
             }
         }
@@ -846,6 +1471,9 @@ mod tests {
         for q in every_quest() {
             for p in &q.props {
                 for it in &q.items {
+                    if it.on_ledge || it.lane != p.lane {
+                        continue; // overhead or off to one side is not underfoot
+                    }
                     assert!(
                         (it.at - p.at).abs() >= 1.5,
                         "a {} lies {:.2}m from {}",

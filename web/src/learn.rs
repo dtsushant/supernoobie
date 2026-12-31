@@ -191,8 +191,48 @@ mod tests {
                 let text = w.json();
                 let v: serde_json::Value = serde_json::from_str(&text)
                     .unwrap_or_else(|e| panic!("day {day} attempt {attempt} is not JSON: {e}"));
-                for key in ["title", "width", "start", "tall", "reach", "moon", "props", "items", "who", "fuel"] {
+                for key in [
+                    "title", "width", "start", "tall", "reach", "moon", "props", "items", "who",
+                    "fuel", "move", "ledges",
+                ] {
                     assert!(!v[key].is_null(), "day {day}: the page reads `{key}` and it is not there");
+                }
+                // **The physics the page runs on arrives from Rust.** Not
+                // because the page could not hold six numbers, but because
+                // `lessons::quest` used these exact six to prove every ledge
+                // reachable, and a page with its own copy could drift from the
+                // proof while every test still passed.
+                for key in ["g", "jump", "fart", "farts", "walk", "lanes", "laneDepth", "ceiling"] {
+                    let n = v["move"][key].as_f64();
+                    assert!(
+                        n.is_some_and(|n| n > 0.0),
+                        "day {day}: the page runs on `move.{key}` and it is {:?}",
+                        v["move"][key]
+                    );
+                }
+                // Every ledge the page draws, and every lane it sorts by.
+                let lanes = v["move"]["lanes"].as_u64().unwrap();
+                let ledges = v["ledges"].as_array().expect("ledges is a list");
+                assert!(!ledges.is_empty(), "day {day}: a platformer with no platforms");
+                for l in ledges {
+                    for key in ["at", "wide", "top"] {
+                        assert!(l[key].as_f64().is_some(), "day {day}: a ledge with no `{key}`");
+                    }
+                    let lane = l["lane"].as_u64().expect("a ledge is in a lane");
+                    assert!(lane < lanes, "day {day}: a ledge in lane {lane} of {lanes}");
+                }
+                // Everything that stands in a lane says which. `paintLanes`
+                // sorts on it, and `undefined` sorts into lane zero in
+                // silence -- a prop drawn in the wrong lane is a prop the
+                // player can never reach, with nothing on screen to say so.
+                for p in v["props"].as_array().unwrap() {
+                    let lane = p["lane"].as_u64().unwrap_or(99);
+                    assert!(lane < lanes, "day {day}: prop {} is in lane {lane}", p["name"]);
+                }
+                for it in v["items"].as_array().unwrap() {
+                    let lane = it["lane"].as_u64().unwrap_or(99);
+                    assert!(lane < lanes, "day {day}: an item is in lane {lane} of {lanes}");
+                    assert!(it["onLedge"].is_boolean(), "day {day}: an item without `onLedge`");
                 }
                 // The character has to be a real one or nothing is drawn at all.
                 assert!(
@@ -332,6 +372,112 @@ mod the_lesson_agrees_with_the_engine {
     use physics::hop::Hop;
     use plotkit::Cx;
 
+    /// ★ **The platform world's jump, against the engine that flies it.**
+    ///
+    /// `lessons::quest` works out which ledges can be reached with four lines
+    /// of its own arithmetic, because that crate has no dependencies and will
+    /// never have any. `physics::hop::Hop` is a completely separate piece of
+    /// code that stitches closed-form legs together and knows nothing about
+    /// levels. If the two disagree, every world in the archive is *provably*
+    /// playable and actually is not — the worst kind of green test.
+    ///
+    /// Vacuum, deliberately: with no drag the page's per-frame arithmetic,
+    /// this crate's check and `lessons`' closed form are all the same two
+    /// lines, so there is one physics in the game instead of three that agree
+    /// on a good day.
+    #[test]
+    fn the_levels_jump_arithmetic_matches_the_engine() {
+        use lessons::quest::{can_reach, ceiling, Ledge, FARTS, FART_PUSH, GRAVITY, JUMP, WALK};
+
+        let fall = Fall::vacuum(GRAVITY);
+        // Every fart spent at the launch, which is what buys the most height.
+        let mut hop = Hop::new(fall, Cx::new(0.0, 0.0), Cx::new(WALK, JUMP));
+        for _ in 0..FARTS {
+            hop = hop.puff(0.0, Cx::new(0.0, FART_PUSH));
+        }
+
+        // 1. The ceiling the level generator trusts is the height the engine
+        //    actually gets to.
+        let (_, top) = hop.apex(0.0);
+        assert!(
+            (top.im - ceiling()).abs() < 1e-3,
+            "lessons promises a {:.4}m jump and the engine manages {:.4}m",
+            ceiling(),
+            top.im
+        );
+
+        // 2. At every height on the way, the airtime and the distance covered
+        //    are the ones `can_reach` is betting on.
+        let v = JUMP + FARTS as f64 * FART_PUSH;
+        let steps = (ceiling() * 20.0) as i64;
+        for k in 0..=steps {
+            let dy = ceiling() * k as f64 / steps as f64;
+            let under = (v * v - 2.0 * GRAVITY * dy).max(0.0);
+            let airtime = (v + under.sqrt()) / GRAVITY;
+            let p = hop.at(airtime);
+            assert!(
+                (p.im - dy).abs() < 1e-6,
+                "lessons says it is back at {dy:.4}m after {airtime:.4}s; the engine has it at {:.4}m",
+                p.im
+            );
+            assert!(
+                (p.re - WALK * airtime).abs() < 1e-6,
+                "lessons says it has gone {:.4}m across by then; the engine says {:.4}m",
+                WALK * airtime,
+                p.re
+            );
+        }
+
+        // 3. And the decision itself, at the edges where it changes its mind.
+        let under = |top: f64, gap: f64| Ledge { at: gap, wide: 2.0, top, lane: 1 };
+        assert!(can_reach(None, &under(ceiling() - 0.01, 0.0)), "the ceiling is out of reach");
+        assert!(!can_reach(None, &under(ceiling() + 0.01, 0.0)), "above the ceiling is reachable");
+        // From the FLOOR, horizontal distance deliberately does not come into
+        // it: the floor runs the length of the world, so you can always walk
+        // to directly underneath first. The gap only binds between ledges.
+        assert!(
+            can_reach(None, &under(1.0, 500.0)),
+            "the floor is supposed to reach the whole world"
+        );
+        let flat_airtime = 2.0 * v / GRAVITY;
+        let here = Ledge { at: 0.0, wide: 2.0, top: 2.0, lane: 1 };
+        let over = |gap: f64| Ledge { at: here.right() + gap, wide: 2.0, top: 2.0, lane: 1 };
+        assert!(
+            can_reach(Some(&here), &over(WALK * flat_airtime - 0.05)),
+            "a gap just inside the jump cannot be crossed"
+        );
+        assert!(
+            !can_reach(Some(&here), &over(WALK * flat_airtime + 0.05)),
+            "a gap wider than the jump can be crossed"
+        );
+        // And the engine agrees about where that limit is: launched from the
+        // edge, the character is past the near lip and short of the far one.
+        let edge = Hop::new(fall, Cx::new(here.right(), here.top), Cx::new(WALK, JUMP));
+        let edge = (0..FARTS).fold(edge, |h, _| h.puff(0.0, Cx::new(0.0, FART_PUSH)));
+        let landed = edge.at(flat_airtime);
+        assert!(
+            (landed.im - here.top).abs() < 1e-6,
+            "the engine lands at {:.4}m from a {:.4}m ledge",
+            landed.im,
+            here.top
+        );
+        assert!(
+            (landed.re - here.right() - WALK * flat_airtime).abs() < 1e-6,
+            "the engine crosses {:.4}m where lessons expects {:.4}m",
+            landed.re - here.right(),
+            WALK * flat_airtime
+        );
+        // **Lanes are changed on foot, never in mid-air** -- so a jump that
+        // would be easy in one lane is impossible across two. The floor is
+        // the exception and has to be: it runs through every lane, so you can
+        // always step across before jumping.
+        let across = Ledge { at: here.at, wide: here.wide, top: here.top + 1.0, lane: 2 };
+        assert!(!can_reach(Some(&here), &across), "a jump crossed a lane");
+        let alongside = Ledge { lane: here.lane, ..across };
+        assert!(can_reach(Some(&here), &alongside), "the same jump failed within one lane");
+        assert!(can_reach(None, &across), "the floor cannot reach lane 2");
+    }
+
     /// ★ Every angle a finger can set, against the engine that actually flies
     /// the character. A disagreement here means a lesson could promise a jump
     /// the game will not make.
@@ -469,5 +615,95 @@ mod the_lesson_agrees_with_the_engine {
                 aim.gap
             );
         }
+    }
+}
+
+/// **Every colour the pages are painted in is a colour.**
+///
+/// Twice now a stylesheet has shipped with a hex colour that was not hex --
+/// `#3b4striking`, where a word landed in the middle of one -- and the browser
+/// does exactly what the standard says: it throws the whole declaration away
+/// silently. No build step complains, no test fails, and the only symptom is
+/// that one border is invisible on a dark background. That is a bug a person
+/// finds by noticing nothing, which is the hardest kind to notice.
+///
+/// So it is checked. A `#` in a **value** position -- anywhere after the `:`
+/// of a declaration -- must be 3, 4, 6 or 8 hex digits and nothing else. A `#`
+/// in a selector is an id and is left alone.
+#[cfg(test)]
+mod every_colour_is_a_colour {
+    /// Blank out every `url( ... )`. A `#` inside one points at something in
+    /// the document -- a gradient, a clip path, a filter -- and is not a
+    /// colour. Done by hand rather than with a regex because the `web` crate
+    /// has no regex and one check is not a reason to grow a dependency.
+    fn without_url_refs(value: &str) -> String {
+        let mut out = String::with_capacity(value.len());
+        let mut rest = value;
+        while let Some(i) = rest.find("url(") {
+            out.push_str(&rest[..i]);
+            rest = &rest[i + 4..];
+            match rest.find(')') {
+                Some(j) => rest = &rest[j + 1..],
+                // An unclosed `url(` is not our problem to diagnose.
+                None => return out,
+            }
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// The static stylesheets, read at compile time so a missing file is a
+    /// build error rather than a test that quietly checks nothing.
+    const SHEETS: [(&str, &str); 6] = [
+        ("app.css", include_str!("../static/app.css")),
+        ("learn.css", include_str!("../static/learn.css")),
+        ("home.css", include_str!("../static/home.css")),
+        ("make.css", include_str!("../static/make.css")),
+        ("flap.css", include_str!("../static/flap.css")),
+        ("quest.css", include_str!("../static/quest.css")),
+    ];
+
+    #[test]
+    fn no_stylesheet_hides_a_colour_that_is_not_one() {
+        let mut checked = 0usize;
+        for (name, css) in SHEETS {
+            for (n, line) in css.lines().enumerate() {
+                // Only a value can hold a colour. Before the colon is a
+                // selector, where `#` means an id.
+                let Some((_, value)) = line.split_once(':') else { continue };
+                let value = value.split("/*").next().unwrap_or(value);
+                // `url(#name)` points at something in the document -- a
+                // gradient, a clip path, a filter -- and is not a colour.
+                // (Whether the thing it points at exists is a different
+                // question, and one `check-quest.mjs` asks of the live page.)
+                let value = without_url_refs(value);
+                let mut rest: &str = &value;
+                while let Some(i) = rest.find('#') {
+                    rest = &rest[i + 1..];
+                    let digits: String =
+                        rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+                    // A CSS variable's fallback, a url fragment and so on can
+                    // hold a bare `#`; only something that looks like it was
+                    // meant to be a colour is judged.
+                    if digits.is_empty() {
+                        continue;
+                    }
+                    checked += 1;
+                    let ok = matches!(digits.len(), 3 | 4 | 6 | 8)
+                        && digits.chars().all(|c| c.is_ascii_hexdigit());
+                    assert!(
+                        ok,
+                        "{name} line {} paints something `#{digits}`, which no browser will \
+                         read as a colour -- it will drop the whole declaration and say \
+                         nothing:\n    {}",
+                        n + 1,
+                        line.trim()
+                    );
+                    rest = &rest[digits.len()..];
+                }
+            }
+        }
+        // A check that checks nothing passes, which is worse than failing.
+        assert!(checked > 100, "only {checked} colours found -- is the check looking at anything?");
     }
 }
