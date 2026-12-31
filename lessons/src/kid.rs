@@ -720,6 +720,39 @@ fn odd_and_even(s: &mut Seed) -> Lesson {
                     a + b
                 ),
             ));
+        } else if i == 0 {
+            // A COUNTING round opens the lesson (added 2026-12-31): before you
+            // are asked to JUDGE odd or even you count the pile out with your own
+            // finger, so the thing being judged starts as something you made
+            // rather than a word you picked. The dots are laid in twos, so while
+            // you count you also see whether the last one found a partner -- which
+            // IS the answer the rounds below ask for in words. Same figure those
+            // rounds draw; here the dots are the buttons.
+            rounds.push(Round::count(
+                format!("Touch every dot. Count the {n}."),
+                Visual::Dots {
+                    rows: 2,
+                    cols: ((n + 1) / 2) as u32,
+                    lit: n as u32,
+                    pair: true, struck: 0,
+                },
+                if even {
+                    format!(
+                        "{n}. Laid out in twos, every dot found a partner and none is left \
+                         standing \u{2014} that is what EVEN means, and it is why {n} shares \
+                         fairly between two with {} each. You counted it rather than being told.",
+                        n / 2
+                    )
+                } else {
+                    format!(
+                        "{n}. Laid out in twos, one dot is left standing with nobody to pair \
+                         with \u{2014} that is what ODD means: {} pairs and one spare. You found \
+                         it by counting rather than being told, and the rounds below ask the \
+                         same question in words.",
+                        n / 2
+                    )
+                },
+            ));
         } else {
             rounds.push(Round::worded(
                 s,
