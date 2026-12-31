@@ -191,7 +191,7 @@ mod tests {
                 let text = w.json();
                 let v: serde_json::Value = serde_json::from_str(&text)
                     .unwrap_or_else(|e| panic!("day {day} attempt {attempt} is not JSON: {e}"));
-                for key in ["title", "width", "start", "tall", "moon", "props", "who"] {
+                for key in ["title", "width", "start", "tall", "reach", "moon", "props", "items", "who", "fuel"] {
                     assert!(!v[key].is_null(), "day {day}: the page reads `{key}` and it is not there");
                 }
                 // The character has to be a real one or nothing is drawn at all.
@@ -203,11 +203,38 @@ mod tests {
                 let props = v["props"].as_array().expect("props is not a list");
                 assert_eq!(props.len(), 5, "a world with the wrong number of places");
                 for (i, p) in props.iter().enumerate() {
-                    for key in ["kind", "name", "say", "at", "puzzle"] {
+                    for key in ["kind", "name", "say", "at", "takes", "wants", "fitted", "fills"] {
                         assert!(!p[key].is_null(), "prop {i} has no `{key}`");
                     }
                     assert!(p["at"].is_number(), "prop {i} does not stand anywhere");
-                    assert!(p["puzzle"]["kind"].is_string(), "prop {i} does not say what it asks");
+                    assert!(p["takes"].is_string(), "prop {i} does not say what it accepts");
+                    assert!(p["fills"].is_boolean(), "prop {i} does not say how it accepts it");
+                }
+                // **The things lying about are the whole mechanic.** A world
+                // that serves five places and no items is five signposts in an
+                // empty field, and it would look fine in every other check
+                // here, so this is the one that would catch it.
+                let items = v["items"].as_array().expect("items is not a list");
+                assert!(items.len() >= 8, "day {day}: only {} things lie about", items.len());
+                for (i, it) in items.iter().enumerate() {
+                    for key in ["look", "pocket", "at", "up", "worth", "pile"] {
+                        assert!(!it[key].is_null(), "item {i} has no `{key}`");
+                    }
+                    assert!(it["at"].is_number() && it["up"].is_number(), "item {i} lies nowhere");
+                    assert!(it["worth"].as_u64().unwrap_or(0) >= 1, "item {i} is worth nothing");
+                    assert!(it["pile"].is_boolean(), "item {i} does not say if it runs out");
+                }
+                // Every pocket a place accepts is one some item goes into, or
+                // the place is asking for something that does not exist.
+                for p in props {
+                    let takes = p["takes"].as_str().unwrap_or("");
+                    if takes == "nothing" {
+                        continue;
+                    }
+                    assert!(
+                        items.iter().any(|it| it["pocket"].as_str() == Some(takes)),
+                        "day {day}: a place wants {takes:?} and nothing in the world is one"
+                    );
                 }
                 for key in ["x", "y", "r"] {
                     assert!(v["moon"][key].is_number(), "the Moon has no `{key}`");

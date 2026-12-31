@@ -1,9 +1,14 @@
 /* =========================================================================
-   quest.css -- the world, the things in it, and the panels that open.
+   quest.css -- the world and the things lying about in it.
 
    Dark, because it is night and there is a Moon. Big targets, because the
    hands are small. No prose anywhere: if a rule here is making room for a
    paragraph, the paragraph is the bug.
+
+   There are no gesture panels any more. The whole of the old lower half of
+   this file -- card buttons, fin sockets, a glass tank with tap buttons --
+   went with them, because a panel that opens when you walk up to something is
+   still a worksheet with a walk in front of it.
    ========================================================================= */
 
 :root {
@@ -39,15 +44,16 @@ svg.world .dirt { fill: var(--dirt); }
 svg.world .floor { stroke: #4a4a63; stroke-width: 0.08; }
 
 svg.world .tag {
-  fill: #cfd6f2;
+  fill: #c9d0f2;
   font-size: 0.42px;
   text-anchor: middle;
-  letter-spacing: 0.02px;
   paint-order: stroke;
-  stroke: rgba(8, 10, 26, 0.85);
-  stroke-width: 0.13px;
+  stroke: rgba(8, 12, 30, 0.85);
+  stroke-width: 0.1px;
+  pointer-events: none;
 }
 
+/* ---- the rocket and its parts ---------------------------------------- */
 svg.world .part { stroke: rgba(0, 0, 0, 0.35); stroke-width: 0.03; }
 svg.world .nose { fill: var(--hot); }
 svg.world .body { fill: var(--paper); }
@@ -58,173 +64,190 @@ svg.world .tankwall { fill: #39405f; stroke: #5d6aa0; stroke-width: 0.06; }
 svg.world .pipe { fill: #8a93c4; }
 svg.world .padbase { fill: #565f86; }
 
-/* a thing still on the ground gets a gentle pulse, so it reads as "come here" */
-@keyframes bobbing { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.12px); } }
+@keyframes bobbing {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.12px); }
+}
 svg.world .prop:not(.got) .part { animation: bobbing 2.2s ease-in-out infinite; }
 
-/* ---- the badge row --------------------------------------------------- */
+/* ---- a quantity, which is always pips and then the numeral ------------
+   The one way a number is ever drawn in this world. Rows of five, because
+   five is what a small person sees at a glance without counting, and the
+   numeral beside them so the digit is learnt by sitting next to the amount
+   it names rather than standing alone meaning nothing. */
+svg.world .pip {
+  fill: none;
+  stroke: #8d97cc;
+  stroke-width: 0.045;
+}
+svg.world .pip.lit { fill: var(--gold); stroke: var(--gold); }
+svg.world .numeral {
+  fill: var(--paper);
+  font-size: 0.5px;
+  font-weight: 700;
+  dominant-baseline: middle;
+  paint-order: stroke;
+  stroke: rgba(8, 12, 30, 0.9);
+  stroke-width: 0.11px;
+}
+svg.world .tally.already .pip.lit { fill: var(--cool); stroke: var(--cool); }
+svg.world .tally.already .numeral { fill: var(--cool); }
+/* On a light card, dark. Floating above a mound against the night sky, light
+   with the usual dark halo -- an earlier version used the card colours for
+   both and drew the piles' numbers in dark navy on a dark sky, where they
+   were invisible. */
+svg.world .tally.oncard .pip { stroke: #2b3357; }
+svg.world .tally.oncard .pip.lit { fill: #10203a; stroke: #10203a; }
+svg.world .tally.oncard .numeral { fill: #10203a; stroke: none; font-size: 0.46px; }
+svg.world .tally.onpile .numeral { fill: var(--paper); }
+
+/* ---- the loose things ------------------------------------------------- */
+svg.world .item { pointer-events: none; }
+svg.world .starshape {
+  fill: var(--gold);
+  stroke: #fff3cf;
+  stroke-width: 0.03;
+  filter: drop-shadow(0 0 0.14px rgba(233, 196, 106, 0.9));
+  animation: twinkle 2.6s ease-in-out infinite;
+}
+@keyframes twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.14) rotate(12deg); }
+}
+svg.world .post { stroke: #6f78a8; stroke-width: 0.07; }
+svg.world .cardface { fill: var(--paper); stroke: #2b3357; stroke-width: 0.04; }
+svg.world .finshape { fill: var(--cool); stroke: rgba(0, 0, 0, 0.3); stroke-width: 0.03; }
+svg.world .mound { stroke: rgba(0, 0, 0, 0.3); stroke-width: 0.03; }
+svg.world .mound.soda { fill: #e9edf7; }
+svg.world .mound.vinegar { fill: #9c7bd3; }
+svg.world .mound.fart { fill: #b6a44a; }
+svg.world .bottle { fill: #d9c8f5; stroke: #6a4fa0; stroke-width: 0.03; }
+svg.world .puffmark { fill: rgba(182, 164, 74, 0.45); stroke: #b6a44a; stroke-width: 0.04; }
+
+/* ---- what happens, instead of what is said ----------------------------
+   A place that takes your armful flashes gold; one that cannot flashes hot
+   and shakes. Neither of them is a sentence, and neither says you were
+   wrong -- the second is a mess, which is a different thing. */
+@keyframes tookflash {
+  0% { filter: brightness(1); }
+  40% { filter: brightness(2.1) drop-shadow(0 0 0.5px var(--gold)); }
+  100% { filter: brightness(1); }
+}
+@keyframes fizzshake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-0.16px); }
+  75% { transform: translateX(0.16px); }
+}
+svg.world .prop.took { animation: tookflash 0.65s ease-out; }
+svg.world .prop.fizz { animation: fizzshake 0.14s linear 4; }
+svg.world .prop.fizz .goo,
+svg.world .prop.fizz .cardface,
+svg.world .prop.fizz .part { fill: var(--hot); }
+
+/* ---- the pocket, along the top ---------------------------------------- */
 .hud {
   position: absolute;
-  top: max(0.6rem, env(safe-area-inset-top));
-  left: 0.6rem;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
-  gap: 0.35rem;
+  gap: 0.4rem;
+  justify-content: center;
+  align-items: center;
+  padding: 0.5rem;
   pointer-events: none;
+  flex-wrap: wrap;
 }
 .hud .chip {
-  width: 2.1rem;
-  height: 2.1rem;
-  display: grid;
-  place-items: center;
-  font-size: 1.05rem;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  filter: grayscale(1) opacity(0.45);
+  font-size: 1.5rem;
+  line-height: 1;
+  padding: 0.3rem 0.45rem;
+  border-radius: 0.7rem;
+  background: rgba(12, 18, 44, 0.6);
+  filter: grayscale(1) opacity(0.4);
+  transition: filter 0.25s, background 0.25s;
 }
 .hud .chip.on { background: rgba(233, 196, 106, 0.22); filter: none; }
 
-/* ---- the panel ------------------------------------------------------- */
+/* What is being carried. Tapping it puts the lot back where it came from,
+   which is the way out of having picked up too much -- so no armful is ever
+   a dead end a child cannot walk out of. */
+.hud .pocket {
+  pointer-events: auto;
+  font: inherit;
+  font-size: 1.4rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.6rem;
+  border: 2px solid var(--gold);
+  border-radius: 0.9rem;
+  background: rgba(233, 196, 106, 0.18);
+  color: var(--paper);
+  cursor: pointer;
+  animation: pocketpop 0.3s ease-out;
+}
+.hud .pocket b { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.hud .pocket:active { transform: translateY(2px); }
+@keyframes pocketpop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+/* ---- the only panel left: you landed on the Moon ---------------------- */
 .panelhost { position: absolute; left: 0; right: 0; bottom: 0; display: grid; justify-items: center; }
 .panel {
-  position: relative;
-  width: min(34rem, 100%);
-  background: #161c3a;
-  border-top: 2px solid #2e3a66;
-  border-radius: 18px 18px 0 0;
-  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
-  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
+  width: min(100%, 44rem);
+  background: rgba(16, 22, 50, 0.97);
+  border-top: 3px solid #39407a;
+  border-radius: 1.2rem 1.2rem 0 0;
+  padding: 1rem 1rem 1.4rem;
+  box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.5);
   animation: rise 0.22s ease-out;
 }
-@keyframes rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
-.panel.tiny { background: rgba(22, 28, 58, 0.95); }
-.panel .shut {
-  position: absolute;
-  top: 0.4rem;
-  right: 0.5rem;
-  width: 2.2rem;
-  height: 2.2rem;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--paper);
-  font-size: 1.3rem;
-  cursor: pointer;
+@keyframes rise {
+  from { transform: translateY(26px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }
 .panel .ask {
-  margin: 0 0 0.9rem;
-  font-size: 1.22rem;
-  font-weight: 700;
+  margin: 0 0 0.8rem;
+  font-size: 1.25rem;
   text-align: center;
   line-height: 1.25;
-  padding: 0 2rem;
 }
 .panel .ask.big { font-size: 1.8rem; }
 
-/* ---- the gestures ---------------------------------------------------- */
-.stars-row, .cards, .sockets { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
-.starbtn {
-  width: 3.1rem;
-  height: 3.1rem;
-  border-radius: 50%;
-  border: 2px solid #3d4573;
-  background: rgba(255, 255, 255, 0.06);
-  color: #5f6a9c;
-  font-size: 1.5rem;
-  cursor: pointer;
-  transition: transform 0.12s, color 0.12s, background 0.12s;
-}
-.starbtn.on { color: var(--gold); background: rgba(233, 196, 106, 0.18); transform: scale(1.12); }
-
-.card {
-  min-width: 3.2rem;
-  height: 4.2rem;
-  border-radius: 12px;
-  border: 2px solid #3d4573;
-  background: #202748;
-  color: var(--paper);
-  font-size: 1.7rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 0.12s, background 0.12s;
-}
-.card.on { background: var(--cool); border-color: var(--cool); color: #04202a; transform: translateY(-6px); }
-
-.socket {
-  width: 3.4rem;
-  height: 3.4rem;
-  border-radius: 12px;
-  border: 2px dashed #4a55a0;
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 1.4rem;
-  cursor: pointer;
-}
-.socket.filled { border-style: solid; border-color: var(--cool); background: rgba(53, 182, 216, 0.18); }
-
-/* ---- the gas chamber ------------------------------------------------- */
-.tankrow { display: flex; align-items: flex-end; justify-content: center; gap: 1rem; margin-bottom: 0.9rem; }
-.glass {
-  position: relative;
-  width: 5rem;
-  height: 9rem;
-  border: 3px solid #6c77b4;
-  border-radius: 10px 10px 14px 14px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.04);
-}
-.glass .fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(180deg, #9ae6a8, var(--goo));
-  transition: height 0.25s ease-out;
-}
-/* The line to stop on. `bottom: 100%` put it just outside the glass, where
-   `overflow: hidden` ate it -- a tank with no line on it, in a puzzle whose
-   whole instruction is "fill it to the line". */
-.glass .line { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--gold); box-shadow: 0 0 8px rgba(233,196,106,0.8); }
-.glass.full { border-color: var(--gold); box-shadow: 0 0 22px rgba(233, 196, 106, 0.6); }
-.glass.over { animation: shake 0.18s linear 3; border-color: var(--hot); }
-.glass.over .fill { background: var(--hot); height: 118% !important; }
-@keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
-.tally { text-align: left; }
-.tally strong { display: block; font-size: 2.6rem; line-height: 1; font-variant-numeric: tabular-nums; }
-.tally span { color: #9aa4d6; font-size: 0.95rem; }
-
-.taps { display: flex; gap: 0.55rem; justify-content: center; }
-.tap {
-  flex: 1 1 0;
-  max-width: 8rem;
-  min-height: 4.4rem;
-  display: grid;
-  place-items: center;
-  gap: 0.1rem;
-  border-radius: 14px;
-  border: 0;
-  background: #2a3358;
-  color: var(--paper);
-  font-size: 0.92rem;
-  cursor: pointer;
-}
-.tap b { font-size: 1.45rem; }
-.tap.soda { background: #3a4a7a; }
-.tap.vin { background: #4a3a6a; }
-.tap.fart { background: #6a5a2a; }
-.tap:active { transform: translateY(2px); }
-
-/* ---- the big red button ---------------------------------------------- */
 .bigrow { display: flex; gap: 0.6rem; justify-content: center; align-items: center; flex-wrap: wrap; }
 .bigred {
-  min-width: 9rem;
-  min-height: 4.4rem;
+  font: inherit;
+  font-size: 1.5rem;
+  font-weight: 700;
+  padding: 0.8rem 2rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: 1rem;
   background: var(--hot);
   color: #fff;
-  font-size: 1.6rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  cursor: pointer;
   box-shadow: 0 6px 0 #9c3a1e;
+  cursor: pointer;
 }
 .bigred:active { transform: translateY(4px); box-shadow: 0 2px 0 #9c3a1e; }
+.tap {
+  font: inherit;
+  font-size: 1.05rem;
+  padding: 0.7rem 1.1rem;
+  border: 2px solid #4a5590;
+  border-radius: 0.9rem;
+  background: #2b3160;
+  color: var(--paper);
+  cursor: pointer;
+}
+.tap:active { transform: translateY(2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  svg.world .prop:not(.got) .part,
+  svg.world .starshape,
+  .panel,
+  .hud .pocket { animation: none; }
+}
