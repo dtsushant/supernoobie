@@ -45,10 +45,10 @@ pub mod kid;
 /// What each lesson assumes you already know, and the ladder derived from it.
 /// See `THE-LADDER.md`.
 pub mod ladder;
-/// A mission: ten steps with state carried between them, done on the floor
-/// with a paper rocket. Not a lesson -- see the module note.
-pub mod mission;
 pub mod play;
+/// A world to walk about in, with a rocket to build in it. Not a lesson:
+/// the unit is a place, not a question. See the module note.
+pub mod quest;
 pub mod run;
 
 pub use day::{civil, day_index, iso, parse_iso, Seed};

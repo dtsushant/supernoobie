@@ -1,0 +1,230 @@
+/* =========================================================================
+   quest.css -- the world, the things in it, and the panels that open.
+
+   Dark, because it is night and there is a Moon. Big targets, because the
+   hands are small. No prose anywhere: if a rule here is making room for a
+   paragraph, the paragraph is the bug.
+   ========================================================================= */
+
+:root {
+  --sky-1: #0b1026;
+  --sky-2: #1b2550;
+  --dirt: #2a2a3c;
+  --paper: #f6f0e4;
+  --hot: #e8603c;
+  --cool: #35b6d8;
+  --go: #1f9d55;
+  --gold: #e9c46a;
+  --goo: #7bd389;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; background: var(--sky-1); }
+body {
+  font-family: ui-rounded, 'Segoe UI', system-ui, sans-serif;
+  color: var(--paper);
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+#quest { position: relative; width: 100%; height: 100dvh; overflow: hidden; }
+
+/* ---- the world ------------------------------------------------------- */
+svg.world { width: 100%; height: 100%; display: block; touch-action: manipulation; cursor: pointer; }
+svg.world .night { fill: url(#skygrad); }
+svg.world .star { fill: #fff; opacity: 0.75; }
+svg.world .moon { fill: #f3efdc; }
+svg.world .crater { fill: #ddd6bb; }
+svg.world .dirt { fill: var(--dirt); }
+svg.world .floor { stroke: #4a4a63; stroke-width: 0.08; }
+
+svg.world .tag {
+  fill: #cfd6f2;
+  font-size: 0.42px;
+  text-anchor: middle;
+  letter-spacing: 0.02px;
+  paint-order: stroke;
+  stroke: rgba(8, 10, 26, 0.85);
+  stroke-width: 0.13px;
+}
+
+svg.world .part { stroke: rgba(0, 0, 0, 0.35); stroke-width: 0.03; }
+svg.world .nose { fill: var(--hot); }
+svg.world .body { fill: var(--paper); }
+svg.world .fin { fill: var(--cool); }
+svg.world .part.ghost { fill: none; stroke: #6a74a8; stroke-width: 0.06; stroke-dasharray: 0.22 0.18; }
+svg.world .goo { fill: var(--goo); }
+svg.world .tankwall { fill: #39405f; stroke: #5d6aa0; stroke-width: 0.06; }
+svg.world .pipe { fill: #8a93c4; }
+svg.world .padbase { fill: #565f86; }
+
+/* a thing still on the ground gets a gentle pulse, so it reads as "come here" */
+@keyframes bobbing { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.12px); } }
+svg.world .prop:not(.got) .part { animation: bobbing 2.2s ease-in-out infinite; }
+
+/* ---- the badge row --------------------------------------------------- */
+.hud {
+  position: absolute;
+  top: max(0.6rem, env(safe-area-inset-top));
+  left: 0.6rem;
+  display: flex;
+  gap: 0.35rem;
+  pointer-events: none;
+}
+.hud .chip {
+  width: 2.1rem;
+  height: 2.1rem;
+  display: grid;
+  place-items: center;
+  font-size: 1.05rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  filter: grayscale(1) opacity(0.45);
+}
+.hud .chip.on { background: rgba(233, 196, 106, 0.22); filter: none; }
+
+/* ---- the panel ------------------------------------------------------- */
+.panelhost { position: absolute; left: 0; right: 0; bottom: 0; display: grid; justify-items: center; }
+.panel {
+  position: relative;
+  width: min(34rem, 100%);
+  background: #161c3a;
+  border-top: 2px solid #2e3a66;
+  border-radius: 18px 18px 0 0;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
+  animation: rise 0.22s ease-out;
+}
+@keyframes rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.panel.tiny { background: rgba(22, 28, 58, 0.95); }
+.panel .shut {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.5rem;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--paper);
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.panel .ask {
+  margin: 0 0 0.9rem;
+  font-size: 1.22rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.25;
+  padding: 0 2rem;
+}
+.panel .ask.big { font-size: 1.8rem; }
+
+/* ---- the gestures ---------------------------------------------------- */
+.stars-row, .cards, .sockets { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+.starbtn {
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: 50%;
+  border: 2px solid #3d4573;
+  background: rgba(255, 255, 255, 0.06);
+  color: #5f6a9c;
+  font-size: 1.5rem;
+  cursor: pointer;
+  transition: transform 0.12s, color 0.12s, background 0.12s;
+}
+.starbtn.on { color: var(--gold); background: rgba(233, 196, 106, 0.18); transform: scale(1.12); }
+
+.card {
+  min-width: 3.2rem;
+  height: 4.2rem;
+  border-radius: 12px;
+  border: 2px solid #3d4573;
+  background: #202748;
+  color: var(--paper);
+  font-size: 1.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s, background 0.12s;
+}
+.card.on { background: var(--cool); border-color: var(--cool); color: #04202a; transform: translateY(-6px); }
+
+.socket {
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 12px;
+  border: 2px dashed #4a55a0;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+.socket.filled { border-style: solid; border-color: var(--cool); background: rgba(53, 182, 216, 0.18); }
+
+/* ---- the gas chamber ------------------------------------------------- */
+.tankrow { display: flex; align-items: flex-end; justify-content: center; gap: 1rem; margin-bottom: 0.9rem; }
+.glass {
+  position: relative;
+  width: 5rem;
+  height: 9rem;
+  border: 3px solid #6c77b4;
+  border-radius: 10px 10px 14px 14px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+}
+.glass .fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, #9ae6a8, var(--goo));
+  transition: height 0.25s ease-out;
+}
+/* The line to stop on. `bottom: 100%` put it just outside the glass, where
+   `overflow: hidden` ate it -- a tank with no line on it, in a puzzle whose
+   whole instruction is "fill it to the line". */
+.glass .line { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--gold); box-shadow: 0 0 8px rgba(233,196,106,0.8); }
+.glass.full { border-color: var(--gold); box-shadow: 0 0 22px rgba(233, 196, 106, 0.6); }
+.glass.over { animation: shake 0.18s linear 3; border-color: var(--hot); }
+.glass.over .fill { background: var(--hot); height: 118% !important; }
+@keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.tally { text-align: left; }
+.tally strong { display: block; font-size: 2.6rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.tally span { color: #9aa4d6; font-size: 0.95rem; }
+
+.taps { display: flex; gap: 0.55rem; justify-content: center; }
+.tap {
+  flex: 1 1 0;
+  max-width: 8rem;
+  min-height: 4.4rem;
+  display: grid;
+  place-items: center;
+  gap: 0.1rem;
+  border-radius: 14px;
+  border: 0;
+  background: #2a3358;
+  color: var(--paper);
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+.tap b { font-size: 1.45rem; }
+.tap.soda { background: #3a4a7a; }
+.tap.vin { background: #4a3a6a; }
+.tap.fart { background: #6a5a2a; }
+.tap:active { transform: translateY(2px); }
+
+/* ---- the big red button ---------------------------------------------- */
+.bigrow { display: flex; gap: 0.6rem; justify-content: center; align-items: center; flex-wrap: wrap; }
+.bigred {
+  min-width: 9rem;
+  min-height: 4.4rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hot);
+  color: #fff;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  box-shadow: 0 6px 0 #9c3a1e;
+}
+.bigred:active { transform: translateY(4px); box-shadow: 0 2px 0 #9c3a1e; }

@@ -171,46 +171,46 @@ mod tests {
     /// inspect structures rather than the text sent down the wire, and the
     /// renderers were never reached.
 
-    /// The console's JSON parses, and holds what the console reads out of it.
+    /// The world's JSON parses, and holds what the page indexes into.
     ///
-    /// Same guard as above and for the same reason: `lessons::mission` hand-
-    /// rolls its JSON, so a field added without its leading comma is a page
-    /// that will not start. `lessons` has no dependencies, so the real parser
-    /// has to be called from here.
+    /// Same guard as below and for the same reason: `lessons::quest` hand-rolls
+    /// its JSON, so a field added without its leading comma is a page that will
+    /// not start. `lessons` has no dependencies, so the real parser has to be
+    /// called from here.
     ///
-    /// It also checks the handful of fields `mission.js` genuinely indexes
-    /// into, because a rename on one side and not the other is the other way
-    /// this breaks -- `undefined` renders as nothing at all rather than as an
-    /// error, so a missing field looks like an empty page.
+    /// It also checks the handful of fields `quest.js` genuinely reaches for,
+    /// because a rename on one side and not the other is the other way this
+    /// breaks: `undefined` renders as nothing at all rather than as an error,
+    /// so a missing field looks like an empty screen.
     #[test]
-    fn the_console_is_json_that_parses() {
+    fn the_world_is_json_that_parses() {
+        use shapes::cutout::Character;
         for day in [0, 1, 19_000, 20_800, 20_819, 20_999] {
             for attempt in 0..3 {
-                let m = lessons::mission::mission(day, attempt);
-                let text = m.json();
-                let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| {
-                    panic!("day {day} attempt {attempt} is not JSON: {e}\n{text}")
-                });
-                for key in ["title", "want", "moon", "cup", "tin", "burns", "checks", "kit", "steps"] {
-                    assert!(!v[key].is_null(), "day {day}: the console reads `{key}` and it is not there");
+                let w = lessons::quest::quest(day, attempt, Character::starter().json());
+                let text = w.json();
+                let v: serde_json::Value = serde_json::from_str(&text)
+                    .unwrap_or_else(|e| panic!("day {day} attempt {attempt} is not JSON: {e}"));
+                for key in ["title", "width", "start", "tall", "moon", "props", "who"] {
+                    assert!(!v[key].is_null(), "day {day}: the page reads `{key}` and it is not there");
                 }
-                assert!(v["placeholder"].is_boolean(), "the want's placeholder flag is not a boolean");
-                let steps = v["steps"].as_array().expect("steps is not a list");
-                assert_eq!(steps.len(), 10, "a mission that is not ten steps");
-                for (i, s) in steps.iter().enumerate() {
-                    for key in ["phase", "say", "why", "wants"] {
-                        assert!(!s[key].is_null(), "step {} has no `{key}`", i + 1);
+                // The character has to be a real one or nothing is drawn at all.
+                assert!(
+                    v["who"]["parts"].as_array().map(|p| p.len()).unwrap_or(0) > 3,
+                    "the world holds no character to walk about in it"
+                );
+                assert!(v["who"]["height"].is_number(), "a character with no height cannot be scaled");
+                let props = v["props"].as_array().expect("props is not a list");
+                assert_eq!(props.len(), 5, "a world with the wrong number of places");
+                for (i, p) in props.iter().enumerate() {
+                    for key in ["kind", "name", "say", "at", "puzzle"] {
+                        assert!(!p[key].is_null(), "prop {i} has no `{key}`");
                     }
-                    assert!(
-                        s["wants"]["kind"].is_string(),
-                        "step {} does not say what it wants",
-                        i + 1
-                    );
+                    assert!(p["at"].is_number(), "prop {i} does not stand anywhere");
+                    assert!(p["puzzle"]["kind"].is_string(), "prop {i} does not say what it asks");
                 }
-                // The numbers the gauges show have to be numbers, or the console
-                // renders "NaN of undefined" at a four-year-old.
-                for key in ["moon", "cup", "tin", "burns"] {
-                    assert!(v[key].is_u64(), "`{key}` is not a whole number");
+                for key in ["x", "y", "r"] {
+                    assert!(v["moon"][key].is_number(), "the Moon has no `{key}`");
                 }
             }
         }

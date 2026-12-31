@@ -285,19 +285,19 @@ Nothing was deployed." >"$STUCK"
 the sound it just played. Nothing was deployed." >"$STUCK"
       die "the sound analysis is wrong -- see deploy/STUCK"
     fi
-    # And that the mission can actually be flown. The Rust tests prove the
-    # arithmetic; this proves it survives the trip to a browser -- the JSON
-    # parses, the fields the console indexes into are numbers, and a whole
-    # mission can be flown to the Moon using the three rules `mission.js`
-    # applies. A child cannot be sent to a rocket that cannot land.
-    if node scripts/check-mission.mjs >>"$LOG" 2>&1; then
-      say "the mission can be flown"
+    # And that the world can actually be played. The Rust tests prove every
+    # puzzle is solvable; this proves it survives the trip to a browser -- a
+    # real Chrome walks the character to every thing in the world, solves what
+    # it finds there and flies the rocket. A child cannot be sent to a world
+    # with a puzzle that cannot be finished or a button that does nothing.
+    if node scripts/check-quest.mjs >>"$LOG" 2>&1; then
+      say "the world can be played to the Moon"
     else
       kill "$WEB" >/dev/null 2>&1 || true
       taskkill //F //IM web.exe >/dev/null 2>&1 || true
-      echo "scripts/check-mission.mjs failed on $(date '+%Y-%m-%d'). A mission served
-today cannot be finished, or the console cannot read it. Nothing was deployed." >"$STUCK"
-      die "the mission cannot be flown -- see deploy/STUCK"
+      echo "scripts/check-quest.mjs failed on $(date '+%Y-%m-%d'). The world served
+today cannot be played to the end. Nothing was deployed." >"$STUCK"
+      die "the world cannot be played -- see deploy/STUCK"
     fi
     kill "$WEB" >/dev/null 2>&1 || true
     taskkill //F //IM web.exe >/dev/null 2>&1 || true

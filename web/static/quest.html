@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+    <title>Get to the Moon — supernoobie</title>
+    <meta
+      name="description"
+      content="Walk about, find the pieces of a rocket, mix the fuel in a gas chamber and fly to the Moon. Every piece costs a bit of counting."
+    />
+    <meta name="color-scheme" content="dark" />
+    <link rel="stylesheet" href="/quest.css?v=ASSETS" />
+  </head>
+  <body>
+    <!--
+      A WORLD, NOT A WORKSHEET.
+
+      Everything in it arrives from /mission/world.json, which is a pure
+      function of the date: where each thing stands, what it asks, and the
+      guarantee that every puzzle can be solved. Nothing is written here.
+    -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <linearGradient id="skygrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#070b1e" />
+          <stop offset="60%" stop-color="#17204a" />
+          <stop offset="100%" stop-color="#2b3566" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <main id="quest"></main>
+
+    <noscript>
+      <p style="padding:2rem;text-align:center">
+        This one is a game, so it needs JavaScript. Nothing is stored and it is free.
+      </p>
+    </noscript>
+
+    <script src="/cutout.js?v=ASSETS"></script>
+    <script src="/quest.js?v=ASSETS"></script>
+  </body>
+</html>

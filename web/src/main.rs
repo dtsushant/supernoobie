@@ -268,10 +268,10 @@ async fn main() {
         .route("/noise", get(noise_page))
         .route("/noise.js", get(noise_js))
         .route("/noise/wave.json", get(wave_json))
-        .route("/mission", get(mission_page))
-        .route("/mission.js", get(mission_js))
-        .route("/mission.css", get(mission_css))
-        .route("/mission/today.json", get(mission_json))
+        .route("/mission", get(quest_page))
+        .route("/quest.js", get(quest_js))
+        .route("/quest.css", get(quest_css))
+        .route("/mission/world.json", get(quest_json))
         .route("/listen", get(listen_page))
         .route("/listen.js", get(listen_js))
         .route("/listen/analyse", post(analyse))
@@ -363,8 +363,8 @@ fn assets_version() -> u64 {
             include_str!("../static/flap.css"),
             include_str!("../static/noise.js"),
             include_str!("../static/listen.js"),
-            include_str!("../static/mission.js"),
-            include_str!("../static/mission.css"),
+            include_str!("../static/quest.js"),
+            include_str!("../static/quest.css"),
             include_str!("../static/play.js"),
             include_str!("../static/gap.js"),
         ] {
@@ -418,7 +418,7 @@ const PAGES: &[(&str, &str)] = &[
     ("flap.html", include_str!("../static/flap.html")),
     ("noise.html", include_str!("../static/noise.html")),
     ("listen.html", include_str!("../static/listen.html")),
-    ("mission.html", include_str!("../static/mission.html")),
+    ("quest.html", include_str!("../static/quest.html")),
 ];
 
 async fn home() -> impl IntoResponse {
@@ -807,59 +807,65 @@ struct AnalyseAsk {
     rate: Option<f64>,
 }
 
-/// The launch console.
+/// A world to walk about in, with a rocket to build in it.
 ///
-/// Ten steps done on somebody's floor with a paper rocket and a bottle of
-/// vinegar. The page holds the numbers and nothing else -- see
-/// `lessons::mission` for why that line matters and where it is drawn.
-async fn mission_page() -> impl IntoResponse {
-    served(include_str!("../static/mission.html"))
+/// This replaced a launch console on 2026-12-31, the same day it shipped. The
+/// console was ten sheets with a number to tap on each; the owner looked at it
+/// and said he wanted something his child could play, with a character moving
+/// about and finding things. See `lessons::quest` for what that changed.
+async fn quest_page() -> impl IntoResponse {
+    served(include_str!("../static/quest.html"))
 }
 
-async fn mission_js() -> impl IntoResponse {
+async fn quest_js() -> impl IntoResponse {
     (
         [
             (header::CONTENT_TYPE, "text/javascript"),
             (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
         ],
-        include_str!("../static/mission.js"),
+        include_str!("../static/quest.js"),
     )
 }
 
-async fn mission_css() -> impl IntoResponse {
+async fn quest_css() -> impl IntoResponse {
     (
         [
             (header::CONTENT_TYPE, "text/css"),
             (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
         ],
-        include_str!("../static/mission.css"),
+        include_str!("../static/quest.css"),
     )
 }
 
 #[derive(serde::Deserialize)]
-struct MissionAsk {
-    /// `2026-12-31`, the same spelling `/learn/day.json` takes. Absent is
-    /// whatever the server thinks today is; a date that does not parse falls
-    /// back to today rather than erroring, because a mangled bookmark should
-    /// still get somebody a mission.
+struct QuestAsk {
+    /// `2026-12-31`. Absent is today; unparseable falls back to today rather
+    /// than erroring, because a mangled bookmark should still get a world.
     day: Option<String>,
     attempt: Option<u32>,
+    /// The character they built at `/make`, as its code. Absent is the starter.
+    c: Option<String>,
 }
 
-/// Today's mission, as a pure function of the date.
-async fn mission_json(Query(q): Query<MissionAsk>) -> impl IntoResponse {
+/// Today's world, with the player's own character in it.
+async fn quest_json(Query(q): Query<QuestAsk>) -> impl IntoResponse {
+    use shapes::cutout::Character;
     let day = q
         .day
         .as_deref()
         .and_then(lessons::parse_iso)
         .unwrap_or_else(learn::utc_today);
-    let m = lessons::mission::mission(day, q.attempt.unwrap_or(0));
+    let who = match q.c.as_deref() {
+        Some(c) if !c.is_empty() => Character::from_code(c),
+        _ => Character::starter(),
+    };
+    let world = lessons::quest::quest(day, q.attempt.unwrap_or(0), who.json());
     (
         [
             (header::CONTENT_TYPE, "application/json; charset=utf-8"),
             (header::CACHE_CONTROL, "no-store"),
         ],
-        m.json(),
+        world.json(),
     )
 }
 
