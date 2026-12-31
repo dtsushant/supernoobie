@@ -268,6 +268,10 @@ async fn main() {
         .route("/noise", get(noise_page))
         .route("/noise.js", get(noise_js))
         .route("/noise/wave.json", get(wave_json))
+        .route("/mission", get(mission_page))
+        .route("/mission.js", get(mission_js))
+        .route("/mission.css", get(mission_css))
+        .route("/mission/today.json", get(mission_json))
         .route("/listen", get(listen_page))
         .route("/listen.js", get(listen_js))
         .route("/listen/analyse", post(analyse))
@@ -359,6 +363,8 @@ fn assets_version() -> u64 {
             include_str!("../static/flap.css"),
             include_str!("../static/noise.js"),
             include_str!("../static/listen.js"),
+            include_str!("../static/mission.js"),
+            include_str!("../static/mission.css"),
             include_str!("../static/play.js"),
             include_str!("../static/gap.js"),
         ] {
@@ -412,6 +418,7 @@ const PAGES: &[(&str, &str)] = &[
     ("flap.html", include_str!("../static/flap.html")),
     ("noise.html", include_str!("../static/noise.html")),
     ("listen.html", include_str!("../static/listen.html")),
+    ("mission.html", include_str!("../static/mission.html")),
 ];
 
 async fn home() -> impl IntoResponse {
@@ -798,6 +805,62 @@ async fn analyse(Query(q): Query<AnalyseAsk>, body: axum::body::Bytes) -> impl I
 #[derive(Deserialize)]
 struct AnalyseAsk {
     rate: Option<f64>,
+}
+
+/// The launch console.
+///
+/// Ten steps done on somebody's floor with a paper rocket and a bottle of
+/// vinegar. The page holds the numbers and nothing else -- see
+/// `lessons::mission` for why that line matters and where it is drawn.
+async fn mission_page() -> impl IntoResponse {
+    served(include_str!("../static/mission.html"))
+}
+
+async fn mission_js() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/mission.js"),
+    )
+}
+
+async fn mission_css() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        include_str!("../static/mission.css"),
+    )
+}
+
+#[derive(serde::Deserialize)]
+struct MissionAsk {
+    /// `2026-12-31`, the same spelling `/learn/day.json` takes. Absent is
+    /// whatever the server thinks today is; a date that does not parse falls
+    /// back to today rather than erroring, because a mangled bookmark should
+    /// still get somebody a mission.
+    day: Option<String>,
+    attempt: Option<u32>,
+}
+
+/// Today's mission, as a pure function of the date.
+async fn mission_json(Query(q): Query<MissionAsk>) -> impl IntoResponse {
+    let day = q
+        .day
+        .as_deref()
+        .and_then(lessons::parse_iso)
+        .unwrap_or_else(learn::utc_today);
+    let m = lessons::mission::mission(day, q.attempt.unwrap_or(0));
+    (
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        m.json(),
+    )
 }
 
 async fn listen_page() -> impl IntoResponse {

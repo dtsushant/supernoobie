@@ -71,7 +71,7 @@ pub struct Which {
 }
 
 /// Today, as the server sees it: whole days since 1970-01-01, UTC.
-fn utc_today() -> i64 {
+pub(crate) fn utc_today() -> i64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -170,6 +170,52 @@ mod tests {
     /// Nothing in the crate noticed. Every Rust test passed, because they all
     /// inspect structures rather than the text sent down the wire, and the
     /// renderers were never reached.
+
+    /// The console's JSON parses, and holds what the console reads out of it.
+    ///
+    /// Same guard as above and for the same reason: `lessons::mission` hand-
+    /// rolls its JSON, so a field added without its leading comma is a page
+    /// that will not start. `lessons` has no dependencies, so the real parser
+    /// has to be called from here.
+    ///
+    /// It also checks the handful of fields `mission.js` genuinely indexes
+    /// into, because a rename on one side and not the other is the other way
+    /// this breaks -- `undefined` renders as nothing at all rather than as an
+    /// error, so a missing field looks like an empty page.
+    #[test]
+    fn the_console_is_json_that_parses() {
+        for day in [0, 1, 19_000, 20_800, 20_819, 20_999] {
+            for attempt in 0..3 {
+                let m = lessons::mission::mission(day, attempt);
+                let text = m.json();
+                let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| {
+                    panic!("day {day} attempt {attempt} is not JSON: {e}\n{text}")
+                });
+                for key in ["title", "want", "moon", "cup", "tin", "burns", "checks", "kit", "steps"] {
+                    assert!(!v[key].is_null(), "day {day}: the console reads `{key}` and it is not there");
+                }
+                assert!(v["placeholder"].is_boolean(), "the want's placeholder flag is not a boolean");
+                let steps = v["steps"].as_array().expect("steps is not a list");
+                assert_eq!(steps.len(), 10, "a mission that is not ten steps");
+                for (i, s) in steps.iter().enumerate() {
+                    for key in ["phase", "say", "why", "wants"] {
+                        assert!(!s[key].is_null(), "step {} has no `{key}`", i + 1);
+                    }
+                    assert!(
+                        s["wants"]["kind"].is_string(),
+                        "step {} does not say what it wants",
+                        i + 1
+                    );
+                }
+                // The numbers the gauges show have to be numbers, or the console
+                // renders "NaN of undefined" at a four-year-old.
+                for key in ["moon", "cup", "tin", "burns"] {
+                    assert!(v[key].is_u64(), "`{key}` is not a whole number");
+                }
+            }
+        }
+    }
+
     #[test]
     fn the_whole_day_is_json_that_parses() {
         for day in [20_800_i64, 20_817, 20_900, 21_123] {

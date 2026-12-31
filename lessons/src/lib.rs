@@ -45,6 +45,9 @@ pub mod kid;
 /// What each lesson assumes you already know, and the ladder derived from it.
 /// See `THE-LADDER.md`.
 pub mod ladder;
+/// A mission: ten steps with state carried between them, done on the floor
+/// with a paper rocket. Not a lesson -- see the module note.
+pub mod mission;
 pub mod play;
 pub mod run;
 
@@ -1378,7 +1381,7 @@ pub fn quote(s: &str, out: &mut String) {
 ///
 /// `JSON.parse` rejects `NaN` and `Infinity` outright, so one bad division in
 /// a figure would take the whole day's lesson down rather than one drawing.
-fn num(v: f64, out: &mut String) {
+pub(crate) fn num(v: f64, out: &mut String) {
     if !v.is_finite() {
         out.push('0');
         return;

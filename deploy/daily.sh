@@ -285,6 +285,20 @@ Nothing was deployed." >"$STUCK"
 the sound it just played. Nothing was deployed." >"$STUCK"
       die "the sound analysis is wrong -- see deploy/STUCK"
     fi
+    # And that the mission can actually be flown. The Rust tests prove the
+    # arithmetic; this proves it survives the trip to a browser -- the JSON
+    # parses, the fields the console indexes into are numbers, and a whole
+    # mission can be flown to the Moon using the three rules `mission.js`
+    # applies. A child cannot be sent to a rocket that cannot land.
+    if node scripts/check-mission.mjs >>"$LOG" 2>&1; then
+      say "the mission can be flown"
+    else
+      kill "$WEB" >/dev/null 2>&1 || true
+      taskkill //F //IM web.exe >/dev/null 2>&1 || true
+      echo "scripts/check-mission.mjs failed on $(date '+%Y-%m-%d'). A mission served
+today cannot be finished, or the console cannot read it. Nothing was deployed." >"$STUCK"
+      die "the mission cannot be flown -- see deploy/STUCK"
+    fi
     kill "$WEB" >/dev/null 2>&1 || true
     taskkill //F //IM web.exe >/dev/null 2>&1 || true
   else
@@ -399,6 +413,35 @@ if ! ssh -i "${DEPLOY_KEY:-$HOME/.ssh/id_ed25519}" -o ConnectTimeout=20 "$DEPLOY
   die "could not read the live Caddyfile -- refusing to ship one that might replace it"
 fi
 say "proxy config carried over unchanged ($(wc -l < "$LIVEC") lines)"
+
+# **And it must still hold every front door.**
+#
+# Carrying the live configuration over unchanged protects the neighbours from
+# anything this deploy does. It does not protect them from what has already
+# happened to them: if a host has gone missing on the server, an unchanged copy
+# faithfully preserves its absence, and the next restart makes that permanent.
+#
+# That is exactly how `market.supernoobie.com` was lost. Its block had been
+# added to the RUNNING Caddy at runtime and never written to the file, so it
+# served until the next restart and then vanished leaving nothing behind but a
+# certificate. Every deploy after that dutifully carried over a file without
+# it, and the only complaint was one WARNING line, after the fact, in a log
+# nobody reads twice.
+#
+# So the carried file is checked for every name that is supposed to be on this
+# machine, BEFORE anything ships. A missing block is a person's problem, not a
+# thing to paper over: the maths page can wait, and a neighbour that is down
+# with its certificate expiring is the more expensive failure.
+for MUST in supernoobie.com bidnwin.supernoobie.com market.supernoobie.com; do
+  if ! grep -qE "^${MUST} \{" "$LIVEC"; then
+    die "the live Caddyfile has no '${MUST}' block -- refusing to ship.
+       Something has already removed it on the server. Shipping this copy
+       would make that permanent. Put the block back in
+       ~/${DEPLOY_DIR:-ludo}/deploy/own/Caddyfile on $DEPLOY_HOST first --
+       in the FILE, not with a runtime API call, which is how it was lost."
+  fi
+done
+say "all three front doors present in the carried config"
 
 say "shipping $HEAD_SHA to $DEPLOY_HOST"
 if (cd "$STAGE" && DEPLOY_HOST="$DEPLOY_HOST" DEPLOY_KEY="${DEPLOY_KEY:-$HOME/.ssh/id_ed25519}" \
