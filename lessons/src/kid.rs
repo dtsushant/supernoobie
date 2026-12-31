@@ -131,6 +131,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, match_the_jugs),
     (1, the_same_number),
     (1, still_the_same),
+    (1, count_on_in_twos),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -3976,6 +3977,99 @@ fn count_in_twos(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Each pair is two, so count two, four, six \u{2014} a faster way to reach \
                    the same total."
+            .into(),
+    }
+}
+
+/// Counting in twos, laid out on the number line (new 2026-12-31). `count-in-twos`
+/// does the twos as a picture -- pairs of dots you count along -- and this does
+/// the same count as POSITIONS, one of them hidden, to be filled in.
+///
+/// It is its own lesson rather than a round inside `count-in-twos` because the
+/// idea is a different one: not "how many dots are there" but "where does the
+/// twos count LAND". Each hop is two, so the count only ever stops on the even
+/// numbers and jumps straight over the odd ones in between -- which is why the
+/// wrong tiles are `m - 1` and `m + 1`, the two odds the hop skips. That is the
+/// first glimpse of a scale that does not print every number (a clock's
+/// five-minute marks, a ruler's centimetres), and it is read by knowing the
+/// step, not by counting up from one.
+///
+/// A fill round, not four buttons: the owner watched his four-year-old tap one
+/// of four whatever the lesson was and asked for the gesture he actually reaches
+/// for -- "fil in the missing part". Same machinery `number-track` and
+/// `multiples` use, so the tiles are the right size for a small finger; no new
+/// figure kind. The level-1 promise holds -- a child who does not trust the
+/// pattern can count the stops along the line from the start and land on the
+/// empty one.
+fn count_on_in_twos(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Five distinct step-counts `k`, so every hidden even `2k` -- and so every
+    // figure and every answer -- is different. See `Seed::spread`.
+    let steps = s.spread(2, 9, 5);
+    // Where in the window the hidden stop sits, shuffled, so the gap is
+    // sometimes in the middle (which stop is BETWEEN) and sometimes at an end
+    // (which comes NEXT) -- the same count asked from both sides.
+    let spots = s.order(5);
+    for i in 0..5 {
+        let k = steps[i];
+        let m = 2 * k; // the hidden even number
+        // A window of five consecutive stops of the twos count, with `k` at
+        // position `spots[i]`, slid so the stops stay a sensible size. The clamp
+        // can only move the gap, never push `k` outside the window.
+        let lo_k = (k - spots[i] as i64).clamp(1, 5);
+        let hi_k = lo_k + 4;
+        let marks: Vec<Mark> = (lo_k..=hi_k)
+            .map(|idx| {
+                let v = 2 * idx;
+                Mark {
+                    at: v as f64,
+                    label: if idx == k { "?".into() } else { v.to_string() },
+                    tone: if idx == k { Tone::Key } else { Tone::Subject },
+                }
+            })
+            .collect();
+        rounds.push(Round::fill(
+            s,
+            "Which number is missing?",
+            // A line stepping by two, one stop below and one above the window so
+            // the row is not cut off at the ends. The hidden stop is the `?`
+            // mark, so `Round::fill` reads the answer straight off the figure.
+            Visual::Line { from: (2 * lo_k - 2) as f64, to: (2 * hi_k + 2) as f64, step: 2.0, marks },
+            // The hidden even, and the two ODD numbers either side of it -- the
+            // ones the twos count hops over. Grabbing the number next door is the
+            // mistake a child actually makes, and the `why` sends them to see it
+            // is a number this count never lands on.
+            &[m, m - 1, m + 1],
+            format!(
+                "{m}. Counting in twos hops two at a time, so after {} it lands on {m}, never on \
+                 {} or {} \u{2014} those are the odd numbers in between that the twos count jumps \
+                 straight over. If you lose your place, say it along the line from the start: \
+                 two, four, six, and the empty stop can only be {m}.",
+                m - 2,
+                m - 1,
+                m + 1
+            ),
+        ));
+    }
+    Lesson {
+        slug: "count-on-in-twos".into(),
+        title: "The twos on the line".into(),
+        hook: "Two, four, six \u{2014} which stop did the count hop over?".into(),
+        idea: vec![
+            "The numbers on this line go up in twos: 2, 4, 6, 8. One stop is covered up. Say \
+             the twos out loud along the line and the missing one is the next number you reach."
+                .into(),
+            "This is counting in twos from the dots lesson, now drawn as places on the line. \
+             Each hop is two, so the count only ever lands on the even numbers \u{2014} the odd \
+             ones in between are the stops it jumps straight over. Reading a line by its step, \
+             instead of counting up from one every time, is exactly how a clock's five-minute \
+             marks and a ruler's centimetres get read later: a scale does not have to show \
+             every number to be read."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Counting in twos hops two along the line each time, landing only on the even \
+                   numbers and skipping the odd ones between."
             .into(),
     }
 }
