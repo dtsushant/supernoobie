@@ -655,6 +655,43 @@ the answer is read off the figure rather than invented alongside it.
   to everybody. Invisible on an ordinary lesson (`by_slug` ignores the level)
   and decisive on a run.
 
+### A theme painted on a worksheet is still a worksheet — 31 Dec
+
+Built the owner's rocket mission as a ten-sheet console with a fuel gauge. He
+looked at it: *"i have no idea what you built... its a list of reading long
+paragraph and clicking on no. on several screen."* He wanted a character walking
+about a scene, finding things.
+
+**The tell was there before he said it** and it is the same tell as the shelf
+count: every screen ended in a verdict and began with prose. When a design can
+be described as "a step, then a step, then a step", it is a worksheet whatever
+is drawn on it. **Make the unit a PLACE, not a step.**
+
+Three rules that came out of the rebuild and apply to anything built for the
+four-year-old:
+
+- **Make "no reading" a test, not an intention.**
+  `a_child_is_never_shown_a_paragraph` refuses over 80 characters or more than
+  one sentence, and it failed on three of my own lines the first time it ran. A
+  rule nobody can breach by accident is the only kind that survives.
+- **Pick the one constant that makes a puzzle always finishable, and nail it.**
+  The gas chamber's vinegar is always worth 1. That single fact is the whole
+  solvability proof -- with a 1 in the set no sequence of taps can strand a
+  child above zero and below the line -- and it replaces a search.
+- **Anchor coordinates where the meaning is.** Ground at `y = 0`, up negative,
+  no `Y()` helper. The draft that converted through one drew two shapes pointing
+  down through the floor. And set zoom by **pixels-per-metre**, not a fixed
+  viewBox: fixing the width ballooned the sky on a phone, fixing the height
+  zoomed in to a single prop.
+
+**Gate it by playing it.** `scripts/check-quest.mjs` drives a real headless
+Chrome over CDP (`--remote-debugging-port` + node's global `WebSocket`), walks
+the character to every prop in three worlds, solves what it finds and flies the
+rocket -- then plays a fourth deliberately wrong, because the failure a child
+will actually hit has to recover. It skips itself where there is no Chrome
+rather than blocking a deploy. It found four bugs no Rust test could reach,
+including `?day=` being ignored so the archive served the wrong world.
+
 ### Play it, do not read it — 31 Dec
 
 `/mission` is ten steps with state carried between them, done on the owner's
