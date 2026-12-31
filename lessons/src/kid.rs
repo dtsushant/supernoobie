@@ -315,7 +315,25 @@ fn fact_families(s: &mut Seed) -> Lesson {
         let b = whole - a;
         let fig =
             Visual::Dots { rows: 1, cols: whole as u32, lit: a as u32, pair: false, struck: 0 };
-        if i == 3 {
+        if i == 0 {
+            // Open by counting the WHOLE pile, before it is split (new
+            // 2026-12-31). The four facts the lesson reads off one split all rest
+            // on knowing the whole the parts make, so the child builds that whole
+            // with a finger first -- a full row, every circle a bead, nothing
+            // empty yet -- and the rounds below then split this same size two
+            // ways. Level 2 gains another lesson with something to touch.
+            rounds.push(Round::count(
+                "Touch every circle. How many in the whole pile?",
+                Visual::Dots { rows: 1, cols: whole as u32, lit: whole as u32, pair: false, struck: 0 },
+                format!(
+                    "{whole}. You counted the whole pile. In a moment it gets split into two parts \
+                     \u{2014} some filled, the rest empty \u{2014} and every fact in this lesson is just \
+                     those two parts and this {whole} read a different way round: part and part make \
+                     {whole}, and {whole} take a part leaves the other. Knowing the whole is what \
+                     makes all four facts one picture instead of four things to learn."
+                ),
+            ));
+        } else if i == 3 {
             // The inverse, said as taking away.
             rounds.push(Round::numeric(
                 s,
