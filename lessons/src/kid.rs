@@ -132,6 +132,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, the_same_number),
     (1, still_the_same),
     (1, count_on_in_twos),
+    (1, count_in_fours),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4199,6 +4200,94 @@ fn count_in_fives(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Each hand is five, so count five, ten, fifteen \u{2014} a faster way to \
                    reach the same total."
+            .into(),
+    }
+}
+
+/// Counting in fours -- four, eight, twelve -- the step the skip-count family
+/// was missing, and the one that matters most for what comes next. Twos, threes,
+/// fives and tens were all here; fours were the hole, which is odd, because a
+/// four is the first group a child meets that is itself made of groups: a four
+/// is two twos. That is exactly the move `double_to_multiply` and `near_doubles`
+/// lean on at level 2 (4 x c is 2 x c counted twice), so the counting under
+/// those facts was being asked for before it had ever been taught on its own.
+///
+/// Distinct from its siblings in step and picture: each COLUMN is a four, drawn
+/// as a pair of pairs so the "two twos" is visible, and a non-reader counts
+/// "four, eight, twelve" along the columns. It OPENS by counting (new 2026-12-31,
+/// the house move now): touch every dot in the smallest block and the number
+/// landed on IS four times the columns, so the fact starts as something done
+/// with a finger. A child who does not yet trust the four can always fall back
+/// to touching every dot and counting by ones, landing on the same total -- the
+/// level-1 promise that no round is ever unwinnable.
+fn count_in_fours(s: &mut Seed) -> Lesson {
+    let mut rounds = Vec::new();
+    // Distinct column-counts from one shuffle, so no two rounds show the same
+    // number of columns -- every figure different, every answer (four times the
+    // columns) distinct. See `Seed::spread`.
+    let mut groups = s.spread(2, 6, 5);
+    // The smallest column-count is pulled to the front so the OPENING count is
+    // the gentlest (two columns is eight dots); the rest keep their order, so
+    // every figure and answer stays distinct.
+    let smallest = (0..5).min_by_key(|&k| groups[k]).unwrap();
+    groups.swap(0, smallest);
+    for (i, &k) in groups.iter().enumerate() {
+        let total = 4 * k;
+        // Four rows of `k`: the grid fills solid, so every column is a complete
+        // four -- a pair of pairs -- and counting the columns is counting in
+        // fours.
+        let fig = Visual::Dots { rows: 4, cols: k as u32, lit: total as u32, pair: false, struck: 0 };
+        if i == 0 {
+            rounds.push(Round::count(
+                "Touch every dot. Count them all.",
+                fig,
+                format!(
+                    "{total}. Four rows, {k} in each, so {k} columns of four: four, eight, twelve \
+                     along the columns. Each column is a four, and a four is two twos stacked -- \
+                     count the top pair and the bottom pair and you have doubled a double. You \
+                     touched every one here; the rounds below ask you to count the columns in \
+                     fours instead, which lands on the very same total by a shorter road."
+                ),
+            ));
+        } else {
+            rounds.push(Round::numeric(
+                s,
+                "Count in fours. How many?",
+                Some(fig),
+                total,
+                // `k` counted the COLUMNS and forgot each is four; `total - 4`
+                // lost a whole column along the way. Both are the real slips, and
+                // both stay clear of the answer.
+                &[k, total - 4],
+                format!(
+                    "{total}. Go along the columns saying four, eight, twelve \u{2014} each column \
+                     is four dots, so each one adds four, not one. There are {k} columns, and {k} \
+                     fours make {total}. A four is two twos, so if fours feel hard, count the \
+                     column in twos first (two, four) and then along: it is the same total either \
+                     way, which is the whole point of a shortcut."
+                ),
+            ));
+        }
+    }
+    Lesson {
+        slug: "count-in-fours".into(),
+        title: "Count in fours".into(),
+        hook: "Four, eight, twelve. A four is two twos \u{2014} so this is doubling a double.".into(),
+        idea: vec![
+            "The dots stand in columns of four. Instead of counting them one by one, go along \
+             the columns: four, eight, twelve, sixteen."
+                .into(),
+            "Fours are the step hiding under the four times table, and they are special because \
+             a four is itself two twos. So counting in fours is doubling a double: a column is a \
+             pair on top of a pair, and each step adds that whole four. This is the counting that \
+             the harder times-table tricks lean on \u{2014} knowing 2 \u{00D7} 6 is 12 and then that \
+             4 \u{00D7} 6 is just that again, 24. If you ever lose track, touch every dot and count \
+             by ones; fours is only a faster road to the same total, never a different one."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Each column is four, and a four is two twos \u{2014} so count four, eight, \
+                   twelve, the same as doubling your twos."
             .into(),
     }
 }
