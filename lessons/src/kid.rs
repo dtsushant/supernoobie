@@ -6386,9 +6386,34 @@ fn double_to_multiply(s: &mut Seed) -> Lesson {
     // Each column used once -- spread(2,6,5) is the whole of 2..=6 shuffled --
     // so the four "4 ×" rounds have four different answers. The fifth round
     // climbs one more rung to "8 ×", built from "4 ×". See `Seed::spread`.
-    let cs = s.spread(2, 6, 5);
+    let mut cs = s.spread(2, 6, 5);
+    // The opening round is a COUNTING one (added 2026-12-31): before a child is
+    // asked to KNOW 4 × c they touch the four-row block out, so the fact starts
+    // as something done with a finger -- exactly what the `why` already tells
+    // them ("look at the picture, the top two rows and the same again below").
+    // The smallest column count is pulled to the front so the count is the
+    // gentlest (4 × 2 is eight dots); the rest keep their order, so every figure
+    // and answer stays distinct and the 8× round at position 4 is untouched.
+    // Level 2 gains another lesson with something to touch, after today's
+    // `multiples`, `doubles` and `arrays`.
+    let smallest = (0..5).min_by_key(|&k| cs[k]).unwrap();
+    cs.swap(0, smallest);
     for (i, &c) in cs.iter().enumerate() {
-        if i == 4 {
+        if i == 0 {
+            rounds.push(Round::count(
+                format!("Touch every dot. 4 rows of {c}."),
+                Visual::Dots { rows: 4, cols: c as u32, lit: (4 * c) as u32, pair: false, struck: 0 },
+                format!(
+                    "{}. Four rows of {c}, and 4 \u{00D7} {c} = {}. You counted it rather than \
+                     remembering it: the top two rows are 2 \u{00D7} {c} = {}, and the bottom two \
+                     are the very same thing again, so four {c}s is just two {c}s counted twice \
+                     over. That is the whole trick of this lesson -- double the twos.",
+                    4 * c,
+                    4 * c,
+                    2 * c
+                ),
+            ));
+        } else if i == 4 {
             // One rung higher: eight is two fours, so double again.
             rounds.push(Round::numeric(
                 s,
