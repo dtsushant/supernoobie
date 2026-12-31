@@ -86,6 +86,11 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     // the corners and cups its rounds also count are instances it shows, not
     // things it needs you to have mastered first.
     ("the-same-number", &["how-many"]),
+    // Conservation of number: moving or turning a pile does not change how many
+    // are in it. It assumes only that you can count, which is `how-many` -- the
+    // whole point is to count the same amount twice, so counting is the one
+    // thing it rests on and nothing more.
+    ("still-the-same", &["how-many"]),
     // A place in a line -- first, second, third -- is counting applied to
     // order rather than to size, so it assumes only that you can count.
     ("which-place", &["how-many"]),

@@ -130,6 +130,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, how_many_cups),
     (1, match_the_jugs),
     (1, the_same_number),
+    (1, still_the_same),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -2887,6 +2888,95 @@ fn the_same_number(s: &mut Seed) -> Lesson {
                    number you say is how many, and four is four whatever you counted."
             .into(),
         rounds,
+    }
+}
+
+/// Conservation of number -- the same amount, moved or turned, is still the
+/// same amount. A young child shown a row of counters spread out will often say
+/// there are MORE than the same counters bunched together, because the spread
+/// row LOOKS bigger; counting both is how that belief gets corrected, and the
+/// correction is one of the real milestones in early number (it is the thing
+/// Piaget watched for). Distinct from `the_same_number`, which holds the
+/// arrangement and changes the KIND of thing counted -- dots, corners, cups.
+/// Here the kind never changes and only the SHAPE does: a block becomes a line,
+/// a rectangle turns on its side, and the count holds.
+///
+/// Every round is a counting gesture -- the dots are the buttons and the child
+/// touches each once. The amounts are dealt so each chosen one is shown twice
+/// running, once in each shape, so "eight, and... still eight" happens with the
+/// child's own finger rather than being asserted at them.
+fn still_the_same(s: &mut Seed) -> Lesson {
+    // (amount, one shape, the other). Both shapes hold exactly `amount` dots
+    // (rows * cols), so a counting round reads `amount` off either, and the two
+    // look as different as the amount allows -- a block and a line, or the same
+    // block turned on its side. At most six to a row or column so it sits on a
+    // phone held upright, and at most twelve dots so the count stays gentle.
+    let cases: [(u32, (u32, u32), (u32, u32)); 5] = [
+        (6, (2, 3), (1, 6)),
+        (8, (2, 4), (4, 2)),
+        (10, (2, 5), (5, 2)),
+        (12, (3, 4), (2, 6)),
+        (12, (4, 3), (6, 2)),
+    ];
+    let deal = s.order(cases.len());
+    let frame = |rows: u32, cols: u32| Visual::Dots { rows, cols, lit: 0, pair: false, struck: 0 };
+    let mut rounds = Vec::new();
+    // Three amounts, each shown in both its shapes back to back, so the lesson
+    // is three little "still the same" moments rather than six stray counts.
+    for &k in deal.iter().take(3) {
+        let (n, (ra, ca), (rb, cb)) = cases[k];
+        let turned = ra == cb && ca == rb; // a rotation of the same block, not a reshape
+        rounds.push(Round::count(
+            "Touch every dot.",
+            frame(ra, ca),
+            format!(
+                "{n}. Touch each dot once and the last number you say is how many there are. \
+                 Hold on to that {n} -- the very same dots are coming back in a moment sitting a \
+                 different way, and what happens to the count when they do is the whole lesson."
+            ),
+        ));
+        rounds.push(Round::count(
+            "Touch every dot.",
+            frame(rb, cb),
+            format!(
+                "Still {n}. {} -- nothing was added and nothing taken away, so counting them \
+                 again lands on the very same {n}. How many there are does not depend on how \
+                 they are arranged: a handful spread out is not more than the same handful \
+                 pushed together, however much bigger it may look.",
+                if turned {
+                    "these are the same dots turned on their side"
+                } else {
+                    "these are the same dots moved into a different shape"
+                }
+            ),
+        ));
+    }
+    Lesson {
+        slug: "still-the-same".into(),
+        title: "Move it, turn it -- still the same".into(),
+        hook: "Spread them out or push them together: counting still says the same number."
+            .into(),
+        idea: vec![
+            "Count a handful of dots. Now move them -- turn the block on its side, or stretch it \
+             into a long line -- and count again. It is the same number every time, because \
+             moving things about does not add any or take any away."
+                .into(),
+            "This looks obvious and it is not. A young child shown a row of counters spread out \
+             will often say there are more than the same counters bunched up, because the \
+             spread-out row looks bigger. Counting both is how that gets put right, and the \
+             moment it does is a genuine step: it is the difference between judging how many by \
+             how much room it takes up and judging it by actually counting."
+                .into(),
+            "It is the ground every later sum stands on. Three and four is the same as four and \
+             three because it is the same things in a different order, and a rectangle turned on \
+             its side has the same dots -- which is exactly why `arrays` can halve the times \
+             tables. All of that is this one idea: rearranging never changes how many."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Moving or turning a pile never changes how many are in it. Only counting \
+                   tells you the number -- not how much room it takes up."
+            .into(),
     }
 }
 
