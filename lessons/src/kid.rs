@@ -6489,20 +6489,26 @@ fn hundreds(s: &mut Seed) -> Lesson {
             Mark { at: given2 as f64, label: given2.to_string(), tone: Tone::Other },
             Mark { at: ask as f64, label: "?".into(), tone: Tone::Key },
         ];
-        rounds.push(Round::numeric(
+        // A FILL round since 2026-12-31: the hundred being asked for is already
+        // the bright `?` gap on the line, so the child drops the tile that
+        // belongs onto the empty stone rather than picking a button -- the same
+        // gesture `tens-and-ones`, `number-track` and `multiples` use, and this
+        // figure was already drawn for it. Level 3 had only `negatives` and
+        // `tens-and-ones` with anything to touch; this makes a third, and keeps
+        // chipping at the shelf being almost all four buttons.
+        rounds.push(Round::fill(
             s,
             prompt,
-            Some(Visual::Line {
+            Visual::Line {
                 from: (start - 100) as f64,
                 to: (start + 300) as f64,
                 step: 100.0,
                 marks,
-            }),
-            ask,
-            // The hundred either side (a hop too far or not far enough) and the
-            // "moved a ten, not a hundred" slip -- the real near-misses, all
-            // clear of the answer.
-            &[ask + 100, ask - 100, ask + 10],
+            },
+            // The hundred not-far-enough and the "moved a ten, not a hundred"
+            // slip -- the real near-misses, both clear of the answer and both
+            // numbers the hundreds count never lands on.
+            &[ask, ask - 100, ask + 10],
             format!(
                 "{ask}. Counting in hundreds goes 100, 200, 300 \u{2014} the very same 1, 2, 3 you \
                  already know, just moved one seat along to the hundreds. A whole hundred-hop \
