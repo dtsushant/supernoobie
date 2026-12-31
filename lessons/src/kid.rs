@@ -418,6 +418,25 @@ fn doubles(s: &mut Seed) -> Lesson {
                     n + 1
                 ),
             ));
+        } else if i == 0 {
+            // A COUNTING round opens the lesson (added 2026-12-31): before you
+            // are asked to KNOW a double you touch one out, so the fact starts
+            // as something you did with your own finger rather than a button you
+            // guessed. Two rows of `n` are the gentlest big count there is --
+            // top row then bottom, nothing to lose your place in -- and the
+            // number you land on IS double `n`. The figure is the same two rows
+            // the recall rounds below draw; here they are the buttons.
+            rounds.push(Round::count(
+                format!("Double {n} is two rows of {n}. Touch every dot."),
+                Visual::Dots { rows: 2, cols: n as u32, lit: (2 * n) as u32, pair: true, struck: 0 },
+                format!(
+                    "{}. Two rows of {n}, so {n} and {n} is {} \u{2014} you just counted it rather \
+                     than remembering it. Doubling is the easiest kind of adding because both \
+                     numbers are the same, so there is only one to remember, and now you have \
+                     seen where the answer comes from.",
+                    2 * n, 2 * n
+                ),
+            ));
         } else {
             rounds.push(Round::numeric(
                 s,
