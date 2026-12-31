@@ -266,6 +266,7 @@ async fn main() {
         .route("/engine.wasm", get(engine_wasm))
         .route("/fart.wav", get(fart_wav))
         .route("/sfx/{name}", get(sfx_wav))
+        .route("/sfx/tune.wav", post(tune_wav))
         .route("/noise", get(noise_page))
         .route("/noise.js", get(noise_js))
         .route("/noise/wave.json", get(wave_json))
@@ -775,6 +776,71 @@ fn fade_out(buf: &mut [f32], rate: u32) {
     for (i, v) in buf[n - fade..].iter_mut().enumerate() {
         *v *= 1.0 - i as f32 / fade as f32;
     }
+}
+
+/// **Play a tune somebody wrote.**
+///
+/// POST the text of a `.tune` file and get back what it sounds like. This is
+/// the "uploaded at play time" half of the owner's question on 31 December:
+/// his voice becomes a `voice` line -- eleven numbers measured by
+/// `sound::listen` from a recording of him -- and the notes are the lines
+/// under it, so the thing that gets uploaded is a few hundred bytes of text he
+/// can open and edit rather than a megabyte of WAV he cannot.
+///
+/// Nothing here trusts the file. `Tune::from_text` skips a line it cannot read
+/// instead of failing, clamps everything that reaches the synthesiser, and the
+/// length is capped below -- a tune is text from outside, and text from
+/// outside does not get to decide how much memory to allocate.
+async fn tune_wav(body: String) -> axum::response::Response {
+    const RATE: u32 = 22_050;
+    const LONGEST: f64 = 120.0;
+
+    let tune = sound::tune::Tune::from_text(&body);
+    if tune.notes.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            "no notes in that tune -- a `note <beat> <voice> <push>` line needs a \
+             `voice <name> ...` line above it",
+        )
+            .into_response();
+    }
+    let seconds = tune.length().clamp(0.1, LONGEST);
+    let mut mixer = sound::Mixer::new();
+    let mut buf = vec![0.0f32; (seconds * f64::from(RATE)) as usize];
+    // Each note is struck at its own moment, so the mixer is filled in pieces
+    // and every voice keeps its own clock -- which is what makes the block
+    // size inaudible.
+    let mut at = 0usize;
+    let mut notes = tune.voices_at();
+    notes.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    for (when, shape) in notes {
+        let mark = ((when * f64::from(RATE)) as usize).min(buf.len());
+        if mark > at {
+            mixer.fill(&mut buf[at..mark], 1, RATE);
+            at = mark;
+        }
+        for v in shape.voices() {
+            mixer.strike(v);
+        }
+    }
+    if at < buf.len() {
+        mixer.fill(&mut buf[at..], 1, RATE);
+    }
+    // Never clip, whatever was asked for.
+    let loudest = buf.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+    if loudest > 0.95 {
+        let scale = 0.95 / loudest;
+        for s in &mut buf {
+            *s *= scale;
+        }
+    }
+    fade_out(&mut buf, RATE);
+    let samples: Vec<f64> = buf.iter().map(|&s| f64::from(s)).collect();
+    (
+        [(header::CONTENT_TYPE, "audio/wav"), (header::CACHE_CONTROL, "no-store")],
+        sound::wav::chunks(&samples, RATE).concat(),
+    )
+        .into_response()
 }
 
 /// **A tune to leave playing, if you want one.**

@@ -1,0 +1,37 @@
+# An example tune, and a place to put your own voice.
+#
+# Save a recording of yourself, run it through `sound::listen::listen`, and it
+# hands back the eleven numbers below -- pitch, where it slides to, how fast it
+# flaps, how much hiss is over the top. Paste them onto a `voice` line, give it
+# a name, and every `note` line can then play it.
+#
+# Why text and not JSON: a missing comma kills a JSON file, and a bad line here
+# kills a line. Everything else still plays. Try it -- break a line on purpose.
+#
+# Hear it:  curl --data-binary @example.tune -o out.wav http://127.0.0.1:8088/sfx/tune.wav
+
+tune 1
+name a first brrrp song
+beat 0.40
+
+# Two voices. `pitch` is where the buzz starts and `to` is where it slides as
+# the pressure drains; `flutter` is flaps per second -- the "brrrt" -- and
+# `breath` is how much turbulence is mixed over the top. Without some breath it
+# is a musical instrument, and a musical instrument is not funny.
+voice brrrp  pitch 96.0 to 62.0 slide 0.34 harmonics 16 decay 0.20 attack 0.004 flutter 22.0 depth 0.78 breath 0.34 cut 2300.0 gain 0.85
+voice little pitch 150.0 to 112.0 slide 0.16 harmonics 10 decay 0.11 attack 0.003 flutter 31.0 depth 0.55 breath 0.22 cut 3100.0 gain 0.55
+
+# When to sound them: which beat, which voice, how hard (0 to 1).
+note 0.0 brrrp  1.00
+note 1.0 little 0.60
+note 2.0 brrrp  0.80
+note 2.5 little 0.45
+
+# A rest is just a beat with nothing on it. You can write it down if it helps
+# you count; nothing reads it.
+rest 3
+
+note 4.0 brrrp  1.00
+note 5.0 little 0.70
+note 6.0 little 0.50
+note 6.5 brrrp  0.90
