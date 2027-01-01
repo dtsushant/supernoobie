@@ -134,6 +134,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, count_on_in_twos),
     (1, count_in_fours),
     (1, count_back_in_twos),
+    (1, on_the_line),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4028,6 +4029,100 @@ fn number_track(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Every counting number has a fixed place in the order \u{2014} known by the \
                    one just before it and the one just after, not by starting again from one."
+            .into(),
+    }
+}
+
+/// Finding where a number lives on the line -- number sense, not numeral
+/// reading. `number_track` draws a numeral on every stone and asks which one
+/// fell out, and even its placing round labels all eleven, so a reader finds
+/// the answer by reading it off a tick. Here the line is labelled only at its
+/// LANDMARKS -- nought, the halfway ten, the fives, the end -- and the stones
+/// between carry no numerals at all. So the answer cannot be read; it has to be
+/// COUNTED to, from zero or from the nearest landmark, which is the whole of
+/// early number sense: a number is not a word, it is a distance from the start.
+/// The gesture is placing, which says "I think it is HERE" in the one way a
+/// non-reader can, and `Round::place` refuses any target the line does not draw
+/// a stone for -- so a question can never ask for a place that is not there.
+fn on_the_line(s: &mut Seed) -> Lesson {
+    // Six lines, each a different length or a different set of landmarks, so
+    // every figure differs and the level-1 rule that no two rounds may share a
+    // picture holds BY CONSTRUCTION: the target is drawn fresh each day (and
+    // each practise attempt), but it never changes which line is drawn, so the
+    // figures cannot collide however the dice fall. The landmarks grow from just
+    // the two ends, to the ends plus a middle, to every five -- which is the
+    // order a child actually learns to lean on them.
+    let cfgs: [(i64, i64, &[i64]); 6] = [
+        (0, 10, &[0, 10]),
+        (0, 10, &[0, 5, 10]),
+        (0, 12, &[0, 12]),
+        (0, 12, &[0, 6, 12]),
+        (0, 15, &[0, 5, 10, 15]),
+        (0, 20, &[0, 10, 20]),
+    ];
+    let mut rounds = Vec::new();
+    for (from, to, landmarks) in cfgs.iter() {
+        // Interior stones only, and never a landmark -- otherwise the answer
+        // would be written in plain numerals beside the very stone the child is
+        // meant to find, which is the giveaway the labelled line has and this
+        // one exists to remove.
+        let candidates: Vec<i64> =
+            ((from + 1)..*to).filter(|x| !landmarks.contains(x)).collect();
+        let target = s.pick(&candidates);
+        let marks: Vec<Mark> = landmarks
+            .iter()
+            .map(|&m| Mark { at: m as f64, label: m.to_string(), tone: Tone::Other })
+            .collect();
+        // The nearest landmark at or below the target, so the explanation can
+        // tell the child where to count FROM rather than always from zero --
+        // which is the skill the landmarks are there to teach.
+        let base = landmarks.iter().copied().filter(|&m| m <= target).max().unwrap();
+        let why = if base == 0 {
+            format!(
+                "Count the stones from the start: one, two, and on until you reach {target}. \
+                 The numbers are left off the middle stones on purpose \u{2014} a number is \
+                 really just how far along you have walked from nought, and counting those \
+                 steps is how you find where it lives."
+            )
+        } else {
+            format!(
+                "You need not count all the way from nought. {base} is marked, so begin there \
+                 and count on: from {base}, {} more {} lands you on {target}. Leaning on a \
+                 landmark you already know \u{2014} the halfway ten, the fives \u{2014} is what \
+                 turns counting on the line from a slow walk into a quick hop.",
+                target - base,
+                if target - base == 1 { "stone" } else { "stones" }
+            )
+        };
+        rounds.push(Round::place(
+            format!("Put your finger on {target}."),
+            Visual::Line { from: *from as f64, to: *to as f64, step: 1.0, marks },
+            target as f64,
+            why,
+        ));
+    }
+    Lesson {
+        slug: "on-the-line".into(),
+        title: "Where does it go?".into(),
+        hook: "A number is a place on the line. Find it by counting the stones up to it.".into(),
+        idea: vec![
+            "Every counting number has its own place along the line, a fixed number of steps \
+             from the start. Finding that place \u{2014} with no numeral written on the stone to \
+             read \u{2014} is what it means to really know how big a number is, rather than just \
+             to say its name in the right order."
+                .into(),
+            "The marked numbers are landmarks. Nought is the start, the ten sits halfway to \
+             twenty, and the fives break the walk into easy hops. Once a child counts on from \
+             the nearest landmark instead of starting again from one every single time, the \
+             line stops being a row to recite and becomes a place they can find their way \
+             around \u{2014} which, underneath, is all a ruler, a thermometer and a clock face \
+             really are."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A number is a distance from nought. Count the stones up to it, leaning on \
+                   the landmarks you know \u{2014} nought, five, ten \u{2014} so you need not \
+                   start from one each time."
             .into(),
     }
 }

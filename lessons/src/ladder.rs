@@ -106,6 +106,10 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("number-track", &["one-more-one-less"]),
     ("count-back", &["one-more-one-less"]),
     ("ordinals", &["how-many", "number-track"]),
+    // Finding a number's place on a line labelled only at its landmarks -- it
+    // needs plain counting (`how-many`) and the fixed order of the line that
+    // `number-track` teaches, and it turns that order into a sense of distance.
+    ("on-the-line", &["how-many", "number-track"]),
     // ---- counting in steps, and the shape of ten --------------------------
     ("count-in-fives", &["count-in-twos"]),
     ("count-in-fours", &["count-in-twos"]),
