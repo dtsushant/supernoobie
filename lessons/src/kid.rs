@@ -1536,12 +1536,44 @@ fn sharing(s: &mut Seed) -> Lesson {
         .flat_map(|p| (2..=6).map(move |e| (p, e)))
         .filter(|(p, e)| p != e)
         .collect();
-    let deal = s.order(cases.len());
+    let mut deal = s.order(cases.len());
+    // The opening round is a COUNTING one: before a child is asked how many
+    // each child GETS, they touch the whole pile out, because sharing always
+    // starts from a pile you have counted -- you cannot give out fairly what
+    // you have not counted. The smallest pile is pulled to the front so that
+    // first count is the gentlest on offer; the other five keep their dealt
+    // order, so every later figure and answer stays distinct and the backwards
+    // round at 4 and the re-split at 5 are untouched. Level 2 was the thinnest
+    // for things to touch, and `sharing` had nothing before this.
+    let smallest = (0..6)
+        .min_by_key(|&k| {
+            let (p, e) = cases[deal[k]];
+            p * e
+        })
+        .unwrap();
+    deal.swap(0, smallest);
     for i in 0..6 {
         let (people, each) = cases[deal[i]];
         let total = people * each;
         let thing = things[i % things.len()];
-        if i == 4 {
+        if i == 0 {
+            rounds.push(Round::count(
+                format!("Touch every one. {people} children are going to share these {thing}."),
+                Visual::Dots {
+                    rows: people as u32,
+                    cols: each as u32,
+                    lit: total as u32,
+                    pair: false, struck: 0,
+                },
+                format!(
+                    "{total}. You counted the whole pile before sharing a single one, which is \
+                     where sharing always begins: you cannot give out fairly what you have not \
+                     counted. The dots are drawn in {people} rows because there are {people} \
+                     children, and in the rounds to come you will see that every row ends up the \
+                     same length -- and that length is what each child gets."
+                ),
+            ));
+        } else if i == 4 {
             // Backwards. Division and multiplication are one picture read two
             // ways, and the way to show that is to ask the same picture twice.
             rounds.push(Round::numeric(
