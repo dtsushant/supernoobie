@@ -81,6 +81,11 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("pieces", &["how-many"]),
     ("altogether", &["how-many"]),
     ("count-the-lot", &["how-many"]),
+    // The cardinality principle: the last number you say IS how many there are.
+    // It rests on being able to count at all (`how-many`) and then names the one
+    // idea that counting quietly assumes -- so it needs the gesture first and
+    // nothing more; everything else about number leans on this in turn.
+    ("the-last-number", &["how-many"]),
     // A number means the same AMOUNT whatever is counted -- the abstraction
     // principle. It assumes only that you can count at all, which is `how-many`;
     // the corners and cups its rounds also count are instances it shows, not

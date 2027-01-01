@@ -135,6 +135,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, count_in_fours),
     (1, count_back_in_twos),
     (1, on_the_line),
+    (1, the_last_number),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -2424,6 +2425,96 @@ fn count_the_lot(_s: &mut Seed) -> Lesson {
         takeaway: "Too many to count in a line? Lay them in equal rows and count one row at a \
                    time."
             .into(),
+        rounds,
+    }
+}
+
+/// The cardinality principle -- the LAST number you say is how many there are.
+///
+/// Every other counting lesson here (`how_many`, `count_the_lot`, `altogether`)
+/// already assumes this; none teaches it. A four-year-old will happily touch
+/// five dots saying "one, two, three, four, five" and then, asked "so how
+/// many?", count them all again, or say a different number -- because pointing
+/// in order and KNOWING the total are, to them, two separate acts. The one that
+/// makes them one act is the deepest step in early number: the word you land on
+/// at the last thing is not just the name of that thing, it is the size of the
+/// whole pile, and you say it once and stop.
+///
+/// So this is a counting round like the others, but its `why` carries a
+/// different lesson: not "organise the pile" (that is `count_the_lot`) but "the
+/// count has an answer, and it is the last word". Small piles, and lines before
+/// rows, because the point is to watch the final word become the total, not to
+/// wrangle a big heap. Every figure is a distinct size and shape, so the
+/// level-1 rule that no two rounds share a picture holds by construction.
+fn the_last_number(_s: &mut Seed) -> Lesson {
+    let frame = |rows: u32, cols: u32| Visual::Dots {
+        rows,
+        cols,
+        lit: 0,
+        pair: false,
+        struck: 0,
+    };
+    let rounds = vec![
+        Round::count(
+            "Touch each one, counting out loud.",
+            frame(1, 3),
+            "Three. Say it once and you are done -- you do not count again to find out how \
+             many there are, because the last number you said, 'three', already IS how many. \
+             That is the whole secret of counting: the word you land on at the end is not just \
+             the name of the last one, it is the size of the whole row.",
+        ),
+        Round::count(
+            "Touch each one, counting out loud.",
+            frame(1, 5),
+            "Five. Your finger stopped on the last one and you said 'five', so there are five \
+             -- no need to go back and check. If somebody now took the last one away you would \
+             not recount from one; you would just say 'four', the number before it. The last \
+             word you say and the amount are the same thing.",
+        ),
+        Round::count(
+            "Touch each one, counting out loud.",
+            frame(2, 3),
+            "Six. Two rows this time, but it does not change the rule: count the top row then \
+             the bottom, and whatever number you say as you touch the very last dot -- 'six' -- \
+             is how many there are altogether. You never add a separate step to 'work out the \
+             total'; finishing the count IS working it out.",
+        ),
+        Round::count(
+            "Touch each one, counting out loud.",
+            frame(2, 4),
+            "Eight. Start wherever you like and go in whatever order keeps you from missing \
+             one; as long as you touch each dot exactly once, the last number you say is still \
+             eight. The total does not depend on where you start -- only on touching every one \
+             just once and listening to the word you end on.",
+        ),
+        Round::count(
+            "Touch each one, counting out loud.",
+            frame(3, 3),
+            "Nine. Nine dots, and the answer was the last word you said, just as it was for \
+             three. That is why counting works for any pile at all: you do not have to SEE how \
+             many there are, you only have to count them once, carefully, and the number you \
+             finish on tells you. Say it, and stop.",
+        ),
+    ];
+    Lesson {
+        slug: "the-last-number".into(),
+        title: "The last number tells you".into(),
+        hook: "Count to the end, and the number you stop on is how many there are. Say it once.".into(),
+        idea: vec![
+            "When a child counts 'one, two, three, four, five' and is then asked how many there \
+             are, it is common to count all over again -- because pointing at things in order \
+             and knowing the total feel like two different jobs. They are not. The last number \
+             you say as you touch the final thing is the answer: count five things and the 'five' \
+             you end on is how many there are, full stop."
+                .into(),
+            "This one idea is what turns reciting numbers into counting. It means you never have \
+             to see a pile all at once to know its size -- you touch each thing once, in any \
+             order that stops you missing one, and the word you finish on is the amount. It is \
+             also why taking one away gives the number just before, and adding one gives the \
+             number just after: the counting words are in the same order as the amounts."
+                .into(),
+        ],
+        takeaway: "Count each thing once, and the last number you say is how many there are.".into(),
         rounds,
     }
 }
