@@ -434,3 +434,61 @@ svg.world .pointarrow.at.place { fill: #7fd39a; }
     animation: none;
   }
 }
+
+/* **Not enough yet.** The place's tally already shows how many it has of how
+   many it wants, so being short is not a new thing to say -- it is the dots
+   that are still dark. They shake, once, and that is the whole message.
+   Walking up with too few used to do nothing at all, which is the one answer
+   a game may never give. */
+@keyframes askagain {
+  0%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-0.16px) scale(1.22); }
+  60% { transform: translateY(0.05px) scale(1.1); }
+}
+svg.world .tally.asks .pip:not(.lit) {
+  animation: askagain 0.5s ease-in-out 3;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* **The ordered, numbered set you are carrying.**
+
+   Three numbers about the same three things, side by side: which one it is,
+   what each is worth, and the total. A bag that said only "10" could not show
+   what leaves when you put one down; this can, so the last one is marked,
+   because the last one is the one Shift gives back. */
+.hud .set { display: inline-flex; align-items: center; gap: 0.18rem; flex-wrap: wrap; }
+.hud .set .one {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.08rem;
+  padding: 0.1rem 0.3rem 0.1rem 0.18rem;
+  border-radius: 999px;
+  background: #1b2250;
+  border: 1px solid #2b356d;
+  font-size: 0.92rem;
+  line-height: 1;
+}
+.hud .set .one.last { border-color: #7fd4a0; background: #1d2d3c; }
+.hud .set .one .nth { font-style: normal; color: #93a0d8; font-size: 0.82rem; }
+.hud .set .one.last .nth { color: #7fd4a0; }
+.hud .set .one b { color: #ffd76b; font-size: 1.02rem; }
+.hud .set .sum { margin-left: 0.14rem; color: #93a0d8; font-size: 0.9rem; }
+.hud .set .sum b { color: #fff3c4; font-size: 1.1rem; margin-left: 0.1rem; }
+
+/* The hand. Open when there is something to take, a down-arrow when the only
+   thing it can do is put back -- so the button is its own instruction. */
+.pad .acts { display: flex; flex-direction: column; gap: 0.4rem; align-items: center; }
+.pad .grab {
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: 50%;
+  font-size: 1.35rem;
+  border: 2px solid #2b356d;
+  background: #1b2250;
+  color: #e8ecff;
+  cursor: pointer;
+  touch-action: none;
+}
+.pad .grab.ready { border-color: #ffd76b; background: #3a3316; box-shadow: 0 0 0 0.28rem rgba(255, 215, 107, 0.22); }
+.pad .grab.full { border-color: #7fd4a0; background: #18302a; }

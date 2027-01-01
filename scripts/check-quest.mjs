@@ -401,20 +401,53 @@ async function fetchItem(world, it) {
       return false;
     }
     await goTo(it.at);
-    return true;
+    return await press(world, it, false);
   }
   if (!(await toLane(it.lane))) {
     note(`could not step into lane ${it.lane}`);
     return false;
   }
   await goTo(it.at);
-  // Above standing reach but under the ceiling: jump for it.
-  if (it.up > world.reach) {
-    await drive(`
+  return await press(world, it, it.up > world.reach);
+}
+
+// **Take it, and prove a press is what took it.**
+//
+// Nothing is picked up by walking any more -- the owner asked for an explicit
+// grab on 1 Jan, because sweeping things up had a dead end in it. So the gate
+// presses, and it checks the carried list grew by exactly one. A press that
+// quietly took two, or nothing, is the failure mode worth catching.
+async function press(world, it, jumpFor) {
+  const before = (await state()).carry.length;
+  // Above standing reach from the floor: jump, and grab at the top. Never
+  // when already standing on the ledge it sits on -- there it is at your feet
+  // and jumping only carries you away from it.
+  if (jumpFor) {
+    const got = await drive(`
+      const n = ${before};
       q.leap();
       for (let k = 0; k < ${world.move.farts}; k += 1) { await s(70); q.leap(); }
-      for (let i = 0; i < 160; i += 1) { await s(25); if (q.where().grounded && i > 4) return true; }
-      return false;`);
+      for (let i = 0; i < 160; i += 1) {
+        // Only when it is actually within reach. A press with nothing in
+        // reach is a request to put something down, and spraying those while
+        // climbing is how this checker once arrived empty-handed.
+        if (q.state().reach) q.grab();
+        if (q.state().carry.length > n) break;
+        await s(20);
+        if (q.where().grounded && i > 6) break;
+      }
+      for (let i = 0; i < 160; i += 1) { await s(25); if (q.where().grounded && i > 4) break; }
+      return q.state().carry.length;`);
+    if (got !== before + 1) {
+      note(`a press at ${it.at.toFixed(1)}m for the ${it.look} ${it.up.toFixed(2)}m up left ${got} in hand, not ${before + 1}`);
+      return false;
+    }
+    return true;
+  }
+  const got = await drive('q.grab(); await s(60); return q.state().carry.length;');
+  if (got !== before + 1) {
+    note(`a press at ${it.at.toFixed(1)}m for the ${it.look} took ${got - before} things, not one`);
+    return false;
   }
   return true;
 }
@@ -466,14 +499,44 @@ async function goTo(x) {
 // Standing on a pile gives one scoop per arrival, so a second scoop of the
 // same pile means stepping off it and back on.
 async function scoop(at) {
-  await goTo(at + 1.3);
   await goTo(at);
+  const got = await drive('const n = q.state().carry.length; q.grab(); await s(70); return q.state().carry.length - n;');
+  if (got !== 1) {
+    note(`a press over the pile at ${at.toFixed(1)}m scooped ${got}, not one`);
+    return false;
+  }
+  return true;
 }
 
 const pipsLit = (i) => ev(`document.querySelectorAll('.prop[data-prop="${i}"] .tally.wants .pip.lit').length`);
 
 // Which cards to pick up: any subset that makes the target exactly. Rust
 // guarantees one exists; this finds it the dim way, which is fine for five.
+// **The smallest armful you could be holding with no way to finish.**
+//
+// Too few for the target, and nothing still lying about completes it. This is
+// exactly the spot the owner got stuck in on 1 Jan, and the shortest one is
+// the one a child reaches first -- two cards into a leg, already lost, with
+// the old game saying nothing about it.
+//
+// Returns null if no such armful exists in this world, in which case the leg
+// could not dead-end and there is nothing here to prove.
+function deadArmful(cards, wants) {
+  const n = cards.length;
+  let best = null;
+  for (let mask = 1; mask < 1 << n; mask += 1) {
+    const hand = [];
+    let sum = 0;
+    for (let i = 0; i < n; i += 1) if (mask & (1 << i)) (sum += cards[i].worth), hand.push(cards[i]);
+    if (sum >= wants) continue;
+    if (best && hand.length >= best.length) continue;
+    const rest = cards.filter((c) => !hand.includes(c));
+    if (chooseCards(rest, wants - sum)) continue;
+    best = hand;
+  }
+  return best;
+}
+
 function chooseCards(cards, target) {
   const n = cards.length;
   for (let mask = 1; mask < 1 << n; mask += 1) {
@@ -658,16 +721,12 @@ async function playWorld(day, beWrong) {
     }
 
     if (p.takes === 'star') {
-      // Swept up on the way, so this is one walk and the count has to come out
-      // right by itself.
-      await toLane(p.lane);
-      // The stars are swept up on the way, so this is still one walk -- but
-      // some of them float above standing reach, so the walk now has hops in
-      // it and the count still has to come out right by itself.
+      // Every one of them is now a press. The walk collects nothing by
+      // itself, which is the whole point of the change -- so the gate has to
+      // go to each star and take it.
       for (const star of items('star')) {
-        if (star.up <= world.reach) continue;
         if (!(await fetchItem(world, star))) {
-          fail(`${tag}: could not reach the star floating at ${star.up.toFixed(2)}m`);
+          fail(`${tag}: could not take the star at ${star.at.toFixed(1)}m, ${star.up.toFixed(2)}m up`);
           return;
         }
       }
@@ -690,8 +749,67 @@ async function playWorld(day, beWrong) {
         return;
       }
       if (beWrong) {
+        // **No position in this game is a dead end.**
+        //
+        // This is the bug the owner reported on 1 Jan, and it is the reason
+        // the grab exists at all. Take a wrong first card -- too few for the
+        // target, with nothing left that completes it -- and the old game had
+        // no answer: walking up to the place did nothing whatever (no sound,
+        // no sign), and the only way out was to deliberately collect too many
+        // so the place would refuse the lot. A child does not find that.
+        //
+        // So: take a card that cannot be part of any answer, check the place
+        // says something about it, put it back with one press, and check it
+        // is lying there again to be taken. If that holds, every position is
+        // one press from a winnable one.
+        const stuck = deadArmful(items('card'), p.wants);
+        if (stuck) {
+          for (const c of stuck) {
+            if (!(await fetchItem(world, c))) {
+              fail(`${tag}: could not take the ${c.worth} card at ${c.at.toFixed(1)}m`);
+              return;
+            }
+          }
+          await toLane(p.lane);
+          await goTo(p.at);
+          const told = await drive(`
+            const n = document.querySelectorAll('.prop.fizz, .tally.asks').length;
+            q.hold('ArrowRight', true); await s(90); q.hold('ArrowRight', false); await s(260);
+            return n + document.querySelectorAll('.prop.fizz, .tally.asks').length;`);
+          if (!told) {
+            const sum = stuck.reduce((a, c) => a + c.worth, 0);
+            fail(`${tag}: ${p.name} wants ${p.wants}, was brought ${sum}, and said nothing at all -- that is the dead end`);
+            return;
+          }
+          // Put the whole wrong armful down, one press at a time. Each
+          // press must shed exactly one, because the drop is the undo and an
+          // undo that skips or doubles is not one.
+          for (let k = stuck.length; k > 0; k -= 1) {
+            const left = await drive(`q.grab(); await s(130); return q.state().carry.length;`);
+            if (left !== k - 1) {
+              fail(`${tag}: a press with nothing in reach left ${left} in hand, not ${k - 1} -- the drop is not one-for-one`);
+              return;
+            }
+          }
+          // And they are really lying there, not gone: every one of them is
+          // somewhere on the ground in this lane, and can be picked back up.
+          const down = (await drive('return q.loose();')).filter((c) => c.pocket === 'card');
+          if (down.length !== items('card').length) {
+            fail(`${tag}: ${items('card').length - down.length} card(s) vanished when they were put down`);
+            return;
+          }
+          const one = down.find((c) => stuck.some((w) => w.worth === c.worth));
+          if (!(await fetchItem(world, one))) {
+            fail(`${tag}: a card was put down at ${one.at.toFixed(1)}m and could not be picked back up`);
+            return;
+          }
+          await drive('q.grab(); await s(130);');
+        }
         // Take the lot, which must overshoot, and check it is handed back.
-        for (const c of items('card')) {
+        // Live positions, not the world JSON's: the card just put back is
+        // lying where it was dropped, which is a different place.
+        const loose = (await drive('return q.loose();')).filter((c) => c.pocket === 'card');
+        for (const c of loose) {
           if (!(await fetchItem(world, c))) {
             fail(`${tag}: could not get to the ${c.worth} card at ${c.at.toFixed(1)}m`);
             return;
@@ -741,7 +859,12 @@ async function playWorld(day, beWrong) {
         // Slop in more than the line, which must fizz the tank back to nothing
         // and leave it fillable.
         const big = piles.reduce((a, b) => (b.worth > a.worth ? b : a));
-        for (let k = 0; k <= Math.ceil(world.fuel.target / big.worth); k += 1) await scoop(big.at);
+        for (let k = 0; k <= Math.ceil(world.fuel.target / big.worth); k += 1) {
+          if (!(await scoop(big.at))) {
+            fail(`${tag}: could not scoop the pile at ${big.at.toFixed(1)}m`);
+            return;
+          }
+        }
         await toLane(p.lane);
         await goTo(p.at);
         await wait(900);
@@ -751,7 +874,12 @@ async function playWorld(day, beWrong) {
           return;
         }
       }
-      for (const pile of plan) await scoop(pile.at);
+      for (const pile of plan) {
+        if (!(await scoop(pile.at))) {
+          fail(`${tag}: could not scoop the pile at ${pile.at.toFixed(1)}m`);
+          return;
+        }
+      }
       const fuelHeld = ((await state()).pocket.fuel || []).reduce((a, b) => a + b, 0);
       if (fuelHeld !== world.fuel.target) {
         fail(`${tag}: carried ${fuelHeld} of fuel to the chamber, not ${world.fuel.target}`);

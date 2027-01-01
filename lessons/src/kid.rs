@@ -9135,24 +9135,32 @@ fn double_and_halve(s: &mut Seed) -> Lesson {
     // Four distinct starting numbers, one per round, so no two rounds double or
     // halve the same value. 3..=9 keeps both the number and its double countable
     // in two rows. See `Seed::spread`.
-    let ns = s.spread(3, 9, 4);
+    let mut ns = s.spread(3, 9, 4);
+    // Pull the smallest to the front so the opening COUNT is the gentlest of the
+    // four; the roles below (double, halve, inverse, there-and-back) read the
+    // same off any value, so reordering changes only which number opens.
+    let smallest = (0..4).min_by_key(|&k| ns[k]).unwrap();
+    ns.swap(0, smallest);
     // Two equal rows, every dot filled -- the double of `n`, and the picture of
     // "halve it back to one row".
     let twin = |n: i64| Visual::Dots { rows: 2, cols: n as u32, lit: (2 * n) as u32, pair: false, struck: 0 };
     let mut rounds = Vec::new();
 
-    // 1. Doubling makes a second copy.
+    // 1. Doubling makes a second copy -- opened as a COUNTING round, like its
+    // siblings `doubles` and `halving`: before the child is told what doubling
+    // DOES, they touch the doubled pile out and land on the answer with their own
+    // finger. The figure is the same fully-lit two rows the recall rounds below
+    // draw, so counting every dot gives exactly `2a` (what `things()` reads off a
+    // 2-by-`a` grid). Level 2 was the thinnest track for anything to touch.
     let a = ns[0];
-    rounds.push(Round::numeric(
-        s,
-        format!("Double {a}. How many dots altogether?"),
-        Some(twin(a)),
-        2 * a,
-        &[a, 2 * a - 1],
+    rounds.push(Round::count(
+        format!("Double {a} is two rows of {a}. Touch every dot."),
+        twin(a),
         format!(
             "{}. Doubling {a} means making two {a}s and putting them together \u{2014} two rows of \
-             {a}, which is {a} and {a} more. Count them: {}. It is not {a}, that is only one row; \
-             doubling always grows the number by adding another whole copy of it.",
+             {a}, which is {a} and {a} more, and you just counted it rather than being told: {}. It \
+             is not {a}, that is only one row; doubling always grows the number by adding another \
+             whole copy of it.",
             2 * a,
             2 * a
         ),

@@ -188,26 +188,10 @@ pub struct Item {
     pub lane: usize,
     /// Whether it sits on a ledge rather than on the floor.
     ///
-    /// A thing on a ledge needs no `stop` flag: **landing on a platform is
-    /// already a deliberate act**, so the choice of which card to take became
-    /// the choice of which platform to jump to, which is a far better
-    /// question than standing still on the right one.
+    /// Landing on a platform is already a deliberate act, so the choice of
+    /// which card to take is the choice of which platform to jump to -- a far
+    /// better question than standing still on the right one.
     pub on_ledge: bool,
-    /// Whether you have to **stop** on it to take it, rather than sweeping it
-    /// up by walking over it.
-    ///
-    /// **This is not decoration, it is the difference between a game and a
-    /// trap.** The cards lie directly on the only path to the body. If they
-    /// were swept up on contact, walking to the body would collect all five
-    /// whether you wanted them or not, and you would arrive over the target
-    /// every single time with no route that avoids it. The same goes for the
-    /// spare fins and for the kitchen piles.
-    ///
-    /// So: anything you are meant to *choose* is taken by standing on it, and
-    /// only things you are meant to have **all** of come to you on contact.
-    /// Which is the rule, and
-    /// [`you_cannot_be_forced_to_pick_up_too_much`] is the proof.
-    pub stop: bool,
     /// Which leg of the journey it belongs to -- the index of the place that
     /// wants it. The page dims everything that is not the job in hand, and
     /// guessing that from geometry is how a thing ends up dimmed on the one
@@ -734,7 +718,6 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             look: Look::Star,
             worth: 1,
             pile: false,
-            stop: false,
         });
     }
 
@@ -743,8 +726,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
     // Standing still on the right one was the old way of choosing, and it was
     // a tap with extra steps. Put each card on its own platform and choosing
     // which two make seven becomes choosing which two platforms to jump to --
-    // the arithmetic is the route. Nothing needs a `stop` flag up here,
-    // because landing somewhere is already deliberate.
+    // the arithmetic is the route.
     let card_spots = strew(&mut s, at[0] + CLEAR + PAST_GATE, at[1] - CLEAR, faces.len());
     for (i, (x, face)) in card_spots.into_iter().zip(faces.iter()).enumerate() {
         let lane = [1usize, 0, 1, 2, 1][i % 5];
@@ -772,13 +754,6 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             look: Look::Card,
             worth: *face,
             pile: false,
-            // **Taken on purpose, never swept up.** A card is a number you
-            // are choosing, and a number that lands in your arms because you
-            // walked underneath it is not a choice. The lowest ledges sit
-            // around two metres, well inside the 2.7m a child can reach, so
-            // without this a walk down the world collects half the deck --
-            // which is what the play-through gate found.
-            stop: true,
         });
     }
 
@@ -800,12 +775,6 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             look: Look::Fin,
             worth: 1,
             pile: false,
-            // Taken on purpose, never swept up, for the same reason as the
-            // cards. The lowest fin shelves sit around 2.5m and a child
-            // reaches [`REACH`] = 2.7m, so without this, walking to the fins
-            // to hand over two collects a third on the way and the fins refuse
-            // the armful. The play-through gate found exactly that.
-            stop: true,
         });
     }
 
@@ -827,7 +796,6 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             look,
             worth,
             pile: true,
-            stop: true,
         });
     }
 
@@ -991,10 +959,9 @@ impl Quest {
             out.push(':');
             crate::quote(it.look.carry().key(), &mut out);
             out.push_str(&format!(
-                ",\"at\":{:.3},\"up\":{:.3},\"lane\":{},\"worth\":{},\"pile\":{},\"onLedge\":{},\"stage\":{},\"stop\":",
+                ",\"at\":{:.3},\"up\":{:.3},\"lane\":{},\"worth\":{},\"pile\":{},\"onLedge\":{},\"stage\":{}",
                 it.at, it.up, it.lane, it.worth, it.pile, it.on_ledge, it.stage
             ));
-            out.push_str(if it.stop { "true" } else { "false" });
             out.push('}');
         }
         out.push_str("],\"ledges\":[");
@@ -1167,72 +1134,76 @@ mod tests {
         }
     }
 
-    /// **No world may force a child into a mistake.**
+    /// **One press can only ever take one thing.**
     ///
-    /// The things that come to you on contact lie on the only path there is,
-    /// so you cannot decline them. If they add up to more than the place
-    /// wants, then every route arrives over the target and the game is a trap
-    /// with no winning move -- which is exactly what an earlier draft of this
-    /// file was, because the five cards lie directly across the walk to the
-    /// body and were all swept up on the way.
+    /// Picking up used to happen by walking over something, or by standing
+    /// still on it, and the test here was
+    /// `you_cannot_be_forced_to_pick_up_too_much` -- an accounting of what the
+    /// world would put in your arms against your will. That whole problem is
+    /// gone: nothing is taken without a press now. The owner asked for it on
+    /// 1 January and he was right, because the old rule had a dead end in it
+    /// (see [`Item::worth`] and the note on the page's `give`).
     ///
-    /// Anything there are spares of therefore has to be taken by standing on
-    /// it. This test does not take that on trust: it adds up what is actually
-    /// unavoidable in every world and checks it against what is actually
-    /// asked.
+    /// What replaces it is the claim the new rule needs:
+    /// **stand on a thing, press, and you get that thing.**
+    ///
+    /// A press takes the nearest thing within [`GRAB`]. So standing at one
+    /// thing's own position, nothing else may be inside that radius -- which
+    /// means every pair in a lane is either more than `GRAB` apart along the
+    /// ground, or further apart in height than a child can span.
+    ///
+    /// Note what this deliberately does *not* claim: that no two things are
+    /// ever in reach at once. Stand midway between two and both are, and the
+    /// nearer one wins. That is fine and it is not ambiguity -- what would be
+    /// unusable is walking up to the thing the arrow is pointing at, pressing,
+    /// and getting its neighbour.
     #[test]
-    fn you_cannot_be_forced_to_pick_up_too_much() {
+    fn one_press_can_only_ever_take_one_thing() {
+        // How much height one standing position covers: from a little below
+        // the feet to [`REACH`] above them.
+        const SPAN: f64 = REACH + 0.35;
         for q in every_quest() {
-            for p in &q.props {
-                if p.takes == Carry::Nothing {
-                    continue;
+            for (i, a) in q.items.iter().enumerate() {
+                for b in q.items.iter().skip(i + 1) {
+                    if a.lane != b.lane {
+                        continue;
+                    }
+                    let apart = (a.at - b.at).abs();
+                    if apart > GRAB {
+                        continue;
+                    }
+                    let up = (a.up - b.up).abs();
+                    assert!(
+                        up > SPAN,
+                        "a {} at ({:.2}m, {:.2}m up) and a {} at ({:.2}m, {:.2}m up) are \
+                         {apart:.2}m apart along the ground and {up:.2}m apart in height -- \
+                         so standing on one of them puts the other in reach too, and walking \
+                         up to the thing the arrow points at could hand you its neighbour",
+                        a.look.key(),
+                        a.at,
+                        a.up,
+                        b.look.key(),
+                        b.at,
+                        b.up
+                    );
                 }
-                // **What can be swept up against your will.**
-                //
-                // This test used to exempt anything on a ledge, on the
-                // reasoning that "a jump is a decision". That reasoning was
-                // wrong and the gate proved it: the lowest ledges sit around
-                // two metres and a child reaches [`REACH`] = 2.7m, so walking
-                // along the floor underneath a low ledge takes what is on it
-                // without jumping at all. Height is only a decision when it is
-                // higher than your arms.
-                //
-                // So the exemption is now about reach rather than about
-                // ledges, which is what it should have said all along.
-                let forced: u32 = of(&q, p.takes)
-                    .iter()
-                    .filter(|i| {
-                        !i.stop && i.lane == p.lane && i.at < p.at && i.up <= REACH
-                    })
-                    .map(|i| i.worth)
-                    .sum();
-                assert!(
-                    forced <= p.wants,
-                    "{} wants {} and the walk to it sweeps up {forced} whether you like it or not",
-                    p.name,
-                    p.wants
-                );
             }
         }
     }
 
     /// **What a place wants can actually be brought to it.**
     ///
-    /// [`you_cannot_be_forced_to_pick_up_too_much`] says the unavoidable sweep
-    /// does not by itself overshoot. That is necessary and it is not enough:
-    /// what matters is whether the sweep can be *topped up* to exactly what is
-    /// wanted out of the things you are free to leave alone.
+    /// Some choice of the things on this leg adds up to exactly what the place
+    /// asks for. Nothing less will do: a place takes the exact amount, so a
+    /// leg where no subset hits the number is a leg a child cannot finish.
     ///
-    /// The distinction is not academic. The fins once wanted two, four lay
-    /// about, and one of those four sat at 2.52m -- inside a child's 2.7m
-    /// reach -- directly on the path. One forced fin against two wanted passes
-    /// the older test. It is still a level you can fail by walking in a
-    /// straight line, and whether it is a level you can *win* depends on
-    /// whether 2 - 1 = 1 can be made from the remaining three. Here it can;
-    /// the point is that nothing was checking.
+    /// This used to be phrased around what the world put in your arms against
+    /// your will, because things were swept up by walking over them. Nothing
+    /// is taken without a press now, so the question is purely arithmetic --
+    /// which is what it should have been all along.
     ///
     /// Piles are left out: a pile is scooped as many times as you like, so
-    /// "which subset" is the wrong question for fuel.
+    /// "which subset" is the wrong question for fuel, and
     /// [`the_tank_is_worth_filling_and_can_always_be_closed`] asks the right
     /// one.
     #[test]
@@ -1242,44 +1213,20 @@ mod tests {
                 if p.takes == Carry::Nothing || p.fills {
                     continue;
                 }
-                let here = of(&q, p.takes);
-                // Swept up whether you like it or not: loose, within reach,
-                // in the lane you walk down, before you get there.
-                let forced: u32 = here
-                    .iter()
-                    .filter(|i| !i.stop && !i.pile && i.lane == p.lane && i.at < p.at && i.up <= REACH)
-                    .map(|i| i.worth)
-                    .sum();
-                assert!(
-                    forced <= p.wants,
-                    "{} wants {} and {forced} arrive unasked",
-                    p.name,
-                    p.wants
-                );
-                let short = p.wants - forced;
-                if short == 0 {
-                    continue;
-                }
-                // Everything you could choose to add.
-                let free: Vec<u32> = here
-                    .iter()
-                    .filter(|i| !(!i.stop && !i.pile && i.lane == p.lane && i.at < p.at && i.up <= REACH))
-                    .filter(|i| !i.pile)
-                    .map(|i| i.worth)
-                    .collect();
-                let mut can = vec![false; (short + 1) as usize];
+                let worths: Vec<u32> =
+                    of(&q, p.takes).iter().filter(|i| !i.pile).map(|i| i.worth).collect();
+                let mut can = vec![false; (p.wants + 1) as usize];
                 can[0] = true;
-                for w in &free {
-                    for t in (*w..=short).rev() {
+                for w in &worths {
+                    for t in (*w..=p.wants).rev() {
                         if can[(t - w) as usize] {
                             can[t as usize] = true;
                         }
                     }
                 }
                 assert!(
-                    can[short as usize],
-                    "{} wants {}, {forced} arrive unasked, and no choice of {free:?} makes up \\
-                     the remaining {short}",
+                    can[p.wants as usize],
+                    "{} wants {} and no choice of {worths:?} makes it",
                     p.name,
                     p.wants
                 );

@@ -149,7 +149,9 @@
     farts: 0, // farts left before the feet are down again
     going: null, // a tapped destination, for touch
     got: {},
-    pocket: {},
+    // In the order taken. Each entry is `{pocket, worth, item}` -- `item` so
+    // putting one back knows exactly what to put back, and where.
+    carry: [],
     items: [],
     on: null,
     tank: 0,
@@ -160,7 +162,16 @@
   const keys = Object.create(null);
   let svg, world, laneG = [], person, rocket, camX = 0, camY = 0, last = 0;
 
-  const held = (k) => (st.pocket[k] || []).reduce((a, b) => a + b, 0);
+  // **What you are carrying is an ordered, numbered set.**
+  //
+  // The owner, 1 Jan: *"lets collect ordered and numbered set, shift to grab
+  // the item and shift do drop it."* It used to be a bag per kind with the
+  // order thrown away, which made "put the last one back" impossible to say.
+  // Now it is one list in the order things were taken: first, second, third.
+  // That is a better thing to show a child anyway -- an ordinal beside a
+  // cardinal beside a running total, all of it the same three objects.
+  const held = (k) => st.carry.reduce((a, c) => (c.pocket === k ? a + c.worth : a), 0);
+  const pocketOf = (k) => st.carry.filter((c) => c.pocket === k).map((c) => c.worth);
 
   // **The job in hand**: the first place that is not finished.
   //
@@ -338,15 +349,19 @@
     if (!got && p.wants > 0) {
       const lit = p.fills ? st.tank : held(p.takes);
       const y = -(TOP[p.kind] + 0.95);
+      // Just told "not enough": the slots still dark are the answer, so they
+      // are the thing that moves. No new symbol -- a child who has read this
+      // tally once already knows what an unlit dot means.
+      const asks = st.short && st.short.prop === i && performance.now() < st.short.until ? ' asks' : '';
       if (p.fitted > 0) {
         const f = tally(p.fitted, p.fitted, 'already');
         f.setAttribute('transform', `translate(-0.95,${y}) scale(0.82)`);
         g.append(f);
-        const t = tally(p.wants, Math.min(lit, p.wants), 'wants');
+        const t = tally(p.wants, Math.min(lit, p.wants), 'wants' + asks);
         t.setAttribute('transform', `translate(0.6,${y})`);
         g.append(t);
       } else {
-        const t = tally(p.wants, Math.min(lit, p.wants), 'wants');
+        const t = tally(p.wants, Math.min(lit, p.wants), 'wants' + asks);
         t.setAttribute('transform', `translate(0,${y})`);
         g.append(t);
       }
@@ -458,12 +473,38 @@
       h('span', { class: 'chip' + (partsOn() >= 3 ? ' on' : '') }, '🔻'),
       h('span', { class: 'chip' + (fuelled() ? ' on' : '') }, '⛽'),
     ];
+    // **What you are carrying, in the order you picked it up, numbered.**
+    //
+    // The owner asked for "an ordered and numbered set" and that is a better
+    // idea than the bag of totals this replaced. It puts three different
+    // numbers side by side on the same three objects -- *which* one it is
+    // (first, second, third), *how much* each is worth, and what they come to
+    // -- so counting up is something a child watches happen rather than
+    // something a box tells them. Take a fourth and the sum changes in front
+    // of them; put one back and it changes again.
+    //
+    // It is also the only honest way to show a drop. "You are carrying 10"
+    // cannot say what leaves when you put one down. "①2 ②1 ③7" can.
     const faces = { star: '⭐', card: '🔢', fin: '🔻', fuel: '🧪' };
-    for (const k of ['star', 'card', 'fin', 'fuel']) {
-      const n = held(k);
-      if (!n) continue;
+    if (st.carry.length) {
+      const ord = '①②③④⑤⑥⑦⑧⑨⑩';
+      const set = h('span', { class: 'set' });
+      st.carry.forEach((c, n) => {
+        set.append(
+          h(
+            'span',
+            { class: 'one' + (n === st.carry.length - 1 ? ' last' : ''), title: n === st.carry.length - 1 ? 'shift puts this one back' : '' },
+            h('i', { class: 'nth' }, ord[n] || `${n + 1}.`),
+            faces[c.pocket],
+            h('b', null, String(c.worth))
+          )
+        );
+      });
+      const sum = st.carry.reduce((a, c) => a + c.worth, 0);
+      if (st.carry.length > 1) set.append(h('span', { class: 'sum' }, '=', h('b', null, String(sum))));
+      kids.push(set);
       kids.push(
-        h('button', { class: 'pocket', type: 'button', title: 'put it all back', onclick: () => dropAll() }, faces[k], h('b', null, n))
+        h('button', { class: 'pocket', type: 'button', title: 'put it all back', onclick: () => dropAll() }, '↩')
       );
     }
     // How many farts are left before the feet are down. Shown as the things
@@ -480,16 +521,39 @@
     hud.replaceChildren(...kids);
   }
 
+  // The nearest clear place to set something down: a stride in front, and
+  // further out if something is already lying there. Ahead if there is room,
+  // behind if there is not, and at your feet only if the world has run out --
+  // which only happens in a corner, and is better than losing the thing.
+  function dropSpot() {
+    const step = P.grab * 2 + 0.2;
+    const clear = (x) =>
+      x > 0.5 &&
+      x < Q.width - 0.8 &&
+      !st.items.some((o) => !o.gone && o.lane === st.lane && Math.abs(o.at - x) < step && Math.abs(o.up - st.y) <= Q.reach);
+    for (let k = 1; k <= 4; k += 1) {
+      const ahead = st.at + st.face * (P.grab + 0.25 + (k - 1) * step);
+      if (clear(ahead)) return ahead;
+      const behind = st.at - st.face * (P.grab + 0.25 + (k - 1) * step);
+      if (clear(behind)) return behind;
+    }
+    return Math.max(0.6, Math.min(Q.width - 1.2, st.at));
+  }
+
+  // Everything at once, back where it was lying. Used when a place refuses
+  // an armful, and by the pocket button.
   function dropAll() {
     let any = false;
-    for (const it of st.items) {
-      if (it.gone && !it.pile) {
-        it.gone = false;
-        any = true;
-      }
+    for (const c of st.carry) {
+      if (c.scooped || !c.item.gone) continue;
+      c.item.at = c.item.home.at;
+      c.item.up = c.item.home.up;
+      c.item.lane = c.item.home.lane;
+      c.item.onLedge = c.item.home.onLedge;
+      c.item.gone = false;
+      any = true;
     }
-    st.pocket = {};
-    st.on = null;
+    st.carry = [];
     if (any) paintLanes();
     paintHud();
   }
@@ -624,36 +688,120 @@
   }
 
   // -- gathering and giving -------------------------------------------------
-  function gather() {
-    let took = false;
+  // **How far up you can reach comes from Rust**, because `quest::REACH` is
+  // what `nothing_is_hung_where_it_cannot_be_got` used to decide where things
+  // could be hung. The page had its own `tall + 0.45`, which came to 2.25m
+  // against Rust's 2.7m -- so anything placed between the two was declared
+  // reachable by the proof and could not actually be taken. Two numbers
+  // meaning one thing is one number too many.
+  // **What you just put down does not jump back into your hand.**
+  //
+  // Dropping aims for a clear spot a stride in front, but in a crowded corner
+  // there may not be one and it has to land at your feet. Then the next press
+  // picks it straight back up, two taps look like nothing happened, and
+  // putting down three things is impossible. So a thing you have just set
+  // down is not takeable again until you step away from it -- which is what
+  // hands do, and a child already knows it.
+  const justDropped = (it) => st.put && st.put.item === it && Math.abs(st.at - st.put.at) < 0.45;
+
+  const inReach = (it) =>
+    !it.gone &&
+    !justDropped(it) &&
+    it.lane === st.lane &&
+    Math.abs(it.at - st.at) <= P.grab &&
+    it.up >= st.y - 0.35 &&
+    it.up <= st.y + Q.reach;
+
+  // The nearest thing you could pick up, or null. Nearest, not first: stand
+  // between two and the one you are closer to is the one you get, which is
+  // what a hand does.
+  function atHand() {
+    let best = null;
     for (const it of st.items) {
-      if (it.gone || it.lane !== st.lane) continue;
-      // **How far up you can reach comes from Rust**, because `quest::REACH`
-      // is what `nothing_is_hung_where_it_cannot_be_got` used to decide where
-      // things could be hung. The page had its own `tall + 0.45`, which came
-      // to 2.25m against Rust's 2.7m -- so anything placed between the two was
-      // declared reachable by the proof and could not actually be taken. Two
-      // numbers meaning one thing is one number too many.
-      const near = Math.abs(it.at - st.at) <= P.grab && it.up >= st.y - 0.35 && it.up <= st.y + Q.reach;
-      if (!near) {
-        if (st.on === it) st.on = null;
-        continue;
-      }
-      if (it.stop && walking()) continue;
-      if (it.pile) {
-        if (st.on === it) continue;
-        st.on = it;
-      } else {
-        it.gone = true;
-      }
-      (st.pocket[it.pocket] = st.pocket[it.pocket] || []).push(it.worth);
-      noise(it.look === 'fart' ? 'fart' : 'take', 0.8);
-      took = true;
+      if (!inReach(it)) continue;
+      const d = Math.abs(it.at - st.at);
+      if (!best || d < best.d) best = { it, d };
     }
-    if (took) {
-      paintLanes();
-      paintHud();
+    return best && best.it;
+  }
+
+  // **One button: take what is here, or put back the last thing you took.**
+  //
+  // This replaces picking things up by walking over them, and it is not a
+  // convenience -- the old rule had a dead end in it. Carry three when seven
+  // is wanted, with only a 7, a 6 and a 2 still lying about, and no choice
+  // completes the sum; the only way out was to deliberately collect too many
+  // so the place would hand the lot back. A child will not find that, and
+  // walking up to the place with too few did nothing at all: no sound, no
+  // movement, no sign that anything was wrong. See `give`.
+  //
+  // With a drop there is no such state. Anything you are carrying can go back
+  // on the ground, so every position in the game is one press away from a
+  // position you can win from.
+  function grabOrDrop() {
+    if (st.flying) return;
+    const it = atHand();
+    if (it) {
+      take(it);
+      return;
     }
+    // **You can only put something down with your feet on the ground.**
+    //
+    // Not a rule for its own sake -- without it a press in mid-air, where
+    // nothing is within reach, puts a thing down instead, and a child holding
+    // the button while jumping for a high star scatters the whole armful
+    // behind them one piece per frame. (The play-through gate did exactly
+    // that and arrived empty-handed.) Things also have nowhere to land up
+    // there. So in the air a press can only take.
+    if (!grounded()) {
+      noise('nope', 0.3);
+      return;
+    }
+    putBack();
+  }
+
+  function take(it) {
+    if (it.pile) {
+      // A pile is inexhaustible: each press is one scoop of what it is worth.
+      st.carry.push({ pocket: it.pocket, worth: it.worth, item: it, scooped: true });
+    } else {
+      it.gone = true;
+      st.carry.push({ pocket: it.pocket, worth: it.worth, item: it });
+    }
+    st.put = null;
+    noise(it.look === 'fart' ? 'fart' : 'take', 0.8);
+    paintLanes();
+    paintHud();
+  }
+
+  // Put back the last thing taken, at your feet. Last in, first out, because
+  // that is the one a child is still thinking about -- and because it makes
+  // the numbered list on screen mean something: the highest number goes.
+  function putBack() {
+    const last = st.carry.pop();
+    if (!last) {
+      noise('nope', 0.3);
+      return;
+    }
+    if (!last.scooped) {
+      // **In front of you, not under you.**
+      //
+      // Dropping it at your own feet looks right and is not: it lands inside
+      // your reach, so the very next press picks it straight back up and two
+      // taps look like nothing happened. It goes just past arm's length,
+      // where you can see it and step to it -- and where a second press puts
+      // the next one down instead of undoing the first. Put down three and
+      // they lie in a row, which is the ordered set made real on the ground.
+      last.item.at = dropSpot();
+      last.item.up = st.y;
+      last.item.lane = st.lane;
+      last.item.onLedge = st.footing !== null && st.footing !== false;
+      last.item.gone = false;
+      st.put = { item: last.item, at: st.at };
+    }
+    noise('step', 0.7);
+    paintLanes();
+    paintHud();
   }
 
   function offer() {
@@ -675,7 +823,7 @@
 
     if (p.fills) {
       st.tank += bring;
-      st.pocket.fuel = [];
+      st.carry = st.carry.filter((c) => c.pocket !== 'fuel');
       const over = st.tank > p.wants;
       if (over) st.tank = 0;
       if (st.tank === p.wants) {
@@ -688,11 +836,32 @@
       return;
     }
 
-    if (bring === p.wants) finish(i, p);
-    else if (bring > p.wants) {
+    if (bring === p.wants) {
+      finish(i, p);
+    } else if (bring > p.wants) {
       dropAll();
       spit(p);
+    } else {
+      // **Too few has to say something.**
+      //
+      // It used to do nothing at all -- no sound, no movement, nothing. A
+      // child walks up with three when seven is wanted, presses, and the game
+      // is simply silent; there is no way to tell "wrong amount" from "wrong
+      // button" from "broken". Silence is the one answer a game may never
+      // give. Now the place shakes its head and says how short you are, and
+      // the drop button means you can do something about it.
+      short(p, p.wants - bring);
     }
+  }
+
+  // Not enough yet. A number, not a scolding: the place shows how far short
+  // you are, in the same place it has been showing what it wants all along.
+  function short(p, by) {
+    st.short = { prop: Q.props.indexOf(p), by, until: performance.now() + 2200 };
+    noise('nope', 0.45);
+    flash(p, 'fizz');
+    paintLanes();
+    paintHud();
   }
 
   function finish(i, p) {
@@ -700,8 +869,7 @@
     // The road opening is the reward. It gets its own noise, after the one for
     // handing the thing over, so the two read as cause and effect.
     if (Q.gates.some((g) => g.after === i)) setTimeout(() => noise('gave', 0.8), 260);
-    st.pocket = {};
-    st.on = null;
+    st.carry = [];
     if (p.fills) st.tank = p.wants;
     noise('gave', 1);
     paintLanes();
@@ -857,8 +1025,8 @@
     last = now;
     if (!st.flying) {
       physics(dt);
-      gather();
       offer();
+      paintHand();
     }
     place();
     paintPointer();
@@ -899,8 +1067,41 @@
         ),
         h('button', Object.assign({ class: 'key down', type: 'button', 'aria-label': 'step forward' }, hit((d) => d && shift(-1))), '▼')
       ),
-      h('button', Object.assign({ class: 'jump', type: 'button', 'aria-label': 'jump and fart' }, hit((d) => d && leap())), '💨')
+      h(
+        'div',
+        { class: 'acts' },
+        // The hand. It shows which of its two jobs it is about to do, so the
+        // button itself is the instruction: an open hand when there is
+        // something to take, a down-arrow when all it can do is put back.
+        h(
+          'button',
+          Object.assign(
+            { class: 'grab', type: 'button', 'aria-label': 'pick up or put down' },
+            hit((d) => d && grabOrDrop())
+          ),
+          '✋'
+        ),
+        h('button', Object.assign({ class: 'jump', type: 'button', 'aria-label': 'jump and fart' }, hit((d) => d && leap())), '💨')
+      )
     );
+  }
+
+  // **The button says which of its two jobs it is about to do.**
+  //
+  // A child should not have to press a thing to find out what it does. An
+  // open hand over something takeable, a down-arrow when all it can do is put
+  // back, and nothing lit when it can do neither.
+  let handWas = '';
+  function paintHand() {
+    const btn = app.querySelector('.pad .grab');
+    if (!btn) return;
+    const kind = atHand() ? 'ready' : st.carry.length ? 'full' : '';
+    if (kind === handWas) return;
+    handWas = kind;
+    btn.classList.toggle('ready', kind === 'ready');
+    btn.classList.toggle('full', kind === 'full');
+    btn.textContent = kind === 'full' ? '👇' : '✋';
+    btn.setAttribute('aria-label', kind === 'full' ? 'put it back' : 'pick it up');
   }
 
   function toggleSound() {
@@ -1023,7 +1224,15 @@
     st.at = Q.start;
     st.lane = 1;
     st.farts = P.farts;
-    st.items = Q.items.map((it) => Object.assign({}, it, { gone: false }));
+    st.items = Q.items.map((it) =>
+      Object.assign({}, it, {
+        gone: false,
+        // Where it was lying to begin with, so a refused armful can go back
+        // exactly there. A single deliberate drop puts it at your feet
+        // instead -- that is the difference between an accident and a choice.
+        home: { at: it.at, up: it.up, lane: it.lane, onLedge: it.onLedge },
+      })
+    );
     build();
     paintHud();
     loadNoises().then(() => {
@@ -1034,6 +1243,15 @@
       if (e.code === 'Space') {
         e.preventDefault();
         if (!e.repeat) leap();
+        return;
+      }
+      // **Shift takes, and Shift puts back.** The owner's words, 1 Jan. One
+      // key for both because they are one idea -- your hand either has hold
+      // of something or it does not -- and because a child hunting for a
+      // second key is a child who has stopped playing.
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        e.preventDefault();
+        if (!e.repeat) grabOrDrop();
         return;
       }
       if (e.code === 'ArrowUp' || e.code === 'KeyW') {
@@ -1076,11 +1294,28 @@
     },
     leap,
     shift,
+    grab: grabOrDrop,
+    // Where the loose things are *now*, not where Rust first put them. Once
+    // anything can be put down somewhere else, the world JSON stops being a
+    // map of the floor and the checker has to ask the game.
+    loose: () =>
+      st.items
+        .filter((it) => !it.gone)
+        .map((it) => ({ look: it.look, pocket: it.pocket, worth: it.worth, at: it.at, up: it.up, lane: it.lane, onLedge: it.onLedge, pile: it.pile })),
     walkTo: (x) => {
       st.going = Math.max(0.5, Math.min(Q.width - 1, x));
     },
     where: () => ({ at: st.at, y: st.y, lane: st.lane, vy: st.vy, grounded: grounded(), farts: st.farts }),
-    state: () => ({ got: Object.keys(st.got).length, tank: st.tank, pocket: Object.assign({}, st.pocket), flying: st.flying }),
+    state: () => ({
+      got: Object.keys(st.got).length,
+      tank: st.tank,
+      // Both shapes: the totals the gate used to check, and the ordered list
+      // itself, because the order is now part of what the game is saying.
+      pocket: { star: pocketOf('star'), card: pocketOf('card'), fin: pocketOf('fin'), fuel: pocketOf('fuel') },
+      carry: st.carry.map((c) => ({ pocket: c.pocket, worth: c.worth })),
+      reach: (() => { const it = atHand(); return it && { look: it.look, worth: it.worth, at: it.at, up: it.up }; })(),
+      flying: st.flying,
+    }),
     world: () => Q,
   };
 

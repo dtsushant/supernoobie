@@ -111,6 +111,62 @@ is substantial written teaching, not a longer `why`. `Lesson.idea` is two
 paragraphs today and that is the thing to grow. **Do `determinant` first and
 make it the template the rest copy.**
 
+## Silence is the one answer a game may never give — 1 Jan
+
+The owner: *"there are points on game where there is no path to completion."*
+He was right, and the bug was a missing `else`. A place took an exact armful:
+equal, it finished; too many, it handed the lot back; **too few, nothing
+happened at all** — no sound, no movement, no sign. Carry two cards toward a
+target of seven with only a 5, a 5 and a 6 still lying about and you are
+stuck, with the game saying nothing about it. The only escape was to
+deliberately collect *too many* so the place would refuse them, which no child
+will ever find.
+
+Two things came out of it, and the second matters more than the first:
+
+- **Every position must be one press from a winnable one.** Things are now
+  taken and put down with Shift (`grabOrDrop`), so a wrong armful is undone.
+  Nothing is swept up by walking any more, and the `stop` flag that used to
+  mark "you must stand still for this" is gone with it — it existed only to
+  limit a sweep that no longer happens.
+- **Check for the silence, not just the failure.** `check-quest.mjs` now finds
+  the shortest armful that cannot be completed (`deadArmful`), carries it to
+  the place, and fails if the screen does not change. Silence passed every
+  test this repo had, because every test asked "did the right thing work?" and
+  none asked "does the wrong thing say so?"
+
+Three smaller rules fell out of building it, each found by the gate:
+
+- **A thing you put down must not jump back into your hand.** Dropped at your
+  feet it is inside your own reach, so the next press retakes it and two taps
+  look like nothing happened. It lands a stride in front, and what you just
+  set down is un-takeable until you step away from it.
+- **A press in mid-air can only take.** Otherwise holding the button while
+  jumping for a high star puts the whole armful down behind you, one piece per
+  frame. The checker did exactly that and arrived empty-handed.
+- **Stand on a thing, press, and you get that thing.** `one_press_can_only_ever_take_one_thing`
+  proves no two loose things in a lane are within `GRAB` of each other at a
+  reachable height. The weaker claim is the right one: two things in reach at
+  once is fine, the nearer wins — what would be unusable is walking up to the
+  thing the arrow points at and getting its neighbour.
+
+## The page is inside the binary — rebuild before you believe a play-through — 1 Jan
+
+`web/src/main.rs` serves `quest.js` through `include_str!`, so **a page edit
+does nothing until `cargo build -p web --release` runs.** Several rounds of
+"fix, re-run the gate, same failure, fix harder" today were all spent on a
+browser running the previous build. The tell is a failure message that does
+not change at all — not even its numbers — after a change that should have
+moved it.
+
+Worse, it makes sabotage-verification lie: break a rule on the page, re-run,
+watch the gate pass, and conclude the test is toothless when it is the
+untouched binary being tested. The same two sabotages that "passed" before a
+rebuild both failed correctly after one.
+
+So: `taskkill //F //IM web.exe; cargo build -p web --release` between editing
+the page and running `check-quest.mjs`, every time.
+
 ## Read this before touching anything
 
 | file | what lives there |
