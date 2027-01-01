@@ -5726,12 +5726,39 @@ fn grouping(s: &mut Seed) -> Lesson {
     // size and the number of groups differ. See `Seed::spread`.
     let cases: Vec<(i64, i64)> =
         (2..=5).flat_map(|g| (2..=6).map(move |e| (g, e))).filter(|(g, e)| g != e).collect();
-    let deal = s.order(cases.len());
+    let mut deal = s.order(cases.len());
+    // The opening round is a COUNTING one: before a child is asked how many
+    // GROUPS a pile makes, they touch the whole pile out. Grouping is taking
+    // the same group away until none are left, and you cannot tell when none
+    // are left unless you first knew how many there were. The smallest pile is
+    // pulled to the front so the first count is the gentlest; the other five
+    // keep their dealt order, so the regroup round at the end stays distinct.
+    // Level 2 is the thinnest track for anything to touch, and `grouping` had
+    // only four-button rounds before this.
+    let smallest = (0..6)
+        .min_by_key(|&k| {
+            let (g, e) = cases[deal[k]];
+            g * e
+        })
+        .unwrap();
+    deal.swap(0, smallest);
     let mut rounds = Vec::new();
-    for i in 0..5 {
+    for i in 0..6 {
         let (g, e) = cases[deal[i]];
         let total = g * e;
-        if i == 4 {
+        if i == 0 {
+            rounds.push(Round::count(
+                format!("Touch every one. We are going to bundle these into groups of {e}."),
+                Visual::Dots { rows: g as u32, cols: e as u32, lit: total as u32, pair: false, struck: 0 },
+                format!(
+                    "{total}. Count the whole pile first, because grouping is taking the same \
+                     group away until none are left \u{2014} and you cannot tell when none are \
+                     left unless you knew how many there were to start. In a moment you will \
+                     bundle these {total} into groups of {e} and count the bundles; for now the \
+                     job is only to know the pile is {total}."
+                ),
+            ));
+        } else if i == 5 {
             // Regroup the same pile into groups of a different size, so the
             // number of groups is seen to depend on the size you choose, not
             // just on the pile.
