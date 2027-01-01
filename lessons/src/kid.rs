@@ -514,17 +514,45 @@ fn doubles(s: &mut Seed) -> Lesson {
 /// will not split evenly lives in `partners` and `odd_and_even`.
 fn halving(s: &mut Seed) -> Lesson {
     let mut rounds = Vec::new();
-    // Distinct half-values from one shuffle, so every round halves a different
-    // number: `h` is the answer and `n = 2h` the number halved, both distinct
-    // across rounds, which makes every prompt, figure and answer distinct. See
-    // `Seed::spread`.
-    let hs = s.spread(2, 10, 6);
-    for (i, &h) in hs.iter().enumerate() {
+    // Seven distinct half-values from one shuffle, so every round halves a
+    // different number: `h` is the answer and `n = 2h` the number halved, both
+    // distinct across rounds, which makes every prompt, figure and answer
+    // distinct. Seven rather than six because the first round is now a counting
+    // one and consumes a value of its own. See `Seed::spread`.
+    let hs = s.spread(2, 10, 7);
+    // The opening round is a COUNTING one, like `sharing` and `grouping` before
+    // it: before a child is asked for HALF, they touch the whole pile out. You
+    // cannot split a pile fairly into two until you know how big it is -- halving
+    // is division by two, and no division can begin before the whole is counted.
+    // The smallest pile is pulled to the front so the very first count is the
+    // gentlest, and the other six keep their dealt order so the doubling-link
+    // round still lands last. Level 2 was the thinnest track for anything to
+    // touch, and `halving` had only four-button rounds before this.
+    let smallest = (0..7).min_by_key(|&k| hs[k]).unwrap();
+    let mut order: Vec<usize> = (0..7).collect();
+    order.swap(0, smallest);
+    for (i, &idx) in order.iter().enumerate() {
+        let h = hs[idx];
         let n = 2 * h;
         // Two equal rows of `h`, so halving is visibly "split into two fair
         // rows" and the answer is the length of one row.
         let fig = Visual::Dots { rows: 2, cols: h as u32, lit: n as u32, pair: false, struck: 0 };
-        if i == 5 {
+        if i == 0 {
+            // Count the whole pile out before splitting it. The figure is those
+            // two equal rows already full, so the number counted is `n` (what
+            // `things()` reads off a fully-lit 2-by-`h` grid), and the very next
+            // rounds split that same shape down the middle.
+            rounds.push(Round::count(
+                "Touch every one. In a moment we will split these fairly into two rows.".to_string(),
+                fig,
+                format!(
+                    "{n}. Count the whole pile first, because halving is splitting a pile fairly \
+                     into two \u{2014} and you cannot share fairly until you know how many there \
+                     are to share. These {n} are about to become two equal rows; for now the job \
+                     is only to know the pile is {n}."
+                ),
+            ));
+        } else if i == 6 {
             // The link that is the whole point: halving is doubling backwards.
             rounds.push(Round::numeric(
                 s,
