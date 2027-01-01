@@ -250,7 +250,7 @@ if command -v node >/dev/null 2>&1; then
     ./target/debug/web.exe >/dev/null 2>&1 &
     WEB=$!
     sleep 4
-    if node scripts/check-figures.mjs "$(date +%F)" 90 >>"$LOG" 2>&1; then
+    if timeout 600 node scripts/check-figures.mjs "$(date +%F)" 90 >>"$LOG" 2>&1; then
       say "figures are finite and on the canvas"
     else
       kill "$WEB" >/dev/null 2>&1 || true
@@ -276,7 +276,7 @@ Nothing was deployed." >"$STUCK"
     # hand the samples back, and get the numbers. The unit tests cover the
     # maths; this covers the serving -- a wrong sample rate or a body read as
     # text would pass every Rust test and fail a person at the microphone.
-    if node scripts/check-ear.mjs >>"$LOG" 2>&1; then
+    if timeout 300 node scripts/check-ear.mjs >>"$LOG" 2>&1; then
       say "the ear hears what the mouth says"
     else
       kill "$WEB" >/dev/null 2>&1 || true
@@ -290,7 +290,7 @@ the sound it just played. Nothing was deployed." >"$STUCK"
     # real Chrome walks the character to every thing in the world, solves what
     # it finds there and flies the rocket. A child cannot be sent to a world
     # with a puzzle that cannot be finished or a button that does nothing.
-    if node scripts/check-quest.mjs >>"$LOG" 2>&1; then
+    if timeout 1200 node scripts/check-quest.mjs >>"$LOG" 2>&1; then
       say "the world can be played to the Moon"
     else
       kill "$WEB" >/dev/null 2>&1 || true

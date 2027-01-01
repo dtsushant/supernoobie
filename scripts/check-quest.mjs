@@ -87,12 +87,69 @@ ws.onmessage = (m) => {
   const msg = JSON.parse(m.data);
   if (msg.id && pending.has(msg.id)) pending.get(msg.id)(msg), pending.delete(msg.id);
 };
+// **Nothing here is allowed to wait forever.**
+//
+// This gate once hung a deploy for seven hours. It had played three worlds,
+// started the fourth, and stopped -- and because a lost CDP reply left an
+// un-resolved promise with no timer on it, `daily.sh` sat waiting on a node
+// process that was never going to print another line. The deploy guard did
+// its job (nothing shipped, the live version kept serving), but nobody was
+// told anything, which is the worst possible failure for a thing that runs
+// unattended.
+//
+// A check that can hang is worse than one that fails: a failure is a message.
+const CALL_MS = Number(process.env.QUEST_CALL_MS || 60_000);
+const WHOLE_MS = Number(process.env.QUEST_WHOLE_MS || 900_000);
+
+let socketDead = null;
 const send = (method, params = {}) =>
-  new Promise((r) => {
+  new Promise((resolve, reject) => {
+    if (socketDead) return reject(new Error(socketDead));
     const n = ++id;
-    pending.set(n, r);
-    ws.send(JSON.stringify({ id: n, method, params }));
+    const timer = setTimeout(() => {
+      pending.delete(n);
+      reject(new Error(`the browser did not answer ${method} within ${CALL_MS / 1000}s`));
+    }, CALL_MS);
+    pending.set(n, (v) => {
+      clearTimeout(timer);
+      resolve(v);
+    });
+    try {
+      ws.send(JSON.stringify({ id: n, method, params }));
+    } catch (e) {
+      clearTimeout(timer);
+      pending.delete(n);
+      reject(new Error(`could not speak to the browser: ${e.message}`));
+    }
   });
+
+// If Chrome goes away, say so now rather than waiting out a minute per call.
+const giveUp = (why) => {
+  socketDead = why;
+  for (const [n, settle] of pending) {
+    pending.delete(n);
+    try {
+      settle({ error: why });
+    } catch (e) {
+      /* already gone */
+    }
+  }
+};
+ws.onclose = () => giveUp('the browser closed the connection');
+ws.onerror = () => giveUp('the connection to the browser broke');
+
+// And a ceiling on the whole run, because a loop in this file would not be
+// caught by a per-call timer.
+const watchdog = setTimeout(() => {
+  console.error(`\nthe play-through got stuck: ${WHOLE_MS / 1000}s is longer than any world takes`);
+  try {
+    proc.kill();
+  } catch (e) {
+    /* already gone */
+  }
+  process.exit(1);
+}, WHOLE_MS);
+watchdog.unref?.();
 const ev = async (expr) => {
   const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
   if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.text + ' :: ' + expr.slice(0, 90));
@@ -763,7 +820,13 @@ try {
   for (const m of html.match(/(?:src|href)="(\/[a-z.]+\.(?:js|css)(?:\?v=[^"]*)?)"/g) || []) {
     if (!m.includes('?v=')) fail('/mission asks for ' + m + ' with no version');
   }
+} catch (e) {
+  // An exception here is a failure of the gate, not a pass. Without this the
+  // error escaped the try, `finally` tidied up, and node exited on an
+  // unhandled rejection -- sometimes, and sometimes it just sat there.
+  fail('the play-through itself broke: ' + (e && e.message ? e.message : e));
 } finally {
+  clearTimeout(watchdog);
   try {
     ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
   } catch (e) {
