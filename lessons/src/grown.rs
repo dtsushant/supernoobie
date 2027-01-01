@@ -55,7 +55,7 @@ use crate::day::{attempt_salt, slot, Seed};
 use crate::{Aim, Arrow, Bar, Dot, Lesson, Mark, Round, Seg, Tone, Topic, Track, Visual, GRAVITY};
 
 /// How many lessons the grown-up track knows.
-pub const POOL: usize = 52;
+pub const POOL: usize = 53;
 
 /// The grown-up lesson for a day, on a given attempt.
 ///
@@ -155,6 +155,9 @@ fn build(which: usize, day: i64, attempt: u32) -> Lesson {
         49 => spread(&mut s),
         50 => geometric_decay(&mut s),
         51 => handshake_lemma(&mut s),
+        // Appended after handshake_lemma so no existing index shifts and no
+        // existing lesson's numbers re-roll. The B side of `sine-and-cosine`.
+        52 => damped_oscillation(&mut s),
         _ => spread(&mut s),
     }
 }
@@ -8829,6 +8832,234 @@ fn handshake_lemma(s: &mut Seed) -> Lesson {
         takeaway: "Every connection has two ends, so the degrees in any network add to twice the \
                    number of connections -- always even. Hence an even number of people shook an \
                    odd number of hands, and some parties are simply impossible."
+            .into(),
+    }
+}
+
+/// Damped oscillation -- the B side of `sine-and-cosine`, and the reason
+/// everything that wobbles eventually stops.
+///
+/// `sine-and-cosine` draws the pure wave: a point going round a circle for
+/// ever, the A side, the clock that never stops. Nothing real does that. Pluck
+/// a string, push a swing once, knock a glass -- it wobbles, and each wobble is
+/// smaller than the last. To describe that you take the pure wave and multiply
+/// it by a shrinking factor, which is `geometric-decay` made smooth. The wave
+/// gives the wobble, the decay gives the fading, and the product is the shape of
+/// almost everything that moves and then settles.
+///
+/// This is the lesson the owner's own foundation points at: the package already
+/// holds `physics::oscillator` as omega and zeta, and the stated path is complex
+/// numbers -> Fourier -> Laplace. Giving the exponent a real part -- so the
+/// point spirals IN as well as round -- is exactly the step the Laplace
+/// transform is for, and it is the difference between describing things that
+/// merely repeat and things that settle.
+///
+/// Numbers stay whole: the envelope halves over equal stretches of time, so
+/// every height asked for comes out of 16, 8, 4, 2, 1.
+fn damped_oscillation(s: &mut Seed) -> Lesson {
+    use std::f64::consts::TAU;
+
+    // A pure, undamped sine: the A side, drawn so the reader sees what "does
+    // not fade" looks like before being asked to fade it.
+    let pure: Vec<(f64, f64)> = (0..=140)
+        .map(|k| {
+            let t = k as f64 * 6.0 / 140.0;
+            (t, (t * TAU).sin())
+        })
+        .collect();
+
+    // A decaying sine: the wobble inside a shrinking envelope. Finite and
+    // inside [-1, 1] everywhere, so the figure checker's NaN/off-canvas sweep
+    // has nothing to catch.
+    let damped: Vec<(f64, f64)> = (0..=140)
+        .map(|k| {
+            let t = k as f64 * 6.0 / 140.0;
+            (t, (-0.55 * t).exp() * (t * TAU).sin())
+        })
+        .collect();
+
+    // An overdamped return: so much damping there is no wobble at all, just a
+    // smooth easing back to rest -- the door closer of round 4.
+    let creep: Vec<(f64, f64)> = (0..=140)
+        .map(|k| {
+            let t = k as f64 * 6.0 / 140.0;
+            (t, (-1.3 * t).exp())
+        })
+        .collect();
+
+    let mut rounds = Vec::new();
+
+    // 1. What damping IS: the pure wave has to be shrunk over time.
+    rounds.push(Round::worded(
+        s,
+        "This is a pure sine wave -- it repeats for ever at the same size. A plucked guitar string \
+         does NOT. What has to be done to the wave to describe a note that fades away?",
+        Some(Visual::Graph {
+            pts: pure,
+            segs: vec![],
+            dots: vec![],
+            xlabel: "time".into(),
+            ylabel: "height".into(),
+        }),
+        "multiply it by a factor that shrinks as time goes on",
+        &[
+            "speed the wave up so it finishes sooner",
+            "add a second, taller wave on top of it",
+            "shift the whole wave upward",
+        ],
+        "You multiply it by a shrinking factor -- an envelope. The wave on its own sets the PITCH \
+         (how fast it wobbles) and never changes size; laying a factor over it that gets smaller \
+         with time makes each swing smaller than the last, which is fading. Speeding it up only \
+         raises the pitch, and adding or shifting changes the shape but never makes it die away. A \
+         damped oscillation is exactly this product: a wobble living inside a shrinking envelope.",
+    ));
+
+    // 2. The envelope is geometric decay -- same proportion each equal time.
+    rounds.push(Round::numeric(
+        s,
+        "The envelope loses the same FRACTION of its height in every second: 16 mm, then 8, then 4. \
+         What is it after the next second?",
+        Some(Visual::Bars {
+            bars: vec![
+                Bar { label: "0 s".into(), value: 16.0, tone: Tone::Subject },
+                Bar { label: "1 s".into(), value: 8.0, tone: Tone::Subject },
+                Bar { label: "2 s".into(), value: 4.0, tone: Tone::Subject },
+            ],
+        }),
+        2,
+        // Thought it drops by a fixed amount to zero, subtracted 4 to 0,
+        // subtracted 1, or rounded down to nothing.
+        &[0, 3, 1],
+        "Two. It is halving -- losing the same PROPORTION each second, not the same amount -- so 4 \
+         becomes 2, and the one after is 1. This is `geometric-decay` made smooth: over any equal \
+         stretch of time the height shrinks by the same factor, which is what the letter e is for \
+         (see `why-e`). Subtracting a fixed amount would hit zero and stop; a proportion never \
+         quite reaches zero, which is why a ringing note fades but in theory never fully ends.",
+    ));
+
+    // 3. Put wobble and envelope together: the damped wave. What shape?
+    rounds.push(Round::worded(
+        s,
+        "Here is the height of a struck tuning fork over time -- the wobble and the shrinking \
+         envelope together. What is its shape?",
+        Some(Visual::Graph {
+            pts: damped,
+            segs: vec![],
+            dots: vec![Dot { at: (0.25, 0.86), label: "1st peak".into(), tone: Tone::Key }],
+            xlabel: "time".into(),
+            ylabel: "height".into(),
+        }),
+        "a wave whose swings get smaller and smaller, fading toward the middle",
+        &[
+            "a wave whose swings get bigger and bigger",
+            "a wave that stays exactly the same size for ever",
+            "a straight line sloping steadily downward",
+        ],
+        "A shrinking wave. The wobble is the pure sine -- same rate the whole time, so the pitch \
+         never changes -- and the fade is the envelope pulling every peak closer to the middle \
+         line. This single picture is the honest model of a plucked string, a struck bell, a swing \
+         given one push, and a needle settling on a reading. Its nearest neighbour is \
+         `sine-and-cosine`: a damped oscillation IS that wave, with a `geometric-decay` laid over \
+         it.",
+    ));
+
+    // 4. Too much damping kills the wobble -- the door closer.
+    rounds.push(Round::worded(
+        s,
+        "A door closer is a spring with a LOT of damping. When you let the door go, what does it \
+         do?",
+        Some(Visual::Graph {
+            pts: creep,
+            segs: vec![],
+            dots: vec![],
+            xlabel: "time".into(),
+            ylabel: "door angle".into(),
+        }),
+        "eases shut once, without swinging back and forth",
+        &[
+            "swings open and shut many times before stopping",
+            "slams shut and bounces back open",
+            "stays exactly where you let it go",
+        ],
+        "It eases shut once and does not swing. Enough damping kills the wobble entirely -- the \
+         height just creeps back to rest, never crossing the middle, which engineers call \
+         overdamped. Too LITTLE damping and the door would swing back and forth many times; this is \
+         the trade-off every designer tunes, and it is set by one number, the damping, not by the \
+         spring. The wobble rate is the wave; the damping decides how fast -- or whether -- it \
+         dies.",
+    ));
+
+    // 5. The application that names the whole idea: same spring, different damping.
+    rounds.push(Round::worded(
+        s,
+        "Two cars hit the same bump. One settles in a single smooth dip; the other bounces up and \
+         down five times. What is different between them?",
+        None,
+        "how much damping their shock absorbers have",
+        &[
+            "how fast the cars were being driven",
+            "the size of the bump in the road",
+            "the stiffness of the springs only",
+        ],
+        "The damping. Both cars have much the same spring, so they wobble at much the same rate -- \
+         what differs is how fast that wobble fades. A shock absorber IS the damping; a worn one is \
+         a spring that has lost it, which is why an old car floats and bounces down the road long \
+         after the bump. Get the damping right and one bump gives one dip; this is why 'damped \
+         oscillation' is not a curiosity but the thing the whole of `physics::oscillator` is built \
+         to get right -- the B side of `sine-and-cosine`, everything that moves and then settles.",
+    ));
+
+    Lesson {
+        slug: "damped-oscillation".into(),
+        title: "Why everything that wobbles, settles".into(),
+        hook: "A pure sine wave repeats for ever; a real plucked string fades. Lay a shrinking \
+               factor over the wave and you have the shape of almost everything that moves and \
+               then stops."
+            .into(),
+        idea: vec![
+            "A sine wave on its own repeats for ever at the same height -- it is the clock that \
+             never stops, the A side of this whole subject. Nothing real behaves like that. Pluck a \
+             string, push a swing once, knock a wine glass with a spoon: it wobbles, and each \
+             wobble is smaller than the one before, until it is still. To describe that you take \
+             the pure wave and multiply it by a factor that shrinks as time goes on -- a decay. The \
+             wave gives the wobble and sets the pitch; the shrinking factor gives the fading. The \
+             product is a damped oscillation: a wiggle living inside a shrinking envelope."
+                .into(),
+            "Where it comes from is the prettiest part. The pure wave is a point going round a \
+             circle -- the (cos, sin) pair `sine-and-cosine` draws. Give the thing turning it an \
+             extra, inward pull and the point does not just go round, it spirals IN toward the \
+             middle as it turns. That one addition -- a real part on the exponent, alongside the \
+             turning part -- is the whole step from mathematics that describes things which merely \
+             repeat to mathematics that describes things which settle, and it is exactly what the \
+             Laplace transform is built on. The shrinking factor itself is `geometric-decay` made \
+             smooth: instead of halving in discrete steps it shrinks by the same proportion in \
+             every equal stretch of time, which is the one thing the letter e exists to say."
+                .into(),
+            "It is worth learning because it is the honest model of the world, where the \
+             frictionless one is a lie. A perfect pendulum and a lossless circuit live only on \
+             paper; every real spring, bell, bridge and circuit leaks energy, and the rate it leaks \
+             -- the damping -- decides everything you actually care about. A lot of damping and a \
+             thing settles quickly and cleanly, like a good car over a bump; a little and it rings \
+             for a long time, like a bell; too little on a bridge and it sways until it falls. \
+             Engineers almost never choose whether a thing oscillates -- the spring decides that -- \
+             they choose how fast the oscillation dies, and that choice is this one number."
+                .into(),
+            "You meet it everywhere something is struck, plucked or knocked and then left alone: a \
+             guitar string and the note fading after it, a car's shock absorbers tuned so one bump \
+             is one dip and not a bounce down the road, the RLC circuit that tunes a radio, a \
+             skyscraper's mass damper steadying it in the wind, a kitchen scale's needle settling \
+             on a weight. Its nearest neighbour here is `sine-and-cosine` -- a damped oscillation \
+             IS that wave with a shrinking factor over it -- and `geometric-decay`, which is that \
+             shrinking factor drawn on its own. Put the two together and you have the B side of the \
+             engine under this whole site: the A side is everything you can draw, the B side is \
+             everything that moves."
+                .into(),
+        ],
+        rounds,
+        takeaway: "A damped oscillation is a pure sine wave multiplied by a shrinking envelope: the \
+                   wave sets the pitch, the envelope fades it. One number -- the damping -- decides \
+                   whether a thing rings, settles cleanly, or never wobbles at all, which is why it \
+                   is the honest model of every real spring, string and circuit."
             .into(),
     }
 }

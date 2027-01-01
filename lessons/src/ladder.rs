@@ -220,6 +220,10 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     // A geometric series is a ratio applied over and over (`powers`), its total
     // read off the common `ratio`. The B-side companion to `fourier`.
     ("geometric-decay", &["powers", "ratio"]),
+    // A damped oscillation is the pure wave (`sine-and-cosine`) multiplied by a
+    // shrinking envelope (`geometric-decay`) -- it needs both. The B-side
+    // companion to `fourier`, and the first lesson to point at the Laplace path.
+    ("damped-oscillation", &["sine-and-cosine", "geometric-decay"]),
     ("percentage", &["fraction-of", "multiply-by-ten"]),
     ("average", &["sharing", "middle"]),
     // Mean against median: it assumes the mean (the kid `average` lesson's
