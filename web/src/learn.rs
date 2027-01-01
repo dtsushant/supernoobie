@@ -193,7 +193,7 @@ mod tests {
                     .unwrap_or_else(|e| panic!("day {day} attempt {attempt} is not JSON: {e}"));
                 for key in [
                     "title", "width", "start", "tall", "reach", "moon", "props", "items", "who",
-                    "fuel", "move", "ledges",
+                    "fuel", "move", "ledges", "gates",
                 ] {
                     assert!(!v[key].is_null(), "day {day}: the page reads `{key}` and it is not there");
                 }
@@ -233,6 +233,38 @@ mod tests {
                     let lane = it["lane"].as_u64().unwrap_or(99);
                     assert!(lane < lanes, "day {day}: an item is in lane {lane} of {lanes}");
                     assert!(it["onLedge"].is_boolean(), "day {day}: an item without `onLedge`");
+                    let stage = it["stage"].as_u64().unwrap_or(99);
+                    assert!(
+                        stage < v["props"].as_array().unwrap().len() as u64,
+                        "day {day}: an item for leg {stage}, and there is no such leg"
+                    );
+                }
+                // **The road is shut until the job is done**, and the page
+                // reads these to know where to stop you. A gate with no `at`
+                // is a gate at zero, which is a game you cannot leave the
+                // first step of.
+                let gates = v["gates"].as_array().expect("gates is a list");
+                assert_eq!(
+                    gates.len(),
+                    v["props"].as_array().unwrap().len() - 1,
+                    "day {day}: one gate after each place but the last"
+                );
+                let mut last = 0.0;
+                for (k, g) in gates.iter().enumerate() {
+                    let at = g["at"].as_f64().unwrap_or(0.0);
+                    assert!(at > last, "day {day}: gate {k} at {at} is not past the one before");
+                    last = at;
+                    assert_eq!(g["after"].as_u64(), Some(k as u64), "day {day}: gates out of order");
+                    // Nothing the page needs on this leg may sit past it.
+                    for it in v["items"].as_array().unwrap() {
+                        let stage = it["stage"].as_u64().unwrap();
+                        let x = it["at"].as_f64().unwrap();
+                        if stage <= k as u64 {
+                            assert!(x < at, "day {day}: a leg-{stage} item at {x} is past its own gate at {at}");
+                        } else {
+                            assert!(x > at, "day {day}: a leg-{stage} item at {x} is visible through a shut gate at {at}");
+                        }
+                    }
                 }
                 // The character has to be a real one or nothing is drawn at all.
                 assert!(

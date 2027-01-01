@@ -655,6 +655,59 @@ the answer is read off the figure rather than invented alongside it.
   to everybody. Invisible on an ordinary lesson (`by_slug` ignores the level)
   and decisive on a run.
 
+### A world you can see all of is a search, not a choice -- 1 Jan
+
+The owner, after playing the platformer:
+
+> *"the shape is getting better but its still not on a stage where the kid
+> could understand what to do, even i have to look around, so lets make it more
+> obvious and also on the same point lets enable the next path only after the
+> current work is resolved"*
+
+Note that he put those as **one** request, and he is right to. Seventy metres
+of world with fifteen collectable-looking things in it does not give a
+four-year-old a choice; it gives them a search, and a search has no feedback
+until it ends. Shutting the road after each place collapses the question to
+*what is in front of me*, which is the only question they can hold.
+
+Four things, all the same idea:
+
+1. **A gate after each place, opened by that place.** It is drawn — posts, a
+   barred bar, a padlock — because a child already knows what a shut gate is.
+   Walking into it bumps and rattles: silence at a barrier reads as broken
+   controls.
+2. **Only the job in hand is lit.** Everything belonging to a finished leg, or
+   one not started, drops to 22% and desaturates. A thing that *looks*
+   collectable and is not is the reason he had to look around.
+3. **The place you are working for breathes**, and the things it wants bob.
+4. **An arrow points at the next thing** — pinned to the screen edge while the
+   target is off it, bobbing over the thing once it is in view, and swinging
+   round to the place itself once you are carrying enough. No words.
+
+The claim that makes a shut road a lesson rather than a soft-lock is
+`nothing_you_need_is_behind_a_locked_gate`, and it has two halves. Everything a
+leg needs is on the near side of its gate — obviously. And **everything a later
+leg needs is on the far side**, which is less obvious and matters just as much:
+a thing you can see through a shut gate and cannot reach is exactly the "look
+around and wonder" the gates were added to remove.
+
+`Item` now carries `stage`, and Rust checks it is true
+(`everything_loose_belongs_to_the_place_that_wants_it`). The page dims by it.
+Guessing a thing's leg from its x-coordinate is how something ends up dimmed on
+the one screen where it mattered.
+
+### A CSS transform on an SVG group throws its position away -- 1 Jan
+
+Making the wanted items bob put `animation: wantbob` on the `<g>` that carried
+`transform="translate(at, -up)"`. In SVG a CSS `transform` **replaces** the
+presentation attribute rather than composing with it, so every lit item spent
+the animation at the world origin — nine stars in a heap in the corner and an
+arrow pointing at nothing.
+
+One group holds the position, another does the moving. Worth remembering
+because it fails *visually and silently*: no console error, no failing test,
+and the thing still animates beautifully in the wrong place.
+
 ### Two numbers meaning one thing is one number too many -- 31 Dec
 
 Adding height to the mission world put the same quantity in two places, twice,

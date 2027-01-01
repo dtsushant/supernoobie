@@ -27,7 +27,10 @@ import path from 'node:path';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8088';
 const PORT = 9412;
-const DAYS = ['2026-12-31', '2027-02-09', '2027-08-21'];
+// Three days, or whichever ones you are chasing: `DAYS=2027-02-09 node
+// scripts/check-quest.mjs`. A gate you cannot point at one failing case is a
+// gate you end up reasoning about instead of measuring.
+const DAYS = (process.env.DAYS || '2026-12-31,2027-02-09,2027-08-21').split(',');
 
 const CHROMES = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -242,14 +245,39 @@ async function climbTo(world, index, want) {
     // are crossed, so land clear of everything on them.
     const here = k === chain.length - 1 ? want : null;
     if (k === 0) {
-      if (!(await toLane(l.lane))) return false;
-      await goTo(clearSpot(world, l, here));
-      if (!(await hopOnto(l, farts))) return false;
+      if (!(await toLane(l.lane))) {
+        note(`climb ${chain}: could not get into lane ${l.lane} for the first ledge`);
+        return false;
+      }
+      const spot = clearSpot(world, l, here);
+      await goTo(spot);
+      const before = await where();
+      if (!(await hopOnto(l, farts))) {
+        const now = await where();
+        note(
+          `climb ${chain}: hop onto ledge ${chain[k]} (top ${l.top.toFixed(2)}) failed ` +
+            `from ${before.at.toFixed(2)},${before.y.toFixed(2)} (aimed at ${spot.toFixed(2)}); ` +
+            `ended ${now.at.toFixed(2)},${now.y.toFixed(2)} lane ${now.lane}`
+        );
+        return false;
+      }
     } else {
       const prev = world.ledges[chain[k - 1]];
       // A lane change needs feet down, so it happens on the ledge below.
-      if (l.lane !== prev.lane && !(await toLane(l.lane))) return false;
-      if (!(await jumpAcross(world, prev, l, farts, here))) return false;
+      if (l.lane !== prev.lane && !(await toLane(l.lane))) {
+        note(`climb ${chain}: could not change to lane ${l.lane} on ledge ${chain[k - 1]}`);
+        return false;
+      }
+      const before = await where();
+      if (!(await jumpAcross(world, prev, l, farts, here))) {
+        const now = await where();
+        note(
+          `climb ${chain}: jump ${chain[k - 1]}(${prev.top.toFixed(2)}) -> ${chain[k]}(${l.top.toFixed(2)}) ` +
+            `failed from ${before.at.toFixed(2)},${before.y.toFixed(2)}; ` +
+            `ended ${now.at.toFixed(2)},${now.y.toFixed(2)} lane ${now.lane}`
+        );
+        return false;
+      }
     }
   }
   return true;
@@ -357,6 +385,16 @@ async function goTo(x) {
       const w = q.where(), d = ${x} - w.at;
       if (Math.abs(d) < 0.12) {
         q.hold('ArrowLeft', false); q.hold('ArrowRight', false);
+        // **A walk is not over until the feet are down.**
+        //
+        // Arriving is a horizontal idea and the world is not. Walking off the
+        // end of a ledge and returning the moment the x-coordinate matched
+        // left the character falling: the next thing the gate did was press
+        // jump, which in mid-air spends a fart instead of jumping, so the
+        // climb started two metres of height short and failed. A place also
+        // refuses to take anything while you are above its head, so the same
+        // bug quietly skipped deliveries.
+        for (let k = 0; k < 120; k += 1) { if (q.where().grounded) break; await s(25); }
         await s(200);               // a beat for the pickup and the repaint
         return true;
       }
@@ -487,7 +525,43 @@ async function playWorld(day, beWrong) {
       return;
     }
 
-    // 4. Up and down change lane.
+    // 4. **The road really is shut.** A gate that never blocks anybody would
+    //    pass every other check in this file in silence: the play-through
+    //    walks the legs in order anyway, so it would never notice. Walk hard
+    //    at the first barrier and insist on being stopped short of it.
+    const g0 = world.gates[0];
+    if (!g0) {
+      fail(tag + ': the world has no gates, so nothing shuts the road');
+      return;
+    }
+    await drive(`
+      q.hold('ArrowRight', true);
+      for (let i = 0; i < 200; i += 1) { await s(30); if (q.where().at > ${g0.at + 1}) break; }
+      q.hold('ArrowRight', false); await s(150); return true;`);
+    const held = (await where()).at;
+    if (held > g0.at - 0.3) {
+      fail(`${tag}: walked to ${held.toFixed(2)}m, past the shut gate at ${g0.at.toFixed(2)}m`);
+      return;
+    }
+    if (held < g0.at - 3.0) {
+      fail(`${tag}: stopped at ${held.toFixed(2)}m, nowhere near the gate at ${g0.at.toFixed(2)}m -- something else is blocking`);
+      return;
+    }
+    // And the arrow is pointing at something on this side of it.
+    const point = await ev(`(()=>{const p=document.querySelector('.pointer');
+      if(!p||p.getAttribute('opacity')==='0')return null;
+      const m=/translate\\(([-0-9.]+)/.exec(p.getAttribute('transform')||'');
+      return m?Number(m[1]):null;})()`);
+    if (point === null) {
+      fail(tag + ': nothing is pointing at what to do next');
+      return;
+    }
+    if (point > g0.at) {
+      fail(`${tag}: the pointer is aimed at ${point.toFixed(1)}m, through a gate shut at ${g0.at.toFixed(1)}m`);
+      return;
+    }
+
+    // 5. Up and down change lane.
     const lane0 = (await where()).lane;
     await shift(1);
     await wait(300);
@@ -509,6 +583,22 @@ async function playWorld(day, beWrong) {
 
   for (let i = 0; i < world.props.length; i += 1) {
     const p = world.props[i];
+    // Everything for this leg is on this side of its gate, so a barrier that
+    // is still shut here means the leg before it was not really finished.
+    const mine = world.gates.find((g) => g.after === i);
+    if (mine && i > 0) {
+      const prev = world.gates.find((g) => g.after === i - 1);
+      if (prev && (await where()).at < prev.at) {
+        const through = await drive(`
+          q.hold('ArrowRight', true);
+          for (let k = 0; k < 200; k += 1) { await s(30); if (q.where().at > ${prev.at + 1.2}) break; }
+          q.hold('ArrowRight', false); await s(120); return q.where().at;`);
+        if (through <= prev.at) {
+          fail(`${tag}: ${world.props[i - 1].name} was finished and its gate at ${prev.at.toFixed(1)}m did not open`);
+          return;
+        }
+      }
+    }
 
     if (p.takes === 'star') {
       // Swept up on the way, so this is one walk and the count has to come out

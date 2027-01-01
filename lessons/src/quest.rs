@@ -208,6 +208,11 @@ pub struct Item {
     /// Which is the rule, and
     /// [`you_cannot_be_forced_to_pick_up_too_much`] is the proof.
     pub stop: bool,
+    /// Which leg of the journey it belongs to -- the index of the place that
+    /// wants it. The page dims everything that is not the job in hand, and
+    /// guessing that from geometry is how a thing ends up dimmed on the one
+    /// screen where it mattered.
+    pub stage: usize,
 }
 
 // ---------------------------------------------------------------------------
@@ -316,16 +321,20 @@ pub fn can_reach(from: Option<&Ledge>, to: &Ledge) -> bool {
     }
     let airtime = (v + under.sqrt()) / GRAVITY;
     let span = WALK * airtime;
-    // The nearest horizontal gap between the two, which is zero when one is
-    // above the other.
-    let gap = if to.at > right {
+    gap_between(left, right, to) <= span
+}
+
+/// The horizontal distance between two ledges, zero when one is above the
+/// other. Split out of [`can_reach`] because [`routes`] needs to compare
+/// candidates by it.
+fn gap_between(left: f64, right: f64, to: &Ledge) -> f64 {
+    if to.at > right {
         to.at - right
     } else if to.right() < left {
         left - to.right()
     } else {
         0.0
-    };
-    gap <= span
+    }
 }
 
 /// Which ledges can actually be got to, starting from the floor.
@@ -355,26 +364,98 @@ pub fn reachable(ledges: &[Ledge]) -> Vec<bool> {
 /// one with the fewest jumps, which is also the one a person would take.
 pub fn routes(ledges: &[Ledge]) -> Vec<Option<Option<usize>>> {
     let mut from: Vec<Option<Option<usize>>> = vec![None; ledges.len()];
-    let mut queue: Vec<usize> = Vec::new();
+    // Everything one hop from the floor.
+    let mut frontier: Vec<usize> = Vec::new();
     for (i, l) in ledges.iter().enumerate() {
         if can_reach(None, l) {
             from[i] = Some(None);
-            queue.push(i);
+            frontier.push(i);
         }
     }
-    let mut head = 0;
-    while head < queue.len() {
-        let i = queue[head];
-        head += 1;
+    // Then outwards a hop at a time, and **among the steps that could make
+    // this hop, the one standing nearest underneath.**
+    //
+    // That tie-break is not cosmetic. A stacked shelf is built with a bare
+    // step directly below it and nothing on that step, precisely so there is
+    // somewhere to stand on the way up. Breaking the tie by array order
+    // instead picked a *different* ledge two metres to the left -- one with a
+    // card lying on it -- so the route to the high card went over the low
+    // card, and landing on a two-metre shelf without touching the thing in
+    // the middle of it is a coin toss. The play-through gate found it; it
+    // would have been a child arriving at the body with one card too many and
+    // no idea why.
+    //
+    // It is also simply the route a person would take: you jump from the
+    // thing underneath, not from the thing across the way.
+    while !frontier.is_empty() {
+        let mut next = Vec::new();
         for j in 0..ledges.len() {
-            if from[j].is_none() && can_reach(Some(&ledges[i]), &ledges[j]) {
+            if from[j].is_some() {
+                continue;
+            }
+            let mut best: Option<(f64, usize)> = None;
+            for &i in &frontier {
+                if !can_reach(Some(&ledges[i]), &ledges[j]) {
+                    continue;
+                }
+                let gap = gap_between(ledges[i].at, ledges[i].right(), &ledges[j]);
+                if best.is_none_or(|(g, _)| gap < g) {
+                    best = Some((gap, i));
+                }
+            }
+            if let Some((_, i)) = best {
                 from[j] = Some(Some(i));
-                queue.push(j);
+                next.push(j);
             }
         }
+        frontier = next;
     }
     from
 }
+
+/// **A barrier across the road, and the place that opens it.**
+///
+/// The owner, 1 January 2027:
+///
+/// > *"its still not on a stage where the kid could understand what to do,
+/// > even i have to look around, so lets make it more obvious and also on the
+/// > same point lets enable the next path only after the current work is
+/// > resolved"*
+///
+/// He is right, and the two halves of that are one idea. A child who can see
+/// seventy metres of world with fifteen things strewn over it has not been
+/// given a choice, they have been given a search. Shut the road after each
+/// place and the question collapses to *what is in front of me* -- which is
+/// the only question a four-year-old can hold.
+///
+/// It also makes the world teachable rather than merely solvable. A gate is a
+/// thing a child already understands: it is shut, something opens it, and the
+/// something is the job they are standing in front of.
+///
+/// The invariant that makes this safe is
+/// [`nothing_you_need_is_behind_a_locked_gate`]: everything a place asks for
+/// lies on the near side of the gate that place opens. Without it, a shut gate
+/// is not a lesson, it is a soft-lock.
+#[derive(Clone, Debug)]
+pub struct Gate {
+    /// Where the barrier stands.
+    pub at: f64,
+    /// Which place, by index, has to be finished before it lifts.
+    pub after: usize,
+}
+
+/// How much room the gate needs on the far side of a place, in metres.
+///
+/// Whatever the next leg wants has to begin past the barrier, or a child can
+/// see the next thing to fetch from the wrong side of a shut gate -- which is
+/// precisely the "look around and wonder" the gates exist to remove.
+pub const PAST_GATE: f64 = 2.0;
+
+/// How far past a place its gate stands, in metres.
+///
+/// Far enough that the gate is not drawn through the thing it guards, close
+/// enough that the two read as one idea: *finish this, pass here*.
+pub const GATE_PAST: f64 = 2.6;
 
 /// How close you have to be to pick a thing up, in metres.
 ///
@@ -529,6 +610,8 @@ pub struct Quest {
     pub items: Vec<Item>,
     /// Somewhere to stand that is not the floor.
     pub ledges: Vec<Ledge>,
+    /// The barriers, in order along the world. See [`Gate`].
+    pub gates: Vec<Gate>,
     pub fuel: Recipe,
     /// The character, ready for `cutoutGroup`. Theirs if they have made one.
     pub who: String,
@@ -604,9 +687,12 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
         // The first leg also carries `start`, because you begin standing on it
         // rather than at zero.
         stretch(stars as usize, APART).max(12.0) + start,
-        stretch(faces.len(), 1.8).max(13.0),
-        stretch(fins_about as usize, APART).max(13.0),
-        stretch(3, PILE_APART).max(13.0),
+        // Every leg but the first now begins on the far side of a gate, so
+        // each needs that much more room -- `stretch` sizes the span things
+        // are strewn over, and `PAST_GATE` is taken off the front of it.
+        stretch(faces.len(), 1.8).max(13.0) + PAST_GATE,
+        stretch(fins_about as usize, APART).max(13.0) + PAST_GATE,
+        stretch(3, PILE_APART).max(13.0) + PAST_GATE,
         // Nothing to gather on the last leg: you are carrying a rocket.
         9.0,
     ];
@@ -644,6 +730,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             up,
             lane: 1,
             on_ledge: false,
+            stage: 0,
             look: Look::Star,
             worth: 1,
             pile: false,
@@ -658,7 +745,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
     // which two make seven becomes choosing which two platforms to jump to --
     // the arithmetic is the route. Nothing needs a `stop` flag up here,
     // because landing somewhere is already deliberate.
-    let card_spots = strew(&mut s, at[0] + CLEAR, at[1] - CLEAR, faces.len());
+    let card_spots = strew(&mut s, at[0] + CLEAR + PAST_GATE, at[1] - CLEAR, faces.len());
     for (i, (x, face)) in card_spots.into_iter().zip(faces.iter()).enumerate() {
         let lane = [1usize, 0, 1, 2, 1][i % 5];
         // Every third one is stacked above its neighbour and out of reach of
@@ -681,6 +768,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             up: top + 0.42,
             lane,
             on_ledge: true,
+            stage: 1,
             look: Look::Card,
             worth: *face,
             pile: false,
@@ -696,7 +784,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
 
     // The spare fins lie on ledges too, spread across the lanes, so "how many
     // more" is answered by deciding how many platforms to visit.
-    for (i, x) in strew(&mut s, at[1] + CLEAR, at[2] - CLEAR, fins_about as usize)
+    for (i, x) in strew(&mut s, at[1] + CLEAR + PAST_GATE, at[2] - CLEAR, fins_about as usize)
         .into_iter()
         .enumerate()
     {
@@ -708,6 +796,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             up: top + 0.22,
             lane,
             on_ledge: true,
+            stage: 2,
             look: Look::Fin,
             worth: 1,
             pile: false,
@@ -723,7 +812,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
     // The kitchen stays on the floor, in the middle lane. Filling a tank is
     // already a matter of counting trips; making each trip a jump as well
     // would turn arithmetic into an obstacle course.
-    let kitchen = strew(&mut s, at[2] + CLEAR, at[3] - CLEAR, 3);
+    let kitchen = strew(&mut s, at[2] + CLEAR + PAST_GATE, at[3] - CLEAR, 3);
     for (x, (look, worth)) in kitchen.into_iter().zip([
         (Look::Soda, fuel.soda),
         (Look::Vinegar, fuel.vinegar),
@@ -734,6 +823,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
             up: 0.0,
             lane: 1,
             on_ledge: false,
+            stage: 3,
             look,
             worth,
             pile: true,
@@ -743,6 +833,13 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
 
     items.sort_by(|p, q| p.at.partial_cmp(&q.at).unwrap());
     ledges.sort_by(|p, q| p.at.partial_cmp(&q.at).unwrap());
+
+    // **One barrier after each place, opened by that place.**
+    //
+    // Not after the launch pad: there is nothing past it but the sky. See
+    // [`Gate`] for why the road is shut at all.
+    let gates: Vec<Gate> =
+        (0..4).map(|k| Gate { at: at[k] + GATE_PAST, after: k }).collect();
 
     let props = vec![
         Prop {
@@ -811,6 +908,7 @@ pub fn quest(day: i64, attempt: u32, who: String) -> Quest {
         props,
         items,
         ledges,
+        gates,
         fuel,
         who,
     }
@@ -893,8 +991,8 @@ impl Quest {
             out.push(':');
             crate::quote(it.look.carry().key(), &mut out);
             out.push_str(&format!(
-                ",\"at\":{:.3},\"up\":{:.3},\"lane\":{},\"worth\":{},\"pile\":{},\"onLedge\":{},\"stop\":",
-                it.at, it.up, it.lane, it.worth, it.pile, it.on_ledge
+                ",\"at\":{:.3},\"up\":{:.3},\"lane\":{},\"worth\":{},\"pile\":{},\"onLedge\":{},\"stage\":{},\"stop\":",
+                it.at, it.up, it.lane, it.worth, it.pile, it.on_ledge, it.stage
             ));
             out.push_str(if it.stop { "true" } else { "false" });
             out.push('}');
@@ -916,6 +1014,13 @@ impl Quest {
                 "{{\"at\":{:.3},\"wide\":{:.3},\"top\":{:.3},\"lane\":{},\"from\":{step}}}",
                 l.at, l.wide, l.top, l.lane
             ));
+        }
+        out.push_str("],\"gates\":[");
+        for (i, g) in self.gates.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(&format!("{{\"at\":{:.3},\"after\":{}}}", g.at, g.after));
         }
         out.push_str("],\"who\":");
         out.push_str(&self.who);
@@ -1217,7 +1322,7 @@ mod tests {
                     continue;
                 }
                 // Everything sitting on this ledge, by where it is along it.
-                let mut on: Vec<f64> = q
+                let on: Vec<f64> = q
                     .items
                     .iter()
                     .filter(|it| {
@@ -1229,30 +1334,119 @@ mod tests {
                     })
                     .map(|it| it.at)
                     .collect();
-                if on.is_empty() {
-                    continue;
-                }
-                on.sort_by(|a, b| a.partial_cmp(b).unwrap());
-
-                // A spot to stand: on the ledge, far enough in not to fall
-                // off, and at least GRAB from every one of them.
-                let foot = 0.3;
-                let mut clear = false;
-                let mut x = l.at + foot;
-                while x <= l.right() - foot {
-                    if on.iter().all(|&o| (o - x).abs() > GRAB + 0.05) {
-                        clear = true;
-                        break;
-                    }
-                    x += 0.05;
-                }
                 assert!(
-                    clear,
-                    "ledge {i} at {:.2}m is {:.2}m wide, is crossed on the way up, and carries \
-                     {} thing(s) at {on:?} with nowhere clear to put your feet",
+                    on.is_empty(),
+                    "ledge {i} at {:.2}m is {:.1}m wide, is crossed on the way up, and has \
+                     {} thing(s) lying on it at {on:?} -- landing on a shelf that narrow \
+                     without touching what is in the middle of it is a coin toss, and losing \
+                     the toss means arriving at a place with one too many and no idea why",
                     l.at,
                     l.wide,
                     on.len()
+                );
+            }
+        }
+    }
+
+    /// **Nothing you need is behind a locked gate.**
+    ///
+    /// This is the one claim that turns a shut road from a lesson into a
+    /// soft-lock if it is wrong, and it cannot be checked by looking at the
+    /// screen: a child who cannot finish the nose cone because the ninth star
+    /// is on the wrong side of a barrier has no way to tell you that, and
+    /// neither has anybody testing it who already knows where the stars are.
+    ///
+    /// So: for every gate, everything belonging to the leg it closes lies on
+    /// the near side of it, the place that opens it is on the near side of it,
+    /// and everything belonging to a later leg is on the far side. The last
+    /// point matters as much as the first -- a thing you can *see* through a
+    /// shut gate and cannot reach is exactly the "look around and wonder" the
+    /// gates were added to remove.
+    #[test]
+    fn nothing_you_need_is_behind_a_locked_gate() {
+        for q in every_quest() {
+            assert_eq!(q.gates.len(), q.props.len() - 1, "one gate after each place but the last");
+            for (k, g) in q.gates.iter().enumerate() {
+                assert_eq!(g.after, k, "gates are in the order they are passed");
+                let place = &q.props[g.after];
+                assert!(
+                    place.at < g.at,
+                    "{} stands at {:.2}m and its own gate is at {:.2}m, in front of it",
+                    place.name,
+                    place.at,
+                    g.at
+                );
+                for it in &q.items {
+                    if it.stage <= g.after {
+                        assert!(
+                            it.at < g.at,
+                            "a {} for {} lies at {:.2}m, past the gate at {:.2}m that it opens",
+                            it.look.key(),
+                            q.props[it.stage].name,
+                            it.at,
+                            g.at
+                        );
+                    } else {
+                        assert!(
+                            it.at > g.at,
+                            "a {} for later lies at {:.2}m, in front of the gate at {:.2}m -- \
+                             visible and unreachable is worse than hidden",
+                            it.look.key(),
+                            it.at,
+                            g.at
+                        );
+                    }
+                }
+            }
+            // The gates march forward, and every one of them is inside the
+            // world rather than past the end of it.
+            for w in q.gates.windows(2) {
+                assert!(w[0].at < w[1].at, "two gates out of order");
+            }
+            if let Some(last) = q.gates.last() {
+                assert!(last.at < q.width, "a gate past the end of the world");
+            }
+        }
+    }
+
+    /// **Every item says which leg it belongs to, and says it truly.**
+    ///
+    /// The page dims everything that is not the job in hand, which is the
+    /// other half of the owner's ask. It reads `stage` to do it. A star that
+    /// claims to belong to the fins would be dimmed on the one screen where it
+    /// mattered, and a child would walk past the thing they were sent for.
+    #[test]
+    fn everything_loose_belongs_to_the_place_that_wants_it() {
+        for q in every_quest() {
+            for it in &q.items {
+                assert!(it.stage < q.props.len(), "an item for a place that is not there");
+                let place = &q.props[it.stage];
+                assert_eq!(
+                    place.takes,
+                    it.look.carry(),
+                    "a {} says it is for {}, which does not take one",
+                    it.look.key(),
+                    place.name
+                );
+                assert!(
+                    it.at < place.at,
+                    "a {} lies at {:.2}m, past the {} at {:.2}m it is meant for",
+                    it.look.key(),
+                    it.at,
+                    place.name,
+                    place.at
+                );
+            }
+            // And every place that wants something has something to want.
+            for (k, p) in q.props.iter().enumerate() {
+                if p.takes == Carry::Nothing {
+                    continue;
+                }
+                assert!(
+                    q.items.iter().any(|it| it.stage == k),
+                    "{} wants {} and nothing on its leg is one",
+                    p.name,
+                    p.takes.key()
                 );
             }
         }

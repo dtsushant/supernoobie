@@ -161,6 +161,28 @@
   let svg, world, laneG = [], person, rocket, camX = 0, camY = 0, last = 0;
 
   const held = (k) => (st.pocket[k] || []).reduce((a, b) => a + b, 0);
+
+  // **The job in hand**: the first place that is not finished.
+  //
+  // The owner, 1 Jan: *"its still not on a stage where the kid could
+  // understand what to do, even i have to look around."* Everything below --
+  // the shut gates, the dimming, the pointer -- is one answer to that, and all
+  // of it is computed from this index. A world where anything could be done
+  // next is a world where a four-year-old does nothing.
+  const job = () => {
+    for (let i = 0; i < Q.props.length; i += 1) if (!st.got[i]) return i;
+    return Q.props.length - 1;
+  };
+
+  // Whether a thing still matters. Something already gathered, or belonging to
+  // a leg that is over, is scenery.
+  const wanted = (it) => it.stage === job() && !it.gone;
+
+  // The barrier you cannot yet pass, if there is one.
+  const shut = () => {
+    for (const g of Q.gates) if (!st.got[g.after]) return g;
+    return null;
+  };
   const partsOn = () => Q.props.filter((p, i) => p.part && st.got[i]).length;
   const fuelled = () => Q.props.some((p, i) => p.fills && st.got[i]);
   const ready = () => partsOn() === 3 && fuelled();
@@ -200,7 +222,21 @@
 
   // -- the loose things -----------------------------------------------------
   function itemShape(it) {
-    const g = s('g', { class: 'item ' + it.look, transform: `translate(${it.at},${-it.up})` });
+    const outer = s('g', { class: 'item ' + it.look, transform: `translate(${it.at},${-it.up})` });
+    // **The bob goes on an inner group, and this is not fussiness.**
+    //
+    // In SVG a CSS `transform` *replaces* the `transform` attribute rather
+    // than composing with it. Animating the outer group therefore throws away
+    // `translate(at, -up)` for the whole keyframe, and every lit item lands on
+    // the world origin -- which is exactly what the first screenshot showed:
+    // nine stars stacked in a heap in the corner and an arrow pointing at
+    // nothing. One group holds the position, another does the moving.
+    const g = s('g', { class: 'bobber' });
+    outer.append(g);
+    // **Only the job in hand is lit.** Everything belonging to a leg that is
+    // finished, or to one that has not started, is scenery -- and scenery that
+    // looks like a thing to collect is the reason he had to look around.
+    if (!wanted(it)) outer.classList.add('past');
     if (it.look === 'star') {
       g.append(s('polygon', { points: starPoints(0.3), class: 'starshape' }));
     } else if (it.look === 'card') {
@@ -220,7 +256,36 @@
       t.setAttribute('transform', `translate(0,${-high - 2.1})`);
       g.append(t);
     }
-    return g;
+    return outer;
+  }
+
+  // **A shut gate, which a child reads without being told.**
+  //
+  // Posts, a barred bar across, and a padlock. Open, it lifts above head
+  // height and stays drawn, because a gate you walked through and that then
+  // vanished teaches nothing -- seeing the one you opened behind you is how
+  // the road reads as progress rather than as scenery changing.
+  function gateShape(g, open) {
+    const grp = s('g', { class: 'gate' + (open ? ' open' : ''), transform: `translate(${g.at},0)` });
+    grp.dataset.at = g.at;
+    const H = 3.4;
+    grp.append(s('rect', { x: -1.05, y: -H, width: 0.3, height: H, rx: 0.08, class: 'gatepost' }));
+    grp.append(s('rect', { x: 0.75, y: -H, width: 0.3, height: H, rx: 0.08, class: 'gatepost' }));
+    const bar = s('g', { class: 'gatebar', transform: `translate(0,${open ? -H - 1.0 : 0})` });
+    for (let i = 0; i < 3; i += 1) {
+      bar.append(s('rect', { x: -0.95, y: -0.75 - i * 0.95, width: 1.9, height: 0.42, rx: 0.1, class: 'gateslat' }));
+    }
+    grp.append(bar);
+    if (!open) {
+      // The lock, and under it the thing that opens it: the same pips the
+      // place itself is showing, so a child can see the gate and the job as
+      // one picture without walking between them.
+      const lock = s('g', { class: 'gatelock', transform: 'translate(0,-2.0)' });
+      lock.append(s('path', { d: 'M-0.18,-0.1 A0.18,0.2 0 0 1 0.18,-0.1', class: 'shackle' }));
+      lock.append(s('rect', { x: -0.26, y: -0.1, width: 0.52, height: 0.44, rx: 0.1, class: 'lockbody' }));
+      grp.append(lock);
+    }
+    return grp;
   }
 
   function ledgeShape(l) {
@@ -243,7 +308,13 @@
 
   function propShape(p, i) {
     const got = !!st.got[i];
-    const g = s('g', { class: 'prop ' + p.kind + (got ? ' got' : ''), transform: `translate(${p.at},0)`, 'data-prop': i });
+    const now = i === job();
+    // The place you are working for pulses; the rest stand back.
+    const g = s('g', {
+      class: 'prop ' + p.kind + (got ? ' got' : '') + (now ? ' now' : ' past'),
+      transform: `translate(${p.at},0)`,
+      'data-prop': i,
+    });
     if (p.kind === 'nose') {
       if (!got) g.append(s('polygon', { points: '-0.6,0 0.6,0 0,-1.5', class: 'part nose' }));
     } else if (p.kind === 'body') {
@@ -312,7 +383,68 @@
       for (const l of Q.ledges) if (l.lane === n) g.append(ledgeShape(l));
       for (let i = 0; i < Q.props.length; i += 1) if (Q.props[i].lane === n) g.append(propShape(Q.props[i], i));
       for (const it of st.items) if (!it.gone && it.lane === n) g.append(itemShape(it));
+      // The barrier spans the depth, so it is drawn in every lane.
+      for (const gate of Q.gates) g.append(gateShape(gate, !!st.got[gate.after]));
       if (n === st.lane) g.append(person);
+    }
+  }
+
+  // **Where to go next, pointed at.**
+  //
+  // The whole of *"even i have to look around"* in one arrow. It points at the
+  // nearest thing the job in hand still needs; once you are carrying enough,
+  // it swings round and points at the place that wants it. A chevron at the
+  // edge of the screen while the target is off-screen, and a bobbing arrow
+  // over the thing itself once it is in view.
+  //
+  // No words, and nothing to press. A four-year-old follows an arrow.
+  function target() {
+    const i = job();
+    const p = Q.props[i];
+    if (!p) return null;
+    if (p.takes === 'nothing') return { at: p.at, up: TOP[p.kind] + 0.6, kind: 'place' };
+    // Carrying what it asked for? Then the answer is the place.
+    const carrying = p.fills ? held('fuel') + st.tank : held(p.takes);
+    if (carrying >= p.wants && !p.fills) return { at: p.at, up: TOP[p.kind] + 0.6, kind: 'place' };
+    if (p.fills && st.tank + held('fuel') >= p.wants) return { at: p.at, up: TOP[p.kind] + 0.6, kind: 'place' };
+    // Otherwise the nearest thing it still needs.
+    let best = null;
+    for (const it of st.items) {
+      if (!wanted(it)) continue;
+      const d = Math.abs(it.at - st.at);
+      // Clear of the thing itself. A card stands 1.6m tall on its ledge, so
+      // an arrow half a metre above its origin sits across the numeral it is
+      // meant to be drawing the eye to.
+      const over = it.look === 'card' ? 1.75 : it.pile ? 1.3 : 0.85;
+      if (!best || d < best.d) best = { at: it.at, up: it.up + over, kind: 'thing', d };
+    }
+    return best || { at: p.at, up: TOP[p.kind] + 0.6, kind: 'place' };
+  }
+
+  let pointer = null;
+  function paintPointer() {
+    if (!pointer) return;
+    const t = target();
+    if (!t || st.flying) {
+      pointer.setAttribute('opacity', '0');
+      return;
+    }
+    const left = camX + 1.2;
+    const right = camX + VIEW_W - 1.2;
+    const offLeft = t.at < left;
+    const offRight = t.at > right;
+    pointer.setAttribute('opacity', '1');
+    if (offLeft || offRight) {
+      // Off screen: a chevron pinned to the edge, pointing the way to walk.
+      const x = offLeft ? left : right;
+      const y = -(DIRT < VIEW_H ? VIEW_H * 0.42 : 2);
+      pointer.setAttribute('transform', `translate(${x},${y}) rotate(${offLeft ? 180 : 0})`);
+      pointer.firstChild.setAttribute('class', 'pointarrow edge');
+    } else {
+      // On screen: bobbing just above the thing itself, pointing down at it.
+      const bob = Math.sin(performance.now() / 260) * 0.18;
+      pointer.setAttribute('transform', `translate(${t.at},${-t.up - 0.5 + bob}) rotate(90)`);
+      pointer.firstChild.setAttribute('class', 'pointarrow at ' + t.kind);
     }
   }
 
@@ -385,7 +517,15 @@
       else dir = Math.sign(d);
     }
     if (dir !== 0) {
-      st.at = Math.max(0.5, Math.min(Q.width - 1, st.at + dir * P.walk * dt));
+      // **The road is shut until the job is done.** Not a wall you bump into
+      // silently -- the gate is drawn, it has a lock on it, and walking into
+      // it bumps you. A child who cannot go on should be able to see why
+      // without anybody reading them a sentence.
+      const bar = shut();
+      const stop = bar ? bar.at - 0.75 : Q.width - 1;
+      const want = st.at + dir * P.walk * dt;
+      st.at = Math.max(0.5, Math.min(stop, want));
+      if (want > stop && st.at >= stop - 0.001) bump();
       st.face = dir;
     }
 
@@ -434,6 +574,23 @@
     }
     st.footing = l;
     st.farts = P.farts;
+  }
+
+  // A nudge when you walk into a shut gate: a small noise and a shake, not
+  // often enough to nag. Silence at a barrier reads as the controls breaking.
+  let lastBump = 0;
+  function bump() {
+    const now = performance.now();
+    if (now - lastBump < 900) return;
+    lastBump = now;
+    noise('nope', 0.45);
+    const bar = shut();
+    if (!bar) return;
+    for (const g of svg.querySelectorAll('.gate')) {
+      if (Math.abs(Number(g.dataset.at) - bar.at) > 0.01) continue;
+      g.classList.add('rattle');
+      setTimeout(() => g.classList.remove('rattle'), 420);
+    }
   }
 
   function leap() {
@@ -540,6 +697,9 @@
 
   function finish(i, p) {
     st.got[i] = true;
+    // The road opening is the reward. It gets its own noise, after the one for
+    // handing the thing over, so the two read as cause and effect.
+    if (Q.gates.some((g) => g.after === i)) setTimeout(() => noise('gave', 0.8), 260);
     st.pocket = {};
     st.on = null;
     if (p.fills) st.tank = p.wants;
@@ -591,6 +751,9 @@
     svg.append(moon);
     world = s('g', { class: 'ground-and-things' });
     svg.append(world);
+    pointer = s('g', { class: 'pointer' });
+    pointer.append(s('polygon', { points: '0,-0.42 0.78,0 0,0.42 0.2,0 0,-0.42', class: 'pointarrow' }));
+    svg.append(pointer);
 
     person = window.cutoutGroup(Q.who);
     // Far lanes first: the painter's algorithm.
@@ -637,7 +800,11 @@
     const r = svg.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) return;
     const wantH = (P.ceiling || 7) + DIRT + 3.2;
-    const px = Math.max(26, Math.min(r.height / wantH, r.width / 7.5));
+    // 6.0, not 7.5: on a 1:2 phone the wider want wins and drags the height
+    // back up to fifteen metres of view for a seven-metre jump. Cropping a
+    // little more across makes the *height* the binding constraint, which is
+    // the one that was asked for.
+    const px = Math.max(26, Math.min(r.height / wantH, r.width / 6.0));
     VIEW_W = r.width / px;
     VIEW_H = r.height / px;
   }
@@ -694,6 +861,7 @@
       offer();
     }
     place();
+    paintPointer();
     requestAnimationFrame(step);
   }
 

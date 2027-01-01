@@ -362,3 +362,75 @@ svg.world .lane { transition: opacity 0.18s linear; }
   .panel,
   .hud .pocket { animation: none; }
 }
+
+/* ---- the gate ---------------------------------------------------------
+   A shut road, readable without a word of text: two posts, three slats, a
+   padlock. Opened, the bar lifts above head height and stays there, because a
+   gate that vanishes once you pass it teaches nothing — seeing the one you
+   opened behind you is what makes the road read as progress. */
+svg.world .gatepost { fill: #6b5a34; stroke: #8a7442; stroke-width: 0.04; }
+svg.world .gateslat { fill: #9c7f45; stroke: #c6a45c; stroke-width: 0.05; }
+svg.world .gatebar { transition: transform 0.7s cubic-bezier(0.3, 1.5, 0.5, 1); }
+svg.world .lockbody { fill: var(--gold); stroke: #6b5313; stroke-width: 0.04; }
+svg.world .shackle { fill: none; stroke: var(--gold); stroke-width: 0.075; }
+svg.world .gate.open .gatepost,
+svg.world .gate.open .gateslat { opacity: 0.45; }
+
+/* Walking into one bumps you. Silence at a barrier reads as broken controls. */
+@keyframes gaterattle {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(0.09px); }
+  75% { transform: translateX(-0.09px); }
+}
+svg.world .gate.rattle { animation: gaterattle 0.14s 3; }
+
+/* ---- only the job in hand is lit --------------------------------------
+   The owner, 1 Jan: "even i have to look around". A world where fifteen
+   things all look collectable is a search, not a choice. Everything that
+   belongs to a leg already done, or to one not started, stands back. */
+svg.world .item.past { opacity: 0.22; filter: saturate(0.3); }
+svg.world .prop.past { opacity: 0.4; filter: saturate(0.45); }
+svg.world .prop.past .tag { opacity: 0.5; }
+
+/* And the place you are working for breathes, so the eye goes to it. */
+@keyframes nowbreath {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.74; }
+}
+svg.world .prop.now .tally.wants { animation: nowbreath 1.9s ease-in-out infinite; }
+svg.world .prop.now .tag { font-weight: 700; }
+
+/* The things it still wants bob, so "these ones" needs no sentence.
+
+   On the INNER group. A CSS transform replaces the `transform` attribute in
+   SVG rather than composing with it, so animating the group that carries
+   `translate(at, -up)` drops every lit item on the world origin. */
+@keyframes wantbob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.12px); }
+}
+svg.world .item:not(.past) > .bobber { animation: wantbob 1.6s ease-in-out infinite; }
+
+/* ---- the pointer ------------------------------------------------------
+   Where to go next, as an arrow rather than a sentence. Pinned to the edge
+   of the screen while the target is off it, bobbing over the thing once it
+   is in view. Nothing to press, nothing to read. */
+svg.world .pointer { transition: opacity 0.25s; pointer-events: none; }
+svg.world .pointarrow {
+  fill: var(--gold);
+  stroke: #3a2c07;
+  stroke-width: 0.045;
+  stroke-linejoin: round;
+}
+svg.world .pointarrow.edge {
+  filter: drop-shadow(0 0 0.14px rgba(240, 200, 90, 0.9));
+}
+svg.world .pointarrow.at.place { fill: #7fd39a; }
+
+@media (prefers-reduced-motion: reduce) {
+  svg.world .item:not(.past) > .bobber,
+  svg.world .prop.now .tally.wants,
+  svg.world .gate.rattle {
+    animation: none;
+  }
+}
