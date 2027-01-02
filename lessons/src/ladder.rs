@@ -125,6 +125,7 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     ("compare", &["biggest", "how-many"]),
     ("difference", &["take-away", "more-or-fewer"]),
     ("counting-on", &["hops", "altogether"]),
+    ("hopping-back", &["count-back", "take-away"]),
     ("add-in-any-order", &["altogether"]),
     ("fact-families", &["altogether", "take-away"]),
     ("bonds-to-ten", &["altogether", "fill-the-frame"]),

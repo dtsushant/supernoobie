@@ -136,6 +136,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, count_back_in_twos),
     (1, on_the_line),
     (1, the_last_number),
+    (2, hopping_back),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -4913,6 +4914,93 @@ fn count_back(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Going down, each number is the one just before it -- one hop to the \
                    left on the line."
+            .into(),
+    }
+}
+
+/// Taking away, met as a walk backwards along the same line that counting on
+/// walks forwards. This is the mirror of `counting_on`, on purpose and down to
+/// the gesture: there the finger starts on a number and hops forward to add,
+/// here it starts on a number and hops BACK to subtract, and stops on the
+/// landing. One line, walked both ways, is the whole idea -- addition and
+/// subtraction are the same road travelled in opposite directions, which is why
+/// they undo each other.
+///
+/// Distinct from `count_back` at level 1, which hops a single stone to find the
+/// next number down; here the hop is several stones and names a take-away sum,
+/// so the child reads `9 - 4` off the line rather than just "what comes before".
+/// A placing round rather than four buttons, because the landing is exactly the
+/// kind of answer a finger can find and elimination cannot fake: count one hop
+/// too many or count the stone you start on, and you stop on the wrong tick and
+/// slide back. Level 2, sitting between the single step of `count_back` and the
+/// abstract `difference`.
+fn hopping_back(s: &mut Seed) -> Lesson {
+    // Five distinct landings from one shuffle, so every answer differs, and five
+    // distinct hops, so no two rounds take away the same amount. Sorting both
+    // the same way and pairing them keeps every start (land + hop) distinct too,
+    // so every figure is drawn to a different length -- no two rounds can share
+    // a picture. See `Seed::spread`.
+    let mut lands = s.spread(3, 10, 5);
+    let mut hops = s.spread(2, 6, 5);
+    lands.sort_unstable_by(|a, b| b.cmp(a));
+    hops.sort_unstable_by(|a, b| b.cmp(a));
+    let mut rounds = Vec::new();
+    for i in 0..5 {
+        let land = lands[i];
+        let hop = hops[i];
+        let start = land + hop;
+        let marks = vec![
+            // Nought anchors the left end so the walk has somewhere to count
+            // from if the child loses the hops; the bright stone is where the
+            // finger starts, and the landing is left unmarked because finding it
+            // is the whole exercise.
+            Mark { at: 0.0, label: "0".into(), tone: Tone::Quiet },
+            Mark { at: start as f64, label: start.to_string(), tone: Tone::Key },
+        ];
+        rounds.push(Round::place(
+            format!("Start on {start}, hop back {hop} \u{2014} where?"),
+            // One tick past the start on the right, so the bright stone is never
+            // the last one on the line; the landing is always a whole number
+            // inside the window on a line that steps by one, so the placing
+            // guarantee (`Visual::ticks`) draws a mark there.
+            Visual::Line { from: 0.0, to: (start + 1) as f64, step: 1.0, marks },
+            land as f64,
+            format!(
+                "{land}. Do not count all the way up from nought \u{2014} your finger is \
+                 already on {start}, so hop {hop} stones to the LEFT and count the jumps: \
+                 {start}, back {hop}, lands on {land}. Taking away is walking backwards along \
+                 the very same line you walk forwards to add, so {start} take away {hop} is \
+                 {land}. Count the hops you make, not the stone you start on, or you will be \
+                 one out \u{2014} and if you lose your place, start on nought and count up to \
+                 where you stopped to check."
+            ),
+        ));
+    }
+    Lesson {
+        slug: "hopping-back".into(),
+        title: "Hopping back".into(),
+        hook: "Taking away is hopping backwards. Start on the number and step to the left."
+            .into(),
+        idea: vec![
+            "Counting on adds by walking forwards along the line; taking away does the very \
+             same walk the other way. To work out nine take away four, put a finger on nine \
+             and hop four stones to the LEFT \u{2014} eight, seven, six, five \u{2014} and you \
+             land on the answer. You do not go back to nought and start again: you start where \
+             the bigger number already is and step down from there."
+                .into(),
+            "This is why addition and subtraction undo each other \u{2014} they are one road \
+             travelled in opposite directions. Hop four forward from five and you are back on \
+             nine; hop four back from nine and you are back on five. Count the JUMPS you make, \
+             not the stone you begin on, or you will be one out every time. The hardest part \
+             is that the counting-down words come less easily than counting up, so it is worth \
+             saying them out loud until 'nine, eight, seven' is as sure as 'seven, eight, \
+             nine'."
+                .into(),
+        ],
+        rounds,
+        takeaway: "To take away, start your finger on the first number and hop back along the \
+                   line \u{2014} where you land is the answer, and it undoes the forward hop \
+                   that would bring you home."
             .into(),
     }
 }
