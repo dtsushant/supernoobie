@@ -3948,15 +3948,27 @@ fn hops(s: &mut Seed) -> Lesson {
             Mark { at: 0.0, label: "0".into(), tone: Tone::Quiet },
             Mark { at: n as f64, label: "?".into(), tone: Tone::Key },
         ];
-        rounds.push(Round::numeric(
+        // A FILL round since 2027-01-02, where it used to be four buttons. The
+        // bright dot is ALREADY a "?" gap on the line -- the figure was drawn
+        // for this -- so instead of reading the number off and picking an
+        // abstract button, the child drops the numeral tile straight onto the
+        // dot, naming the place. That is "fill in the missing part", the gesture
+        // the owner's four-year-old reaches for, and the teaching is unchanged:
+        // you still count the hops to the dot, you just say the answer by
+        // putting it where it belongs. Placing cannot serve this lesson the way
+        // it serves `counting_on` -- there the landing is hidden and found, here
+        // the dot is drawn and NAMED -- which is why the gesture is fill.
+        // `Round::fill` reads the answer off the gap's position (`n`), so the
+        // tile that fits is the number the dot sits on and the offered tiles
+        // cannot disagree with the picture. `n + 1` counted the stones instead
+        // of the hops -- zero is a stone too, so there is always one more stone
+        // than hop -- and `(n - 1).max(1)` is a plain miscount; both stay clear
+        // of the answer, and all three are distinct for every `n` in range.
+        rounds.push(Round::fill(
             s,
             "How many hops?",
-            Some(Visual::Line { from: 0.0, to: top as f64, step: 1.0, marks }),
-            n,
-            // `n + 1` counted the stones instead of the hops -- zero is a stone
-            // too, so there is always one more stone than hop. `(n - 1).max(1)`
-            // is a plain miscount. Both stay clear of the answer.
-            &[n + 1, (n - 1).max(1)],
+            Visual::Line { from: 0.0, to: top as f64, step: 1.0, marks },
+            &[n, n + 1, (n - 1).max(1)],
             format!(
                 "{n}. Put a finger on the grey zero and hop along to the bright dot, \
                  counting each JUMP \u{2014} not each stone. There is always one more stone \
