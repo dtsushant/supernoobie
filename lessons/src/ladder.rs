@@ -86,6 +86,10 @@ pub const NEEDS: &[(&str, &[&str])] = &[
     // idea that counting quietly assumes -- so it needs the gesture first and
     // nothing more; everything else about number leans on this in turn.
     ("the-last-number", &["how-many"]),
+    // Order-irrelevance: the same pile counted from either end, or in any
+    // order, gives the same total -- the last of the five counting principles.
+    // It assumes only that you can count at all, which is `how-many`.
+    ("start-anywhere", &["how-many"]),
     // A number means the same AMOUNT whatever is counted -- the abstraction
     // principle. It assumes only that you can count at all, which is `how-many`;
     // the corners and cups its rounds also count are instances it shows, not

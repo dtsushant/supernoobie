@@ -137,6 +137,7 @@ const SHELF: &[(u8, fn(&mut Seed) -> Lesson)] = &[
     (1, on_the_line),
     (1, the_last_number),
     (2, hopping_back),
+    (1, start_anywhere),
 ];
 
 /// The levels the kid track knows about, lowest first.
@@ -3224,6 +3225,89 @@ fn still_the_same(s: &mut Seed) -> Lesson {
         rounds,
         takeaway: "Moving or turning a pile never changes how many are in it. Only counting \
                    tells you the number -- not how much room it takes up."
+            .into(),
+    }
+}
+
+/// Order-irrelevance -- the last of the five counting principles, and the only
+/// one the shelf had not yet taught. You may count a pile starting from any
+/// thing in it, and go in any direction, and you always land on the same total.
+///
+/// This is not as obvious to a four-year-old as it is to us. Early on, counting
+/// feels like a fixed procedure -- begin at THIS one, go THAT way -- and a child
+/// asked to start from the other end will sometimes expect a different answer,
+/// or lose confidence in the first count entirely. The principle is what frees
+/// the count from its route: the things being counted have a number, and the
+/// path your finger takes to visit them is nothing to do with it.
+///
+/// Distinct from its two neighbours, and the distinction is the whole point.
+/// `still_the_same` MOVES the dots (conservation); here the dots never move --
+/// the same picture is counted two ways. `the_last_number` says the final word
+/// is the total; this says it is the same final word wherever you begin. Every
+/// round is a counting gesture, so the child proves it with their own finger:
+/// count a row left to right, then right to left, and hear the same number come
+/// back. The figures are distinct sizes and shapes, so the level-1 rule that no
+/// two rounds share a picture holds by construction.
+fn start_anywhere(s: &mut Seed) -> Lesson {
+    // (rows, cols, total, how the two routes are described). A single row is the
+    // clearest case -- left to right, then right to left -- and a block lets the
+    // two routes be opposite corners, which is the same idea with nowhere
+    // obvious to "start". Every total is distinct, so no two rounds ask the same
+    // thing, and at most twelve dots keeps the count gentle.
+    let cases: [(u32, u32, u32, &str); 5] = [
+        (1, 5, 5, "Count this row left to right and you say five. Now count it the other way, \
+                   right to left, and you still say five. Where you begin does not change how \
+                   many there are -- the five is in the dots, not in which end you start."),
+        (1, 7, 7, "Seven counting from the left. Start at the right-hand dot instead and walk \
+                   back the other way: still seven. The dots did not move and none came or went, \
+                   so the total cannot care which one your finger touched first."),
+        (2, 3, 6, "Six. Count the top row then the bottom, or the bottom then the top -- or start \
+                   from any corner you like. Every route visits all six dots exactly once, so \
+                   every route lands on six. The order is yours to choose; the six is not."),
+        (2, 4, 8, "Eight whichever corner you begin at. Try starting from the bottom-right and \
+                   snaking back: you still touch every dot once and you still finish on eight. A \
+                   count has one answer and many paths to it."),
+        (3, 3, 9, "Nine. There is no single right place to start on a block of nine -- begin \
+                   anywhere, take any path that touches each dot once, and the last word is \
+                   always nine. That freedom is the rule: counting has a fixed answer and a free \
+                   route."),
+    ];
+    // Shuffle the order so the lesson is not byte-for-byte the same every day it
+    // comes round, while each `why` stays self-contained about its own picture.
+    let deal = s.order(cases.len());
+    let mut rounds = Vec::new();
+    for &k in deal.iter() {
+        let (rows, cols, _n, why) = cases[k];
+        rounds.push(Round::count(
+            "Touch every dot.",
+            Visual::Dots { rows, cols, lit: 0, pair: false, struck: 0 },
+            why,
+        ));
+    }
+    Lesson {
+        slug: "start-anywhere".into(),
+        title: "Start wherever you like".into(),
+        hook: "Count from the left, count from the right -- the number never changes.".into(),
+        idea: vec![
+            "Count a row of dots left to right. Now count the very same row right to left. You \
+             land on the same number both times, because the dots did not move and none were \
+             added or taken away -- you only walked along them a different way."
+                .into(),
+            "This sounds too plain to say, and it is one of the real steps in learning to count. \
+             A young child often feels that counting is a fixed procedure -- start HERE, go THAT \
+             way -- and is genuinely unsure the answer survives starting somewhere else. It does. \
+             The number belongs to the things being counted; the path your finger takes to visit \
+             them all is your own business and changes nothing."
+                .into(),
+            "It is also permission that makes counting easier for the rest of your life: count the \
+             pile from whichever end is nearer, group it however is handy, start from the one you \
+             can already see is five. And it is the same truth underneath `3 + 4 = 4 + 3` -- the \
+             order you add in, like the order you count in, never changes how many there are."
+                .into(),
+        ],
+        rounds,
+        takeaway: "Counting has one answer and many routes: start from any thing, go any way, and \
+                   the total is the same."
             .into(),
     }
 }
